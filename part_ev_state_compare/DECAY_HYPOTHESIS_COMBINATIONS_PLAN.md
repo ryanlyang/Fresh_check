@@ -1,7 +1,11 @@
 # Explicit decay-hypothesis combinations on full LW State-EV
 
-Recorded: 2026-11-29. **Full implementation specification, not implemented
-model code or a queue-ready campaign. This MD submits or authorizes no jobs.**
+Recorded: 2026-11-29. Implemented 2026-11-30 in
+[`part_ev_decay_hypotheses`](../part_ev_decay_hypotheses/README.md), including
+the independent one-GH200 benchmark and reviewed automatic-production pipeline.
+Local validation is not actual GH200 admission or an accuracy claim. This MD
+submits or authorizes no jobs. The linked README supplies actual queue commands;
+the specification below preserves the original design decisions.
 This develops Candidate D in the [five-direction overview](FIVE_NEXT_STATE_EV_DIRECTIONS.md).
 
 **Tigris only, one GH200 per GPU job.** Implement benchmarks, explicitly
