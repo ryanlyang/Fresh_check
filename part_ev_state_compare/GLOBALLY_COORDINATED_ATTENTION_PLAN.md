@@ -1,7 +1,10 @@
 # Globally coordinated attention on full layerwise State-EV
 
-Recorded: 2026-11-29. **Full implementation specification, not implemented model
-code or a launchable campaign. No jobs are submitted or authorized by this MD.**
+Recorded: 2026-11-29. Implemented 2026-11-30 in
+[`part_ev_transport`](../part_ev_transport/README.md), including the independent
+one-GH200 benchmark and reviewed automatic-production pipeline. Local CPU
+validation is not actual GH200 admission or an accuracy claim. No jobs are
+submitted or authorized by this MD.
 This develops Candidate C in the [five-direction overview](FIVE_NEXT_STATE_EV_DIRECTIONS.md).
 
 **Tigris only, one GH200 per GPU job.** The later implementation should include
