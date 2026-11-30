@@ -1,14 +1,22 @@
 # Selective information routing across depth on full LW State-EV
 
-Recorded: 2026-11-29. **Full implementation specification, not implemented model
-code or a launchable campaign. This document does not submit or authorize jobs.**
+Recorded: 2026-11-29. **Full implementation specification.**
+Implementation added 2026-11-30 in `part_ev_depth_routing/`; see the
+[queue, verification and recovery guide](../part_ev_depth_routing/README.md).
+Local correctness/coordinator/fake-Slurm tests are available; actual two-A100
+benchmark admission and classification gains remain unverified. This document
+does not submit or authorize jobs. The specification below remains the design
+contract; use the README for actual commands and implementation status.
 This develops Candidate B in the [five-direction overview](FIVE_NEXT_STATE_EV_DIRECTIONS.md).
 
-**Target Tigris only: one GH200 per benchmark, training or evaluation job.**
+**Platform revision, 2026-11-30: target SPORC (`sporcsubmit`), partition `tier3`.**
+Use two same-node A100s for benchmark/training and one A100 for final evaluation.
 The later implementation should include benchmark-gated, explicitly reviewed
 automatic production dispatch, the original full schedule, evaluation, reporting
-and explicit recovery. No new SPORC/DDP implementation, cross-cluster race or
-three-day job chain is requested. Existing jobs and frozen campaigns stay intact.
+and explicit recovery. Model equations, parameter counts and the global training
+schedule below are unchanged; the runtime must now support DDP/SyncBatchNorm.
+No cross-cluster race or three-day job chain is requested. Existing jobs and
+frozen campaigns, including the separate Tigris methods, stay intact.
 
 The goal is better final classification and signal-versus-QCD rejection over
 full all-eight layerwise State-EV, with defensible cost and evidence. This is a
@@ -59,8 +67,9 @@ two class-attention blocks, final norm and ten-class classifier.
 
 Preserve native trimming, preprocessing, dropout, residual/head scales and
 same-math State-EV optimizations. Base parameters: **2,327,462**. The historical
-86.3151% training-time validation result used two A100s/SyncBN; it is not a
-matched one-GH200 control, an independent test result or an admission threshold.
+86.3151% training-time validation result used two A100s/SyncBN; it is not an
+independent test result, an admission threshold or automatically an authenticated
+matched control. Reuse still requires the complete provenance audit below.
 
 | Choice | Locked first version |
 | --- | --- |
@@ -340,7 +349,7 @@ Mask/failure requirements:
   each native block under a claim of exact identity.
 - Head-only mask tests sanitize invalid NaN/Inf entries **before** subtraction,
   norms and projections. Full raw model inputs obey native finite wrap-padding
-  requirements; unchanged native BN is not arbitrary-NaN-padding-aware.
+  requirements; unchanged backbone BN/SyncBN is not arbitrary-NaN-padding-aware.
 - No label-dependent or particle-dependent Python branch skips trainable
   router modules. Small fixed loops over available depth are structural.
 - Valid nonfinite state, delta, source projection, score, mixture, correction
@@ -413,9 +422,10 @@ just to express a tiny weighted sum. A small `[B,N,4,J+1]` score stack is fine.
 Use the explicit head/channel layout; do not let a broadcast silently mix the
 jet, particle or head axes.
 
-At B=512, N=128, the three raw FP32 group changes occupy 96 MiB; projected
-FP16 keys occupy 24 MiB and FP16 values 48 MiB. One FP32 `[B,N,128]` mixture
-or correction is 32 MiB. These are tensor sizes, **not a peak-memory estimate**:
+Per rank at local B=256, N=128, the three raw FP32 group changes occupy 48 MiB;
+projected FP16 keys occupy 12 MiB and FP16 values 24 MiB. One FP32
+`[B,N,128]` mixture or correction is 16 MiB. GPU memories are separate, not
+a pooled two-device allocation. These are **not a peak-memory estimate**:
 unfinished deltas, FP32 norms, casts, contiguous copies, autograd references,
 checkpoint workspaces and the native State-EV computation add to the peak.
 Do not claim all earlier native activations become free because the bank is small.
@@ -476,8 +486,8 @@ simple arithmetic estimates. Measure real training, latency and throughput.
 | **Full deployed candidate** | **2,501,270** |
 
 Source LN, fixed null and masks add no parameters. Overhead is approximately
-7.47% over the 2,327,462-parameter base. Counts are analytic expectations until
-the future implementation asserts every shape/name, unique ownership and total.
+7.47% over the 2,327,462-parameter base. The implementation asserts the expected
+count, parameter names/shapes and unique ownership; local tests check them.
 A mismatch blocks admission; do not just revise the expected constant.
 
 No auxiliary-only modules exist: training/deployed trainable counts are the
@@ -488,25 +498,27 @@ selected weights; reject native-only or partially loaded candidate checkpoints.
 
 ## 12. Independent package and implementation boundaries
 
-Proposed future files; these are not commands or modules implemented now:
+Implemented package/entry-point boundaries; tested commands are in the README:
 
 | Location | Responsibility |
 | --- | --- |
-| `part_ev_depth_routing/config.py` | Exact science, shapes, counts, recipe, numerics and Tigris resources |
-| `routing.py` | Shared source encoder, six consumers, masks, dense small oracle |
+| `part_ev_depth_routing/config.py` | Exact science, shapes, counts, recipe, numerics and SPORC two-A100 resources |
+| `routing.py` | Shared source encoder, six consumers, masks and pure checkpoints |
+| `oracles.py` | Independent small source/consumer loops and active integration oracle |
+| `native.py` | Candidate-independent native-control factory for scoped provenance |
 | `model.py` | Explicit native forward, actual-input deltas, history scheduling and inventory |
 | `verification.py`, `restart.py` | Native identity, active-path, learning, numerical and state probes |
 | `diagnostics.py` | Detached route/null/source and intervention summaries |
-| `benchmark.py`, `evidence.py` | Actual-GH200 measurements and independent raw-evidence admission |
+| `benchmark.py`, `evidence.py` | Actual two-A100 measurements and independent per-rank raw-evidence admission |
 | `engine.py` | Full CE training, complete restarts, checkpoint selection and full-validation evaluation |
 | `protocol.py`, `submission.py`, `status.py` | Frozen identities, reviewed control policy, safe queues/recovery and progress |
-| `README.md` | Actual status and tested Tigris plan/queue/review/recovery commands |
+| `README.md` | Actual status and tested SPORC tier3 plan/queue/review/recovery commands |
 | `scripts/run_part_ev_depth_routing.py` | Frozen worker phases, no submission on import |
 | `scripts/submit_part_ev_depth_routing.py` | Controller CLI and explicit authority |
-| `sbatch/run_part_ev_depth_routing.sh`, `sbatch/submit_part_ev_depth_routing.sh` | Tigris-only workers/public entry points |
+| `sbatch/run_part_ev_depth_routing.sh`, `sbatch/submit_part_ev_depth_routing.sh` | SPORC tier3 workers/public entry points |
 | `tests/test_part_ev_depth_routing_*.py` | Math, model, runtime, evidence, launcher, recovery and status tests |
 
-Proposed science ID `selective_delta_depth_routing_v1`, schema
+Locked science ID `selective_delta_depth_routing_v1`, schema
 `part_ev_depth_routing_v1`, candidate run ID `DEPTH_ROUTING_STATE_EV_LAYERWISE`,
 control ID `LW_STATE_EV_CONTROL`. Use a fresh owned campaign subdirectory under
 `checkpoints/part_ev_depth_routing/`.
@@ -621,7 +633,7 @@ Immediate model/full-Ranger/GradScaler/RNG save/load must be exact. From a
 populated actual optimizer state, compare seven-update uninterrupted, repeated,
 disk-roundtrip and resume-after-three trials. Cross a Lookahead boundary and a
 small validation boundary. Check inputs, attempts/successes/skips, LR/scale,
-all counters, native BN, slow weights, moments and full candidate state.
+all counters, backbone SyncBN, slow weights, moments and full candidate state.
 
 Separately test actual ROOT train/validation iterator continuation by replaying
 consumed raw batches and restoring native model RNG **after** replay. Synthetic
@@ -641,6 +653,7 @@ or incompatible architecture identities must fail clearly.
 | Equivalent FP32 gradients | `rtol=1e-4`, `atol=1e-5` |
 | Equivalent AMP forward | `rtol=2e-3`, `atol=2e-3` |
 | Equivalent AMP gradients | `rtol=1e-2`, `atol=1e-3` |
+| Two-rank versus global-batch FP32 reference, dropout/trimming disabled and common length | Forward `rtol=5e-4`, `atol=2e-5`; gradients `rtol=2e-3`, `atol=2e-5` |
 | Rolling floating restart state | elementwise error `<= min(1e-4, 1e-5 + 1e-4*abs(reference))` |
 | Rolling loss | error `<= min(2e-4, 1e-4 + 1e-5*abs(reference))` |
 | Immediate state, input/RNG/counters/skip/LR restoration | Exact |
@@ -682,10 +695,13 @@ of failure. Sensitivity interventions are not substitutes for trained ablations.
 
 ## 16. Full training, selection and evaluation contract
 
-Fresh seed 101, official 100M training pool, global/local clean batch 512, one
-GH200/native BN. Two training workers and two validation workers; one continuous
-training stream and a separate continuous validation stream. Keep original
-feature selection, mask/wrap/trimming, file ordering, strict I/O and fetch policy.
+Fresh seed 101, official 100M training pool, global clean batch 512 split as
+256 per A100 across two same-node DDP ranks, with backbone SyncBatchNorm.
+One training loader worker per rank (two total), and two validation workers on
+rank zero; continuous rank-sharded training streams and a separate continuous
+validation stream. Keep original feature selection, mask/wrap/trimming, strict
+I/O and fetch policy, using the established two-rank file-order/sharding policy.
+Do not double the global batch, LR, updates or exposure when using two GPUs.
 
 - Full **1,000,000 attempted updates**, nominally 512M exposures. Record actual
   successful optimizer updates and AMP skips separately; do not label attempts
@@ -741,8 +757,9 @@ approved, not automatic extra arrays or a hidden validation/test search.
 
 ## 17. Matched control reuse and later trained ablations
 
-The primary control is the full unchanged LW State-EV under the **same one-GH200,
-native-BN training/numerical/data recipe**, not a cross-platform historical score.
+The primary control is the full unchanged LW State-EV under the **same two-A100,
+DDP/SyncBN, local-batch-256 training/numerical/data recipe**, not a cross-platform
+historical score. A one-GH200/native-BN control is not interchangeable.
 Planning must explicitly choose one of:
 
 - **Fresh control:** reviewed plan prints that it will submit two full trainings,
@@ -765,7 +782,9 @@ not rewrite old manifests, results or checkpoints. A compatible control can
 serve several of the five new methods. If reuse fails, require a declared,
 reviewed fresh-control plan rather than silently retraining it. Regardless of
 scientific control reuse, benchmark fresh disposable native and candidate models
-on the same GH200 allocation to measure current costs.
+on the same two-A100 allocation to measure current costs. The two SPORC methods
+may share one completed control only if their relevant execution identities
+match; do not silently train a separate control for each method.
 
 For a promising effect, prioritize separately approved trained comparisons:
 
@@ -789,27 +808,32 @@ For a promising effect, prioritize separately approved trained comparisons:
 None are automatic extra production arms. Dynamic route plots or source-zeroing
 interventions alone cannot establish the corresponding trained contrast.
 
-## 18. Tigris-only resource and environment contract
+## 18. SPORC tier3 resource and distributed runtime contract
 
 | Item | Initial requirement, verified on actual nodes before submission |
 | --- | --- |
-| Platform / partition | Linux aarch64 / `tigris` |
+| Platform / partition | Linux x86_64 on `sporcsubmit` / `tier3` |
 | Account | `reu-aisocial`, subject to live account/QoS permission checks |
-| GPU | Exactly one visible GH200, at least 80 GiB; record actual name/memory/capability/driver |
-| Batch | Train 512; validation/evaluation 512; deployed throughput probe 256 |
-| Normalization / launch | Native BN; one process, no SyncBN, DDP or NCCL initialization |
-| GPU-job CPU / host RAM | 12 CPUs / 128 GiB |
-| Threads | Torch/OMP/MKL four; OpenBLAS one |
-| Loader workers | Two training / two validation |
-| Existing Python | `/home/ryreu/miniforge3-aarch64/envs/part_ev_fullscale/bin/python` |
+| GPU | Two visible same-node A100s for benchmark/train; one A100 for evaluation/inference; record actual variant/memory/capability/driver |
+| Batch | Train global 512 / local 256; rank-zero validation and final evaluation 512; deployed throughput probe 256 |
+| Normalization / launch | Convert backbone BN to SyncBN before same-node two-rank DDP; one process per GPU, NCCL backend |
+| GPU-job CPU / host RAM | 8 CPUs / 128 GiB per allocation, not per rank |
+| Threads | Torch/OMP/MKL two per rank; OpenBLAS one |
+| Loader workers | One training worker per rank; two validation workers on rank zero |
+| Existing Python | `/home/ryreu/miniconda3/envs/part_ev_screen_sporc/bin/python` |
 | Existing dataset | `/home/ryreu/atlas/datasets/JetClass` |
 | Repo / campaign root | `/home/ryreu/atlas/Fresh_check` / new owned checkpoints subdirectory |
 
 Do not install packages, rebuild/delete environments, change data files, copy
 datasets, change precision/batch or substitute another GPU to pass admission.
 Sanitize inherited submit-time Slurm/distributed/Python-path overrides; preserve
-the worker's actual Slurm-provided `CUDA_VISIBLE_DEVICES`. Reject unexpected
-distributed world sizes. Disable user-site and bytecode writes in frozen source.
+the worker's actual Slurm-provided `CUDA_VISIBLE_DEVICES`. Launch benchmark/train
+with `torchrun --standalone --nproc_per_node=2 --max_restarts=0`, bind local ranks
+0/1 to their GPUs, and require world size two on one host. Evaluation uses one
+process/GPU and no process group. Disable user-site and bytecode writes in source.
+Expect 40-GB-class A100s, not an 80-GiB GH200 memory floor: admit each rank below
+90% of its actual reported capacity and use the measured GPU/memory cohort in
+production. Do not assume two A100s are faster than one GH200; rebenchmark.
 
 Environment identity must use stable interpreter site-package distribution
 discovery, not transient `sys.path` additions after optimizer construction.
@@ -817,9 +841,39 @@ Reject genuine dependency, runtime and imported-source drift without reintroduci
 the old false mismatch from lazily visible setuptools-vendored packages.
 
 Initial phase requests: prepare 2h CPU/8 CPUs/64 GiB; paired benchmark **5h30m**
-with one GH200/12 CPUs/128 GiB and a 5h internal deadline; summary 15m CPU/
+with two A100s/8 CPUs/128 GiB and a 5h internal deadline; summary 15m CPU/
 2 CPUs/4 GiB; dispatch 30m CPU/2 CPUs/4 GiB; report 1h CPU/2 CPUs/8 GiB.
 Training/evaluation times are derived later from actual measurements for each arm.
+
+### Distributed obligations; no architectural redesign
+
+Reuse audited SPORC DDP utilities from the workspace/state-production pipelines,
+not the Tigris-only class-hypothesis launcher. Use common construction seed 101
+and broadcast rank zero's model/new parameters and buffers before optimizer
+construction; reset stochastic streams using the established `101+rank` policy
+after loader setup. Keep native per-rank trimming and disjoint rank/worker file
+shards; never broadcast one rank's batch or pad both ranks to a new common
+training length for convenience.
+
+Use all trainable parameters with `find_unused_parameters=False`. Add actual
+two-rank tests for zero-output identity and active gradients, global-batch CE/
+gradient equivalence with dropout/trimming disabled and common N, singleton/
+unequal-length ranks, checkpoint recomputation and complete restart. Do not
+claim padded unequal-length native/SyncBN runs are exact concatenated global-
+batch equivalents. The added router itself uses only local LN/math: no new
+cross-jet normalization or attention all-gather.
+Coordinate bad input/loss/health and stop decisions; require identical scaler,
+overflow-skip, successful-update and Lookahead schedules across ranks. A skip
+must not update either replica. A failed rank aborts the job and blocks dispatch.
+
+Training-time validation is rank zero's **unwrapped** model in eval mode, using
+saved SyncBN running statistics and no training collectives. Peers wait with
+bounded coordination heartbeats, not a timeout-prone long blocking collective.
+Keep the separate full-validation job and inference probes single-A100/non-DDP.
+Checkpoint shared model/optimizer state only after replica agreement, plus
+every rank's RNG, trimmer, scaler and consumed train cursor and rank zero's
+validation cursor. Replay each rank's own stream before restoring its RNG;
+do not resume a one-GH200 checkpoint or silently change world size.
 
 ## 19. Benchmark evidence and admission
 
@@ -838,9 +892,10 @@ Minimum evidence for each architecture:
    including zero-initialized outputs. Measure trained nonzero routes too.
    Record raw batch fingerprints, loss, scale/skips/successes, parameter changes,
    valid multiplicities and phase timing. No synthetic-only throughput claim.
-3. Full-N=128, batch-512 training stress, ten warmup plus forty measured
-   complete attempts. Peak allocated memory below 90% of device capacity;
-   record reserved peak and whole-job process/host high-water memory too.
+3. Full-N=128, global-batch-512/local-batch-256 training stress on both ranks,
+   ten warmup plus forty measured synchronized attempts. Peak allocated memory
+   below 90% on **each** device; record per-rank reserved peaks and whole-job
+   process/host high-water memory including both processes and loader children.
 4. **128k-event end-to-end FP32 streaming validation at batch 512**, including
    real fetch/inference/metric costs, plus full-N=128 batch-512 validation stress.
 5. Strict full-candidate FP32 reload; inference throughput batch 256 with ten
@@ -855,6 +910,11 @@ Minimum evidence for each architecture:
    delta extraction, source encoding, each consumer's query/score/mix/output,
    backward, optimizer and strict export. Positive CPU and/or device attribution
    counts; do not require both for every GPU stage.
+
+Require evidence from both ranks, actual DDP/SyncBN and rank-sharded ROOT replay.
+Measure global jets/s as `512*attempts / slowest_rank_seconds`, not the sum of
+two already-global rates. Validation timing includes rank-zero work and peer
+waiting/coordination. No one-GH200 timing or single-rank probe admits this job.
 
 Require finite values, real learning, all expected stage coverage and AMP skips
 **below 5%** over measured windows. Calibration cannot hide sustained skipping.
@@ -889,7 +949,9 @@ initial/final overhead. Project evaluation from full-5M FP32 processing,
 fifty prediction-file I/O/startup costs, checkpoint load and CPU merge/metrics,
 with the same 30% margin. Do not count metric work twice if a measured phase
 already included it; publish the decomposition. Queue and replay costs remain
-additional uncertainties. GPU-hours are not the same as training-only hours.
+additional uncertainties. Training-allocation GPU-hours are **two times the
+entire allocated walltime**, including validation/peer waiting; separate
+single-A100 evaluation allocations count once. Report benchmark/retry cost too.
 
 Reviewed default ceilings: 480h training, 24h evaluation, or stricter current
 Slurm partition/account/QoS limits. A larger measured recommendation **fails**;
@@ -898,14 +960,14 @@ is one long allocation per arm, not automatic three-day segments/retries.
 
 ## 20. Reviewed benchmark-to-production pipeline
 
-Future public modes: `plan`, `benchmark`, `pipeline`, `review`, `dispatch`,
-`status`, `resume`. None are real queue commands until implementation exists.
+Implemented public modes: `plan`, `benchmark`, `pipeline`, `review`, `dispatch`,
+`status`, `resume`. See the README for actual tested flag combinations.
 Require explicit `control-mode=fresh|reuse`; reuse takes an absolute completed
 control reference. Mutating production modes require reviewed authority.
 
 - `plan`: read-only scientific/control/source/resource/storage preview. Mark
   unaudited reuse as provisional; do not create files or submit anything.
-- `benchmark`: CPU prepare -> paired GH200 benchmark -> CPU summary only.
+- `benchmark`: CPU prepare -> paired two-A100 DDP benchmark -> CPU summary only.
 - `pipeline`: the same chain plus a previously authorized CPU dispatch controller.
   Summary can run after any benchmark outcome, but returns nonzero unless
   admission is complete; `afterok` blocks dispatch after failure. A real pass
@@ -950,12 +1012,13 @@ by implementing this new pipeline.
 
 Save complete state only after an attempt has fully completed:
 
-- All original/candidate parameters and native BN buffers; all six routing
+- All original/candidate parameters and backbone SyncBN buffers; all six routing
   outputs/queries/norms/priors, shared K/V and group identities.
 - Full actual Ranger inner moments/cache, slow weights, Lookahead counter,
   optimizer ordering and GradScaler; not only best weights or inner RAdam.
-- Python/NumPy/Torch/CUDA native RNG, trimmer counters, consumed train/validation
-  batches, attempts/successes/skips, LR/selection history and timing/provenance.
+- Per-rank Python/NumPy/Torch/CUDA RNG, trimmer/scaler state and consumed training
+  batches; rank-zero validation cursor; synchronized attempts/successes/skips,
+  LR/selection history and world-size/sharding/normalization/timing provenance.
 - First-best checkpoint path/hash/check and current committed evaluation status.
 
 Do **not** serialize a jet's depth history, projected source tensors, half-built
@@ -968,9 +1031,14 @@ before committing their metadata. Checkpoint write failure stops without
 deleting the previous complete state. Latest state and selected model serve
 different purposes; never restart training from selected weights alone.
 
-A partial failure rolls back to the previous complete attempt. Replay consumed
-ROOT batches without forward/backward/optimizer work, then restore saved native
-RNG before model execution. Replay time consumes the new allocation. A
+Coordinate that stop/save across both ranks; no rank exits while its peer still
+expects training collectives. Recover only with the same two-rank shard and
+normalization policy.
+
+A partial failure rolls back to the previous complete attempt. Replay each
+rank's consumed ROOT batches without forward/backward/optimizer work, then
+restore that rank's saved native RNG before model execution. Replay time consumes
+the new allocation. A
 pre-validation committed cursor allows an interrupted check to be repeated
 without changing future validation selection/order. Resumable final-evaluation
 chunk hashes must bind the selected model and exact science/data identities.
@@ -1002,6 +1070,9 @@ benchmark budget and one shared 4-GiB reserve. At the analytic counts, initial
 floors rounded upward are **8.51 GiB with reused control results**, or **10.93 GiB
 for a fresh native/candidate pair**. Compute exact bytes from frozen counts and
 subtract already owned outputs rather than reserving the same bytes repeatedly.
+Two training GPUs do not mean two persistent model/optimizer copies: verify
+replica agreement, write shared state once and include both rank states. Account
+for any genuinely duplicated output in the measured budget rather than hiding it.
 
 Honor the user's storage override: hard gate only this campaign's remaining
 owned output budget plus shared reserve. Other campaigns' speculative future
@@ -1025,7 +1096,7 @@ complete full-training FLOPs or a substitute for measured cost.
 ## 23. Implementation order and definition of ready
 
 1. **Pin source/control/runtime:** all-eight LW State-EV, native dtype/initial
-   identity, data/recipe, selected control mode and Tigris-only resources.
+   identity, data/recipe, selected control mode and SPORC two-A100 resources.
 2. **Implement independent small oracles:** block-delta recurrence, causal
    availability, head-specific null-enabled router and gradients.
 3. **Build explicit integration:** preserve native blocks/calls, record actual
@@ -1041,14 +1112,14 @@ complete full-training FLOPs or a substitute for measured cost.
    storage override, cooperative stop, terminal-state recovery and status.
    Publish actual tested queue/review/recovery commands; do not submit during
    implementation. Reuse only utilities whose contracts genuinely match.
-8. **Collect actual GH200 admission:** run the approved benchmark, verify all
+8. **Collect actual two-A100 admission:** run the approved benchmark, verify all
    raw numerical/memory/runtime evidence and per-arm walltime ceilings.
 9. **Run approved full production, assess and confirm:** full validation first,
    then separately authorized trained controls/seeds/frozen independent testing.
 
 Benchmark-ready means real local code/tests/docs and a dry-run isolated
-one-GH200 pipeline, not this MD or a parameter arithmetic check. Production-ready
-means the actual reviewed controller/trainer/evaluator exists; dispatch still
+two-A100 DDP tier3 pipeline, not this MD or a parameter arithmetic check.
+Production-ready means the actual reviewed controller/trainer/evaluator exists; dispatch still
 requires new GPU admission. Scientific success means credible matched accuracy/
 rejection benefit at measured cost, not merely successful engineering.
 
