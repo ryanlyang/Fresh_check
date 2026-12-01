@@ -1,6 +1,6 @@
 """Single-pass native need_weights=True arithmetic; no second attention call.
 
-Pinned to PyTorch's packed self-attention path (audited 2.5/2.12 functional.py).
+Pinned to PyTorch's packed self-attention path (audited 2.5/2.12/2.13 forms).
 Preparation records actual function identities; workers recheck them and the
 benchmark compares this primitive with the deployed torch MHA, including AMP.
 """
@@ -34,17 +34,28 @@ def structural_ast(node):
     raise ValueError('Unsupported native attention AST value: '+type(node).__name__)
 
 def arithmetic_fingerprint(source):
-    """Ignore only renamed shape locals and non-arithmetic guards/deletions.
+    """Normalize only audited source spelling/layout and guards/deletions.
 
-    These are the documented 2.5 -> 2.12 source differences. Every arithmetic,
-    mask, dropout and output operation in the need_weights branch stays pinned.
+    The 2.13 dense output fold uses reshape in place of contiguous().view().
+    Only that exact assignment is equivalent here: same transpose, output
+    name, dimensions and C-order elements before linear; no inplace consumer.
+    Every arithmetic, mask, dropout and output operation stays pinned.
     """
     tree=ast.parse(textwrap.dedent(source))
     branch=next((n for n in ast.walk(tree) if isinstance(n,ast.If)
         and isinstance(n.test,ast.Name) and n.test.id=='need_weights'),None)
     if branch is None:raise ValueError('Unsupported native MHA need_weights path')
     causal=structural_ast(ast.parse('is_causal and attn_mask is None',mode='eval').body)
+    reshape_fold='attn_output = attn_output.transpose(0, 1).reshape(tgt_len * bsz, embed_dim)'
+    contiguous_fold='attn_output = attn_output.transpose(0, 1).contiguous().view(tgt_len * bsz, embed_dim)'
+    reshape_assignment=structural_ast(ast.parse(reshape_fold).body[0])
     class Canonical(ast.NodeTransformer):
+        def visit_Assign(self,node):
+            # Do not generalize reshape/view replacement: different axes,
+            # shapes, targets or extra operations must still fail admission.
+            if structural_ast(node)==reshape_assignment:
+                return ast.copy_location(ast.parse(contiguous_fold).body[0],node)
+            return self.generic_visit(node)
         def visit_Name(self,node):
             node.id={'_B':'B','_Nt':'Nt'}.get(node.id,node.id);return node
         def visit_Assert(self,node):

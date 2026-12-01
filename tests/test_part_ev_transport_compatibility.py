@@ -1,11 +1,99 @@
 """Deployment regressions: AST representation changes must not change math pins."""
 import ast
+import copy
+import hashlib
 import inspect
 import pytest
+import torch
 from torch.nn import functional as F
 from part_ev_transport import native_attention as A,protocol as P
 
 def source():return inspect.getsource(F.multi_head_attention_forward)
+
+# Captured from the user's Tigris diagnostic: Python 3.10.20, Torch 2.13.0+cu126.
+# The original normalized digest was 1e05ed2cafcf648a11a7f1b2120f5b460fbc96b629b1e38319a0930bfe78bcba.
+# A separate fixture (not transformed from the locally installed Torch) retains
+# the entire reported branch; only its wrapper is synthetic.
+TIGRIS_213_SOURCE='''def reported_native_attention():
+    if need_weights:
+        (_B, _Nt, E) = q.shape
+        q_scaled = q * math.sqrt(1.0 / float(E))
+        if is_causal and attn_mask is None:
+            raise AssertionError('FIXME: is_causal not implemented for need_weights')
+        if attn_mask is not None:
+            attn_output_weights = torch.baddbmm(attn_mask, q_scaled, k.transpose(-2, -1))
+        else:
+            attn_output_weights = torch.bmm(q_scaled, k.transpose(-2, -1))
+        if not torch.jit.is_scripting():
+            del q_scaled, k
+        attn_output_weights = softmax(attn_output_weights, dim=-1)
+        if dropout_p > 0.0:
+            attn_output_weights = dropout(attn_output_weights, p=dropout_p)
+        attn_output = torch.bmm(attn_output_weights, v)
+        if not torch.jit.is_scripting():
+            del v
+        attn_output = attn_output.transpose(0, 1).reshape(tgt_len * bsz, embed_dim)
+        attn_output = linear(attn_output, out_proj_weight, out_proj_bias)
+        attn_output = attn_output.view(tgt_len, bsz, attn_output.size(1))
+        attn_output_weights = attn_output_weights.view(bsz, num_heads, tgt_len, src_len)
+        if average_attn_weights:
+            attn_output_weights = attn_output_weights.mean(dim=1)
+        if not is_batched:
+            attn_output = attn_output.squeeze(1)
+            attn_output_weights = attn_output_weights.squeeze(0)
+        return (attn_output, attn_output_weights)
+'''
+
+
+def test_reported_tigris_213_branch_shares_audited_digest_and_pins_actual_source(monkeypatch):
+    assert A.arithmetic_fingerprint(TIGRIS_213_SOURCE)==A.AUDITED_ARITHMETIC
+    actual=inspect.getsource
+    monkeypatch.setattr(A.inspect,'getsource',lambda fn:
+        TIGRIS_213_SOURCE if fn is F.multi_head_attention_forward else actual(fn))
+    identity=A.source_identity()
+    assert identity['multi_head_attention_forward']==hashlib.sha256(TIGRIS_213_SOURCE.encode()).hexdigest()
+    assert identity['arithmetic_sha256']==A.AUDITED_ARITHMETIC
+
+
+@pytest.mark.parametrize('before,after',[
+    ('transpose(0, 1).reshape','transpose(1, 0).reshape'),
+    ('transpose(0, 1).reshape','transpose(0, 2).reshape'),
+    ('reshape(tgt_len * bsz, embed_dim)','reshape(bsz * tgt_len, embed_dim)'),
+    ('reshape(tgt_len * bsz, embed_dim)','reshape(tgt_len, bsz * embed_dim)'),
+    ('transpose(0, 1).reshape','transpose(0, 1).view'),
+    ('transpose(0, 1).reshape','transpose(0, 1).flip(0).reshape'),
+    ('attn_output = attn_output.transpose','other_output = attn_output.transpose'),
+    ('q_scaled = q *','q_scaled = q /'),
+    ('dim=-1','dim=0'),
+    ('p=dropout_p','p=0.0'),
+    ('out_proj_weight, out_proj_bias','out_proj_weight, None'),
+])
+def test_213_normalization_rejects_unaudited_output_layout_or_arithmetic(before,after):
+    assert before in TIGRIS_213_SOURCE
+    assert A.arithmetic_fingerprint(TIGRIS_213_SOURCE.replace(before,after))!=A.AUDITED_ARITHMETIC
+
+
+@pytest.mark.parametrize('batch,particles',[(1,1),(1,7),(2,1),(2,7),(2,128)])
+@pytest.mark.parametrize('dtype',[torch.float64,torch.float32,torch.float16])
+def test_213_reshape_output_matches_deployed_contiguous_fold_and_all_gradients(batch,particles,dtype):
+    rng=torch.Generator().manual_seed(213)
+    mha=torch.nn.MultiheadAttention(128,8,dtype=dtype)
+    other=copy.deepcopy(mha)
+    weights=torch.randn(batch,8,particles,particles,dtype=dtype,generator=rng,requires_grad=True)
+    values=torch.randn(batch*8,particles,16,dtype=dtype,generator=rng,requires_grad=True)
+    weights_213=weights.detach().clone().requires_grad_()
+    values_213=values.detach().clone().requires_grad_()
+    actual=A.ordinary(weights,values,mha)
+    product=torch.bmm(weights_213.view(batch*8,particles,particles),values_213)
+    expected=F.linear(product.transpose(0,1).reshape(particles*batch,128),
+        other.out_proj.weight,other.out_proj.bias).view(particles,batch,128)
+    assert torch.equal(actual,expected)
+    probe=torch.randn(actual.shape,dtype=dtype,generator=rng)
+    actual_grad=torch.autograd.grad(actual,(weights,values,mha.out_proj.weight,mha.out_proj.bias),probe)
+    expected_grad=torch.autograd.grad(expected,(weights_213,values_213,other.out_proj.weight,other.out_proj.bias),probe)
+    assert all(torch.isfinite(g).all() for g in (*actual_grad,*expected_grad))
+    assert all(torch.equal(a,b) for a,b in zip(actual_grad,expected_grad))
+
 
 def old_torch_variant(text):
     """Audited v2.5.1 versus v2.12 differences: names, guard style, deletions.
