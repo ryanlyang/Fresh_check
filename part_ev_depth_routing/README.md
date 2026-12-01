@@ -10,6 +10,11 @@ Local CPU/model/coordinator/fake-Slurm tests are available. Actual A100/FP16/
 SyncBatchNorm/ROOT admission has **not** been run locally: the benchmark performs
 it. Successful engineering or admission is not evidence of classification gains.
 
+The [scoped native-identity correction](../part_ev_state_compare/NATIVE_IDENTITY_CORRECTION.md)
+uses existing FP32 bounds only for registered BatchNorm running means/variances
+after forward/backward. Initial/copied state, parameters, other buffers, counters
+and RNG stay exact. Fresh benchmark snapshots are required; old jobs are unchanged.
+
 ## What is trained
 
 The native full noncompact all-eight layerwise State-EV has **2,327,462**

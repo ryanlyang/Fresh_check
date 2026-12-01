@@ -1,6 +1,7 @@
 """Independent two-rank admission from raw coverage, trajectories and arithmetic."""
 import math
-from .config import SCHEMA,COUNTS,POLICY,PARITY,CLASSES,PLATFORMS
+from .config import SCHEMA,COUNTS,POLICY,PARITY,IDENTITY_POLICY,CLASSES,PLATFORMS
+from part_ev_state_compare.identity import validate_post_forward_state
 from .precision import precision_ok
 from .diagnostics import expected_scopes
 
@@ -33,9 +34,11 @@ def correctness(record,spec,arm):
     for name,amp in (('initial_identity',False),('initial_amp_identity',True)):
         r=checks[name]
         require(r['amp']==amp and r['native_pipeline']=={n:1 for n in native}
-            and all(r[k] is True for k in ('base_state_exact','rng_exact','nonzero_state','native_gradients','common_z_probe'))
+            and all(r[k] is True for k in ('initial_state_exact','copied_state_exact','rng_exact','nonzero_state','native_gradients','common_z_probe'))
             and r['feature_points']==['H8','class_0','class_1','z'] and r['compares_logits'] is False,
             'unchanged feature path / common probe gradients / RNG / BN; not different-head logit parity')
+        require(spec['identity_policy']==IDENTITY_POLICY,'identity numerical contract')
+        validate_post_forward_state(r['post_forward_state'],spec['identity_inventory'],IDENTITY_POLICY)
     for name,amp in (('active_fp32',False),('active_amp',True)):
         r=checks[name]
         require(r['amp']==amp and r['gradients']==len(spec['model_inventories'][arm])

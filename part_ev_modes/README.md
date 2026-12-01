@@ -113,6 +113,13 @@ benchmarks still run regardless of trained-control reuse.
 
 ## Benchmark and numerical gates
 
+The [scoped native-identity correction](../part_ev_state_compare/NATIVE_IDENTITY_CORRECTION.md)
+uses existing FP32 bounds only for registered BatchNorm running means/variances
+after forward/backward, including AMP probes. Initial/copied state, shared body
+parameters, other buffers, counters and RNG stay exact. The different classifier
+is still excluded from the common-feature identity comparison. Fresh benchmark
+snapshots are required; old jobs are unchanged.
+
 The benchmark includes both actual ranks: independent FP64 normalization/scoring/
 gradient and analytic-limit oracles; native H8/class-block/z feature and common-
 probe gradient parity; active candidate gradients, actual whole-head precision;

@@ -462,6 +462,12 @@ candidate test suite, GPU admission or classification-performance evidence.
 
 ### Unchanged feature path and active integration
 
+The approved [typed BatchNorm identity correction](NATIVE_IDENTITY_CORRECTION.md)
+uses existing FP32 forward bounds only for post-forward registered BN running
+means/variances, even in AMP probes. Initialization/copy/restoration, shared body
+parameters, other buffers, integer counters and RNG stay exact. This versioned
+admission change requires a fresh full benchmark, not an in-place job patch.
+
 - Build same-seed native/candidate. Every original **non-fc** parameter/buffer
   and native RNG state must match exactly. The removed fc keys are absent;
   the new head/count/order are exact. No `fc_params=None` shortcut before

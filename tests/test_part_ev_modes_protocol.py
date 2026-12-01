@@ -17,7 +17,19 @@ def precision(dtype,arm):
 def evidence():
     file=dict(name='validation.root',num_entries=100000)
     inventories={'control':{'x':{},'y':{}},'modes':{'mod.fc.x':{},'mod.fc.y':{}}}
+    identity_inventory=dict(tensors={
+        'bn.running_mean':dict(shape=[2],dtype='torch.float32',role='buffer'),
+        'bn.running_var':dict(shape=[2],dtype='torch.float32',role='buffer'),
+        'bn.num_batches_tracked':dict(shape=[],dtype='torch.int64',role='buffer'),
+        'weight':dict(shape=[2],dtype='torch.float32',role='parameter')},
+        batchnorm_running_stats={n:dict(module='bn',buffer=n.split('.')[-1])
+            for n in ('bn.running_mean','bn.running_var')})
+    identity_state=dict(policy=IDENTITY_POLICY,inventory=identity_inventory,
+        exact_keys=['bn.num_batches_tracked','weight'],batchnorm_errors={
+            n:dict(max_abs_error=0.,max_tolerance_ratio=0.,exact=True)
+            for n in identity_inventory['batchnorm_running_stats']})
     spec=dict(content_hash='campaign',model_inventories=inventories,
+        identity_policy=IDENTITY_POLICY,identity_inventory=identity_inventory,
         inventory={'splits':{'val':{'files':[file]}}},initial_parameter_sha256={a:'a'*64 for a in COUNTS})
     runtime=dict(platform='sporc',resources=PLATFORMS['sporc'],global_batch=512,tf32=False,cudnn_benchmark=False,
         nccl_environment={'TORCH_NCCL_ASYNC_ERROR_HANDLING':'1'},
@@ -40,7 +52,8 @@ def evidence():
             return dict(measured_steps=n,global_batch=512,seconds=float(n),jets_per_second=512.,skips=0,ranks=ranks)
         native={'trimmer','embedding','pairs','classifier',*{f'particle_{i}' for i in range(8)},'class_0','class_1'}
         checks=dict(initial_identity=dict(passed=True,amp=False,native_pipeline={n:1 for n in native},
-            base_state_exact=True,rng_exact=True,nonzero_state=True,native_gradients=True,common_z_probe=True,
+            initial_state_exact=True,copied_state_exact=True,post_forward_state=identity_state,
+            rng_exact=True,nonzero_state=True,native_gradients=True,common_z_probe=True,
             feature_points=['H8','class_0','class_1','z'],compares_logits=False),
             active_fp32=dict(passed=True,amp=False,gradients=2,checkpoint_backward=True,dense_active_reference=True,source_gradients=True),
             active_amp=dict(passed=True,amp=True,gradients=2,checkpoint_backward=True,dense_active_reference=True,source_gradients=True),
@@ -92,6 +105,21 @@ def test_two_a100_raw_admission_projection_and_output_exceptions():
     assert summary['models'][0]['train_hours']>=362
     # Real 40-GB A100 reports less than 40 GiB: no spurious 80-GiB GH200 gate.
     assert row['runtime']['gpu']['total_memory']<40*2**30
+
+
+@pytest.mark.parametrize('mutate',[
+    lambda r:r.update(initial_state_exact=False),
+    lambda r:r.update(copied_state_exact=False),
+    lambda r:r['post_forward_state']['batchnorm_errors']['bn.running_mean'].update(max_tolerance_ratio=1.01),
+    lambda r:r['post_forward_state']['policy'].update(atol=2e-3),
+    lambda r:r['post_forward_state']['exact_keys'].remove('bn.num_batches_tracked'),
+    lambda r:r['post_forward_state']['batchnorm_errors'].pop('bn.running_var'),
+    lambda r:r.update(post_forward_state={}),
+])
+def test_initial_identity_admission_requires_typed_narrow_policy_on_both_precisions(mutate):
+    spec,row,launch=evidence()
+    mutate(row['models'][1]['correctness'][1]['checks']['initial_amp_identity'])
+    with pytest.raises(ValueError):validate(spec,row,launch)
 
 def test_recommendation_exceeding_reviewed_ceiling_fails_instead_of_clamping():
     spec,row,launch=evidence();launch['max_train_hours']=24

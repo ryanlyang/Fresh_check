@@ -580,6 +580,12 @@ separately and must never execute native blocks, BN or history append operations
 
 ### 13.3 Native identity and active integration
 
+The approved [typed BatchNorm identity correction](NATIVE_IDENTITY_CORRECTION.md)
+uses existing FP32 forward bounds only for post-forward registered BN running
+means/variances, even in AMP probes. Initialization/copy/restoration, parameters,
+other buffers, integer counters and RNG stay exact. This versioned admission
+change requires a fresh full benchmark; it never patches frozen jobs in place.
+
 1. Build control/candidate from the same seed. All original parameters, buffers,
    registration order and native RNG state must be identical; total candidate
    count is exactly 2,501,270. No duplicated source or native modules.

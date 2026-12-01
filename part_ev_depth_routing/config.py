@@ -2,6 +2,7 @@
 from copy import deepcopy
 from part_ev_workspace.config import POLICY as _POLICY, PARITY as _PARITY, recipe
 from part_ev_fullscale.protocol import digest
+from part_ev_state_compare.identity import identity_policy
 
 SCHEMA = 'part_ev_depth_routing_v1'
 STORAGE_POLICY = 'campaign_remaining_plus_reserve_aggregate_advisory_v1'
@@ -26,6 +27,7 @@ POLICY, PARITY = deepcopy(_POLICY), deepcopy(_PARITY)
 POLICY.update(full_validation_reader='native_finite_file_workers0',finite_file_events=100000,
     rank_rng='101_plus_rank_after_loader_setup', world_size=2)
 PARITY.update(math_rtol=1e-9,math_atol=1e-10)
+IDENTITY_POLICY=identity_policy(PARITY)
 SCOPED_NATIVE = ['part_ev_fullscale/model.py','part_ev_fullscale/optimizer.py',
     'part_ev_fullscale/checkpoint.py','part_ev_fullscale/data.py',
     'part_ev_fullscale/protocol.py','part_ev_message_study/model.py',
@@ -38,7 +40,8 @@ SCOPED_NATIVE = ['part_ev_fullscale/model.py','part_ev_fullscale/optimizer.py',
     'particle_transformer/data/JetClass/JetClass_full.yaml']
 
 def science_hash():
-    return digest(dict(science=SCIENCE,counts=COUNTS,recipe=recipe(),parity=PARITY))
+    return digest(dict(science=SCIENCE,counts=COUNTS,recipe=recipe(),parity=PARITY,
+                       identity_policy=IDENTITY_POLICY))
 
 def arm_budget(parameters):
     return 51*(8*parameters+2**20)+3*(24*parameters+16*2**20)+5_000_000*48+64*2**20+2**30

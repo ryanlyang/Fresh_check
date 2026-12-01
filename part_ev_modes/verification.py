@@ -6,9 +6,10 @@ from torch.nn import functional as F
 from . import runtime as R,oracles
 from .head import MultiModeHead,score,direction
 from .model import build_model,head_key
-from .config import PARITY
+from .config import PARITY,IDENTITY_POLICY
 from .restart import compare
 from part_ev_state_compare.model import state_branches
+from part_ev_state_compare.identity import state_inventory,exact_state,post_forward_state
 from part_ev_fullscale.checkpoint import capture_rank_state,restore_rank_state
 from part_ev_screen.precision import model_precision
 
@@ -60,10 +61,14 @@ def initial_identity(device,rank,world,*,amp=False):
     candidate,_,_,_=R.fresh('modes',device,world,trim=True)
     compare(capture_rank_state(candidate),initial,exact=True)
     originals={n:t for n,t in control.state_dict().items() if not head_key(n)}
-    compare({n:t for n,t in candidate.state_dict().items() if not head_key(n)},originals,exact=True)
+    inventory=state_inventory(control,originals)
+    if state_inventory(candidate,originals)!=inventory:raise ValueError('Shared identity inventory changed')
+    shared=lambda base:{n:t for n,t in base.state_dict().items() if not head_key(n)}
+    exact_state(shared(candidate),originals,inventory)
     R.seed_everything(190);activate(control)
     state=candidate.state_dict();state.update({n:t for n,t in control.state_dict().items() if not head_key(n)})
     candidate.load_state_dict(state)
+    exact_state(shared(candidate),shared(control),inventory)
     modules={'trimmer':candidate.mod.trimmer,'embedding':candidate.mod.embed,'pairs':candidate.mod.pair_embed,
         'classifier':candidate.mod.fc,**{f'particle_{i}':b for i,b in enumerate(candidate.mod.blocks)},
         **{f'class_{i}':b for i,b in enumerate(candidate.mod.cls_blocks)}}
@@ -87,11 +92,13 @@ def initial_identity(device,rank,world,*,amp=False):
                 capture_rank_state(base),{n:t.detach().clone() for n,t in base.state_dict().items() if not head_key(n)}))
         for name in ('H8','class_0','class_1','z'):close(features[(0,name)],features[(1,name)],amp=amp)
         for n,p in records[0][0].items():close(p,records[1][0][n],gradient=True,amp=amp)
-        compare(records[0][1],records[1][1],exact=True);compare(records[0][2],records[1][2],exact=True)
+        compare(records[0][1],records[1][1],exact=True)
+        state_evidence=post_forward_state(records[1][2],records[0][2],inventory,IDENTITY_POLICY)
         if counts!={n:1 for n in modules}:raise ValueError('Native pipeline count changed')
     finally:
         for h in handles:h.remove()
-    return dict(passed=True,amp=amp,native_pipeline=counts,base_state_exact=True,rng_exact=True,
+    return dict(passed=True,amp=amp,native_pipeline=counts,initial_state_exact=True,copied_state_exact=True,
+        post_forward_state=state_evidence,rng_exact=True,
         nonzero_state=True,native_gradients=True,feature_points=['H8','class_0','class_1','z'],
         compares_logits=False,common_z_probe=True)
 

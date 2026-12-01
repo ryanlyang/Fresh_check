@@ -10,7 +10,7 @@ import shutil
 import sys
 import sysconfig
 from part_ev_fullscale.protocol import digest, file_sha256 as sha, read_json as read, write_json as write, file_lock
-from .config import SCHEMA, SCIENCE, COUNTS, TASKS, PLATFORMS, POLICY, PARITY, STORAGE_POLICY, recipe, science_hash, campaign_budget
+from .config import SCHEMA, SCIENCE, COUNTS, TASKS, PLATFORMS, POLICY, PARITY, IDENTITY_POLICY, STORAGE_POLICY, recipe, science_hash, campaign_budget
 
 
 def hashed(value):
@@ -101,7 +101,7 @@ def verify_data(spec):
 def prepare(output):
     from part_ev_fullscale.data import inspect_dataset, DATA_CONFIG
     from part_ev_message_study.controls import verify_data_contents
-    from .model import build_model, inventory as model_inventory
+    from .model import build_model, inventory as model_inventory,head_key
     launch=load_launch(output,worker=True);output=Path(output)
     if (output/'campaign.json').exists(): raise FileExistsError('Already prepared; use a fresh campaign')
     check_storage(launch)
@@ -113,16 +113,21 @@ def prepare(output):
     torch.manual_seed(101);probe=build_model();del probe
     data=inspect_dataset(launch['data'],include_test=False,check_entries=True)
     contents=verify_data_contents(data)  # Actual bytes, not merely names/mtime.
-    inventories={};initial_hashes={};head_initialization=None
+    from part_ev_state_compare.identity import state_inventory
+    inventories={};initial_hashes={};head_initialization=None;identity_inventory=None
     for arm in COUNTS:
         torch.manual_seed(101); model=build_model(arm)
         inventories[arm]=model_inventory(model)
+        layout=state_inventory(model,[n for n in model.state_dict() if not head_key(n)])
+        if identity_inventory is None:identity_inventory=layout
+        elif layout!=identity_inventory:raise ValueError('Prepared shared state inventory changed')
         from part_ev_gpu_scaling.benchmark import parameter_digest
         initial_hashes[arm]=parameter_digest(model)
         if arm=='modes':head_initialization=model.mod.fc.initialization
         del model
     spec=hashed(dict(schema=SCHEMA,launch_sha256=launch['content_hash'],science=SCIENCE,
         science_sha256=science_hash(),tasks=TASKS,parameters=COUNTS,policy=POLICY,parity=PARITY,
+        identity_policy=IDENTITY_POLICY,identity_inventory=identity_inventory,
         recipes={'ranger_full_v1':recipe()},environment=env,source_sha256=launch['source_sha256'],
         inventory=data,data_config_sha256=sha(DATA_CONFIG),data_contents_sha256=digest(contents),
         model_inventories=inventories,initial_parameter_sha256=initial_hashes,
@@ -141,9 +146,11 @@ def load(output, *, environment=True, worker=False):
     output=Path(output);launch=load_launch(output,worker=worker)
     row=checked(output/'campaign.json')
     fixed=dict(schema=SCHEMA,science=SCIENCE,science_sha256=science_hash(),tasks=TASKS,
-        parameters=COUNTS,policy=POLICY,parity=PARITY,recipes={'ranger_full_v1':recipe()},
+        parameters=COUNTS,policy=POLICY,parity=PARITY,identity_policy=IDENTITY_POLICY,recipes={'ranger_full_v1':recipe()},
         source_sha256=launch['source_sha256'],launch_sha256=launch['content_hash'],authorizes_training=False)
     if any(row.get(k)!=v for k,v in fixed.items()): raise ValueError('MultiMode campaign contract changed')
+    if not row.get('identity_inventory',{}).get('batchnorm_running_stats'):
+        raise ValueError('Missing prepared typed identity inventory')
     from .head import initialize
     if row.get('head_initialization')!=initialize(101)[1]:raise ValueError('QR initialization identity changed')
     if (set(row.get('initial_parameter_sha256',{}))!=set(COUNTS)

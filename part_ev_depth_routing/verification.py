@@ -7,9 +7,10 @@ from . import runtime as R
 from .model import build_model
 from .routing import DepthRouting,native_change
 from . import oracles
-from .config import PARITY
+from .config import PARITY,IDENTITY_POLICY
 from .restart import compare
 from part_ev_state_compare.model import state_branches
+from part_ev_state_compare.identity import state_inventory,exact_state,post_forward_state
 from part_ev_fullscale.checkpoint import capture_rank_state,restore_rank_state
 from part_ev_screen.precision import model_precision
 
@@ -97,12 +98,18 @@ def history(device):
 
 def initial_identity(device,rank,world,*,amp=False):
     control,_,_,_=R.fresh('control',device,world,trim=True)
+    initial_rng=capture_rank_state(control)
     candidate,_,_,_=R.fresh('routing',device,world,trim=True)
+    compare(capture_rank_state(candidate),initial_rng,exact=True)
     original=control.state_dict()
-    for n,t in original.items():compare(candidate.state_dict()[n],t,exact=True)
+    inventory=state_inventory(control)
+    if state_inventory(candidate,original)!=inventory:raise ValueError('Shared identity inventory changed')
+    shared=lambda base:{n:t for n,t in base.state_dict().items() if n in original}
+    exact_state(shared(candidate),original,inventory)
     with torch.no_grad():
         for s in state_branches(control):s.output.normal_(std=.02)
     state=candidate.state_dict();state.update(control.state_dict());candidate.load_state_dict(state,strict=True)
+    exact_state(shared(candidate),shared(control),inventory)
     values,y=R.tensors(R.split_batch(R.fixed_batch(8,11),rank,world),device)
     modules={'trimmer':candidate.mod.trimmer,'embedding':candidate.mod.embed,
         'pairs':candidate.mod.pair_embed,'classifier':candidate.mod.fc}
@@ -124,11 +131,13 @@ def initial_identity(device,rank,world,*,amp=False):
                 capture_rank_state(base),{n:t.detach().clone() for n,t in base.state_dict().items() if n in original}))
         close(records[1][0],records[0][0],amp=amp)
         for n,a in records[0][1].items():close(records[1][1][n],a,gradient=True,amp=amp)
-        compare(records[1][2],records[0][2],exact=True);compare(records[1][3],records[0][3],exact=True)
+        compare(records[1][2],records[0][2],exact=True)
+        state_evidence=post_forward_state(records[1][3],records[0][3],inventory,IDENTITY_POLICY)
         if counts!={n:1 for n in modules}:raise ValueError('Native call order/count changed')
     finally:
         for h in handles:h.remove()
-    return dict(passed=True,amp=amp,native_pipeline=counts,base_state_exact=True,
+    return dict(passed=True,amp=amp,native_pipeline=counts,initial_state_exact=True,copied_state_exact=True,
+        post_forward_state=state_evidence,
         rng_exact=True,nonzero_state=True,native_gradients=True)
 
 def active_parity(arm,device,rank,world,*,amp=False):
