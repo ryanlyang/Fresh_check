@@ -1,0 +1,215 @@
+# Four learned modes per class on full layerwise State-EV
+
+Implemented for **SPORC tier3**, with an independent frozen-source campaign
+under `checkpoints/part_ev_modes/`. Nothing submits on import. This implementation
+does not change any existing job, campaign, environment, dataset or installed
+Weaver source. Actual A100 benchmark admission is still required; local tests
+do not establish a classification gain or a measured production walltime.
+
+## Model and experiment
+
+Build the full original eight-block, width-32, noncompact layerwise State-EV
+first, including its original classifier and class-token initialization. Replace
+only the final 128-to-10 affine head with ten banks of four learned width-128
+prototype directions. The unchanged original normalized class token is its input.
+
+Both features and prototypes use attached max-rescaled guarded L2 normalization
+(`epsilon=1e-6`). Scores are bounded-global-scale cosine similarities, aggregated
+as `logsumexp(modes)-log(4)`, followed by ten class biases. The whole new head
+runs FP32 with autocast disabled, including its score GEMM. The original body
+retains native AMP. One ordinary ten-class CE is used. All forty modes run on
+every jet; labels never choose a mode or affect logits. No affine fallback,
+extra loss, mode balancing, margin, teacher, centroid cache or post-step projection.
+
+Native control: **2,327,462** parameters. Candidate: **2,331,303**, a net increase
+of **3,841**. The 5,131-parameter replacement removes all 1,290 original head
+parameters. QR initialization is isolated CPU FP64, signed and checked; actual
+forward is FP32. Rank zero's bank/buffers are broadcast before Ranger is built.
+Raw prototypes, scale and biases—not normalized copies—are optimized/saved.
+
+Fresh seed 101; original 100M pool and Ranger; global batch 512, local batch 256;
+**1M attempted updates, 50 checks every 20k**, 1.28M validation events per check.
+First maximum accuracy selects the checkpoint. Final evaluation is balanced full
+5M validation, not independent test data. The 20M test set stays unopened.
+
+## Queue the benchmark and automatic follow-up
+
+First commit/push all new files. On **sporcsubmit** run:
+
+```bash
+(
+  set -euo pipefail
+  cd /home/ryreu/atlas/Fresh_check
+  git pull --ff-only
+
+  MODES_ROOT="${PWD}/checkpoints/part_ev_modes/modes_$(date -u +%Y%m%dT%H%M%SZ)"
+  printf 'Campaign: %s\n' "${MODES_ROOT}"
+
+  bash sbatch/submit_part_ev_modes.sh \
+    --mode plan --platform sporc --control-mode fresh \
+    --output "${MODES_ROOT}"
+
+  bash sbatch/submit_part_ev_modes.sh \
+    --mode pipeline --platform sporc --control-mode fresh \
+    --output "${MODES_ROOT}" --reviewed
+
+  squeue --me -o '%.18i %.44j %.12T %.12l %R'
+)
+```
+
+This explicitly authorizes **two full trainings**, the native LW State-EV control
+and the candidate, only after new paired benchmark admission. No concurrency cap.
+For benchmarks without production authority, use `--mode benchmark` instead of
+`pipeline` (no `--reviewed` needed). Planning is read-only and does not create the
+output directory. Always use a fresh canonical direct child of the owned root.
+
+The chain is prepare -> paired benchmark -> summary -> dispatch. Summary runs
+after any benchmark outcome and fails unless raw evidence passes. Dispatch uses
+`afterok` and independently reauthenticates evidence. A Slurm `COMPLETED` label or
+a mutable pass flag alone never admits production. A real pass automatically
+submits independent train -> evaluate chains, then a report after both evaluators.
+
+| Allocation | Request |
+| --- | --- |
+| Prepare | CPU, 2h, 8 CPUs / 64 GiB |
+| Paired benchmark | Two same-node A100s, 5h30m, 8 CPUs / 128 GiB total |
+| Summary | CPU, 15m, 2 CPUs / 4 GiB |
+| Dispatch | CPU, 30m, 2 CPUs / 4 GiB |
+| Each production training | Two same-node A100s; measured walltime |
+| Each full validation | One A100; measured walltime |
+| Report | CPU, 1h, 2 CPUs / 8 GiB |
+
+Only GPU phases receive the 900-second checkpoint warning. CPU summaries do not
+receive the startup-killing warning used in older launchers. Training/benchmark
+use same-node NCCL DDP/SyncBN, one process/GPU, no unused parameters, native
+unequal-length shards, coordinated overflow and root-only validation heartbeats.
+
+Existing interpreter:
+`/home/ryreu/miniconda3/envs/part_ev_screen_sporc/bin/python`.
+No installs, alternative GPUs, automatic batch/precision/K changes or segmentation.
+
+## Reusing a genuinely matched native control
+
+If a compatible **completed two-A100/DDP/SyncBN control** exists, explicitly choose
+`--control-mode reuse --control-run /absolute/completed/run/seed_101` in both
+plan and pipeline. Supply its real run path; there is no guessed placeholder
+or automatic fallback. Reuse prints one full training. K=1/nonlinear follow-ups
+are not queued automatically.
+
+Provenance checks cover source/native weights, initialization, environment,
+data/preprocessing/shards, precision/BN/recipe, full checks/selection, completion,
+prediction/metric hashes and terminal scheduler history. The unchanged depth-
+routing SPORC pipeline can provide this control through a narrow source-audited
+bridge: common contracts match exactly and every old method-local utility hash
+must match the audited source retained in the new snapshot. Foreign workers are
+never imported. Other legacy controls without sufficient provenance are rejected.
+One-GH200/native-BN controls and historical accuracy numbers are not substitutes.
+
+A production owner blocks silently training another compatible native control.
+If the depth study already owns one, allow it to finish and explicitly review
+reuse rather than bypassing the owner or changing its files. Failed reuse does
+not authorize an implicit extra baseline run. Disposable paired native/candidate
+benchmarks still run regardless of trained-control reuse.
+
+## Benchmark and numerical gates
+
+The benchmark includes both actual ranks: independent FP64 normalization/scoring/
+gradient and analytic-limit oracles; native H8/class-block/z feature and common-
+probe gradient parity; active candidate gradients, actual whole-head precision;
+16 successful original Ranger updates within 32 attempts, with **every prototype
+direction moving**; global-batch DDP equivalence at common N without dropout;
+singleton/unequal-length ranks and 65-query checkpoint recomputation; controlled
+one-rank overflow, degenerate-head rejection, full seven-update repeat/disk/
+resume state trials; and real ROOT train/validation cursor replay with RNG restore.
+
+Measured arms each get 20 warmup + 4,200 real ROOT attempts in windows
+`[1000,1000,1000,1000,200]`; N=128 local-256 stress; 128k end-to-end FP32 validation;
+strict full-model reload; N=128 batch-256 throughput and batch-one latency;
+batch-512 validation stress; actual checkpoint transfer/write/load and 100k-file
+prediction I/O; synthetic 5M merge/real metric costs; tiny per-rank profiles.
+Record actual trimmed lengths, skips/scales/Lookahead, initialization, all forty
+direction changes, GPU/driver identities, both devices' peaks, process-family
+and available whole-job cgroup high-water memory. Global throughput uses the
+slowest rank, not a double-counted sum. Both device peaks must be below 90%.
+
+Frozen numerical bounds are in `config.py`. Missing evidence, nonfinite or
+degenerate prototype state, sustained skips >=5%, incomplete ranks, stale source,
+bad identities or excessive recommendations stop dispatch. No tolerance relaxation,
+reinitialization or alternate model repairs a failed gate automatically.
+
+Per-arm training projection includes full attempt/check/write budgets plus 30%:
+`1M*slowest_window_seconds_per_attempt + 500*128k_validation_seconds +
+1102*latest_write_seconds + 51*selected_write_seconds + startup`.
+Evaluation uses 5M inference, finite-file startup/I/O, load, merge/metrics and 30%.
+Recommendations above 480h train / 24h evaluate (or stricter live limits) fail,
+never clamp. Queue and restart replay are extra uncertainties. Allocated training
+GPU-hours count both GPUs during validation/peer waiting too.
+
+## Review, progress and recovery
+
+After assigning `MODES_ROOT` to the printed existing campaign path:
+
+```bash
+bash sbatch/submit_part_ev_modes.sh --mode review --output "${MODES_ROOT}"
+bash sbatch/submit_part_ev_modes.sh --mode status --output "${MODES_ROOT}"
+```
+
+Status is a read-only JSON display of every completed validation check, matched-
+cutoff comparisons, scheduler phases, stale logs and percent to the next 20k
+boundary. Boundary reached is not validation completed. It reads no checkpoint,
+prediction or dataset payload. If benchmarks alone were authorized, separately
+queue admitted production with `--mode dispatch --output "${MODES_ROOT}" --reviewed`.
+
+Full latest state is atomic every 1,000 attempts and before/after validation,
+including shared raw parameters/BN/Ranger moments/slow weights and both ranks'
+scalers/RNG/trimmers/cursors. There is one shared persistent model/optimizer copy,
+not two. Latest and first-best selected weights are separate. A cooperative stop
+exits 75 and blocks evaluation. Same-platform/world-size explicit recovery:
+
+```bash
+bash sbatch/submit_part_ev_modes.sh \
+  --mode resume --arm modes --output "${MODES_ROOT}" --reviewed
+```
+
+Use `--arm control` only for this campaign's fresh control. Old arm/report jobs
+must be terminal with unambiguous accounting. No cancellation, checkpoint reset,
+best-only resume, platform migration or overlapping retry is automatic. Replay
+each rank's own consumed stream before restoring its model RNG. Full validation
+resumes only from hash-bound chunks for the same selected checkpoint.
+
+## Storage, reporting and interpretation
+
+Initial owned budget including one shared 4-GiB reserve is approximately
+**10.85 GiB fresh**, **8.43 GiB reuse**. Actual free space must cover remaining
+owned output plus reserve; other campaigns' speculative reservations are advisory,
+including corrupt/stale foreign records. No cleanup or dataset/feature cache.
+
+Reports retain accuracy/AUC/confusion, all established QCD rejection points,
+counts and counting/threshold uncertainty, equal-cutoff curves, skips/precision/
+capacity/provenance, measured costs and available scheduler allocation GPU-hours.
+Head diagnostics include cosine matrices, log radii, bounded scale/biases,
+responsibilities, entropy of mean usage **and** mean conditional entropy; high
+uniform occupancy is not specialization. True-class diagnostics sample at most
+the first sixteen validation batches per check, explicitly not full-population
+mode statistics. Intervention fixtures are sensitivity tests, not trained controls.
+No adaptive reseeding, balancing, merging or regularizer responds to collapse.
+
+A native-versus-multimode gain alone cannot isolate modes from direction
+normalization/global scale/FP32 scoring. Separately reviewed K=1 cosine and
+near-capacity nonlinear-head studies are needed to attribute a promising result.
+No classification or speed improvement is promised before the real runs.
+
+## Developer checks
+
+```powershell
+$modeTests = @(rg --files tests -g 'test_part_ev_modes_*.py')
+.venv/Scripts/python.exe -m pytest @modeTests -q
+```
+
+Tests exercise independent math and extreme normalization, native feature/RNG/
+gradient preservation, all-mode learning, real CPU/Gloo coordination, full Ranger
+restart/validation recovery, source freezing, fake-Slurm dependencies and durable
+intent/idempotence, control reuse/bridge/ownership, evidence forgeries and storage
+override. CUDA/SyncBN tests are skipped on CPU-only developer machines; their
+actual-device equivalents are mandatory in every new benchmark. No tests submit
+real jobs. Source/data/environment integrity checks remain enabled.

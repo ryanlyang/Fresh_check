@@ -1,7 +1,9 @@
 # Multiple learned modes per class on full LW State-EV
 
-Recorded: 2026-11-29. **Full implementation specification, not implemented
-model code or a queue-ready campaign. This document submits or authorizes no jobs.**
+Recorded: 2026-11-29. **Full implementation specification. Implemented 2026-11-30
+in [part_ev_modes](../part_ev_modes/README.md), with isolated SPORC benchmark and
+benchmark-gated production launchers. Actual two-A100 admission remains pending.
+This document submits or authorizes no jobs.**
 This develops Candidate E in the [five-direction overview](FIVE_NEXT_STATE_EV_DIRECTIONS.md).
 
 **Platform revision, 2026-11-30: target SPORC (`sporcsubmit`), partition `tier3`.**
@@ -559,10 +561,10 @@ Diagnose before proposing a separately versioned validation follow-up.
 
 ## 15. Independent package and implementation boundaries
 
-Proposed package `part_ev_modes`, science ID `four_mode_cosine_state_layerwise_v1`,
+Implemented package `part_ev_modes`, science ID `four_mode_cosine_state_layerwise_v1`,
 schema `part_ev_modes_v1`, candidate run ID `MULTIMODE_STATE_EV_LAYERWISE`, native
 control ID `LW_STATE_EV_CONTROL`; new owned root `checkpoints/part_ev_modes/`.
-These are future files/contracts, not working queue commands:
+The following contracts are implemented; tested queue commands are in the package README:
 
 | Location | Responsibility |
 | --- | --- |
@@ -824,8 +826,8 @@ not implicit three-day chains or unlimited auto-retries.
 
 ## 20. Reviewed pipeline and immutable source
 
-Proposed future modes `plan`, `benchmark`, `pipeline`, `review`, `dispatch`,
-`status`, `resume` are not currently implemented commands. Require explicit
+Implemented modes `plan`, `benchmark`, `pipeline`, `review`, `dispatch`,
+`status`, `resume` require explicit
 `control-mode=fresh|reuse`, absolute completed control reference for reuse and
 reviewed authority for production mutations. K=4 is locked, not a tuning CLI.
 
