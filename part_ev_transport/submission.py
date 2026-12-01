@@ -48,8 +48,14 @@ def request(output,launch,phase,*,arm=None,dependency=None,plan=None,script=None
         '--partition='+r['partition'],'--account='+launch['account'],'--nodes=1','--ntasks=1',
         '--cpus-per-task='+str(cpus),'--mem='+str(mem)+'G','--time='+str(minutes),
         '--output='+str(output/'logs/%x_%j.out'),'--error='+str(output/'logs/%x_%j.err'),
-        '--export=ALL','--kill-on-invalid-dep=yes','--signal=B:USR1@900','--no-requeue']
-    if gpu:row+=['--gres=gpu:'+r['gpu']+':'+str(1 if phase=='evaluate' else r['gpus'])]
+        '--export=ALL','--kill-on-invalid-dep=yes','--no-requeue']
+    if gpu:
+        # A 900s warning on a 900s summary allocation can arrive at startup,
+        # before its trap is installed. CPU phases do not checkpoint training.
+        margin=POLICY['shutdown_margin']
+        if minutes*60<=margin+60:raise ValueError('Compute walltime too short for safe checkpoint signal')
+        row+=['--signal=B:USR1@'+str(margin),
+            '--gres=gpu:'+r['gpu']+':'+str(1 if phase=='evaluate' else r['gpus'])]
     if dependency:row+=['--dependency='+dependency]
     row += [str(script or output/'source/sbatch/run_part_ev_transport.sh'),str(output),phase]
     if arm is not None:row.append(arm)

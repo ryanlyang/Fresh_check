@@ -97,6 +97,9 @@ def prepare(output):
     env=runtime_environment()
     if env!=launch['environment']: raise ValueError('Interpreter environment changed since submission')
     if env.get('torch_cuda') is None:raise ValueError('Use the existing CUDA-enabled preparation interpreter')
+    # Reject unsupported attention before the potentially long dataset scan.
+    from .native_attention import source_identity
+    native_identity=source_identity()
     data=inspect_dataset(launch['data'],include_test=False,check_entries=True)
     contents=verify_data_contents(data)  # Actual bytes, not merely names/mtime.
     inventories={};initial_hashes={}
@@ -107,9 +110,8 @@ def prepare(output):
         from part_ev_gpu_scaling.benchmark import parameter_digest
         initial_hashes[arm]=parameter_digest(model)
         del model
-    from .native_attention import source_identity
     spec=hashed(dict(schema=SCHEMA,launch_sha256=launch['content_hash'],science=SCIENCE,
-        native_attention_identity=source_identity(),
+        native_attention_identity=native_identity,
         science_sha256=science_hash(),tasks=TASKS,parameters=COUNTS,policy=POLICY,parity=PARITY,
         recipes={'ranger_full_v1':recipe()},environment=env,source_sha256=launch['source_sha256'],
         inventory=data,data_config_sha256=sha(DATA_CONFIG),data_contents_sha256=digest(contents),

@@ -5,6 +5,11 @@ automatic-production campaign. Full model, math/integration/recovery gates,
 training, evaluation, reporting and status are present. CPU tests are not
 actual GH200 admission or evidence of a classification gain.
 
+The live launcher now requests checkpoint-warning signals only for GPU compute
+phases, not short CPU summaries. Already frozen jobs retain their original
+settings. See [summary recovery](../part_ev_transport/COMPATIBILITY_RECOVERY.md)
+before restarting any successful GPU benchmark.
+
 Specification:
 [DECAY_HYPOTHESIS_COMBINATIONS_PLAN.md](../part_ev_state_compare/DECAY_HYPOTHESIS_COMBINATIONS_PLAN.md).
 

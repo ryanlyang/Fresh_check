@@ -6,6 +6,11 @@ full training/evaluation/reporting and explicit recovery are present. Actual
 GH200 numerical, memory and speed admission remains to be run. Nothing here
 claims an accuracy gain or an independent test result.
 
+The live launcher now requests checkpoint-warning signals only for GPU compute
+phases, not short CPU summaries. Already frozen jobs retain their original
+settings. See [summary recovery](../part_ev_transport/COMPATIBILITY_RECOVERY.md)
+before restarting any successful GPU benchmark.
+
 The scientific specification is
 [CLASS_HYPOTHESIS_REASONING_PLAN.md](../part_ev_state_compare/CLASS_HYPOTHESIS_REASONING_PLAN.md).
 This is an independent campaign; no existing model, source snapshot, job,

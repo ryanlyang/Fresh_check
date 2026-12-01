@@ -7,6 +7,11 @@ tests are not GH200 admission or evidence of an accuracy gain.
 
 Specification: [GLOBALLY_COORDINATED_ATTENTION_PLAN.md](../part_ev_state_compare/GLOBALLY_COORDINATED_ATTENTION_PLAN.md).
 
+For the Python-version fingerprint / short-summary failure, see
+[COMPATIBILITY_RECOVERY.md](COMPATIBILITY_RECOVERY.md). Existing frozen jobs are
+not rewritten by these fixes; the guide separates fresh transport preparation
+from read-only evidence review/manual dispatch of already benchmarked campaigns.
+
 ## What is trained
 
 | Arm | Parameters | Architecture |

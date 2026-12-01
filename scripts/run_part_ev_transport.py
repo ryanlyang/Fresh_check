@@ -30,6 +30,8 @@ def main(a):
     if a.phase=='inspect':
         if platform.system()!='Linux' or platform.machine()!=PLATFORMS[a.platform]['machine']:
             raise ValueError('Wrong interpreter architecture/platform')
+        from part_ev_transport.native_attention import source_identity
+        source_identity()  # CPU-only compatibility check before freezing/submitting.
         print(json.dumps(P.runtime_environment()));return 0
     launch=P.load_launch(a.output,worker=True)
     if a.phase=='prepare':P.prepare(a.output);return 0

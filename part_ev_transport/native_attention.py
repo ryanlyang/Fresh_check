@@ -7,6 +7,7 @@ benchmark compares this primitive with the deployed torch MHA, including AMP.
 import ast
 import hashlib
 import inspect
+import json
 import math
 import textwrap
 import torch
@@ -14,7 +15,23 @@ from torch.nn import functional as F
 from .scopes import scope
 from .precision import observe
 
-AUDITED_ARITHMETIC='3d720e9d68ffd917259123040b3f2e8c3aa38b9056c88592a3cc370ca665fd4b'
+ARITHMETIC_ENCODING='native_mha_ast_json_v1'
+AUDITED_ARITHMETIC='bd0dd313ec2a9b61bdc1fb28597f331b9d3d2c92b6dbca5b9026d008065a8240'
+
+def structural_ast(node):
+    """Stable semantic fields, not Python-version-dependent ast.dump output.
+
+    Keep empty lists and field order explicitly; omit optional None fields.
+    Source locations are not AST fields and never enter this encoding. The
+    representation therefore agrees on Python 3.10 and 3.14 without accepting
+    an additional arithmetic variant or changing a single tensor operation.
+    """
+    if isinstance(node,ast.AST):
+        return [type(node).__name__,[[name,structural_ast(value)]
+            for name,value in ast.iter_fields(node) if value is not None]]
+    if isinstance(node,list):return [structural_ast(value) for value in node]
+    if node is None or isinstance(node,(str,int,float,bool)):return node
+    raise ValueError('Unsupported native attention AST value: '+type(node).__name__)
 
 def arithmetic_fingerprint(source):
     """Ignore only renamed shape locals and non-arithmetic guards/deletions.
@@ -23,19 +40,29 @@ def arithmetic_fingerprint(source):
     mask, dropout and output operation in the need_weights branch stays pinned.
     """
     tree=ast.parse(textwrap.dedent(source))
-    branch=next(n for n in ast.walk(tree) if isinstance(n,ast.If)
-        and isinstance(n.test,ast.Name) and n.test.id=='need_weights')
+    branch=next((n for n in ast.walk(tree) if isinstance(n,ast.If)
+        and isinstance(n.test,ast.Name) and n.test.id=='need_weights'),None)
+    if branch is None:raise ValueError('Unsupported native MHA need_weights path')
+    causal=structural_ast(ast.parse('is_causal and attn_mask is None',mode='eval').body)
     class Canonical(ast.NodeTransformer):
         def visit_Name(self,node):
             node.id={'_B':'B','_Nt':'Nt'}.get(node.id,node.id);return node
-        def visit_Assert(self,node):return None
+        def visit_Assert(self,node):
+            if (isinstance(node.test,ast.UnaryOp) and isinstance(node.test.op,ast.Not)
+                    and structural_ast(node.test.operand)==causal):return None
+            return self.generic_visit(node)
         def visit_Delete(self,node):return None
         def visit_If(self,node):
             condition=ast.unparse(node.test)
-            if 'is_causal' in condition or 'torch.jit.is_scripting' in condition:return None
+            if (not node.orelse and structural_ast(node.test)==causal
+                    and len(node.body)==1 and isinstance(node.body[0],ast.Raise)):return None
+            if (condition=='not torch.jit.is_scripting()' and not node.orelse
+                    and all(isinstance(stmt,ast.Delete) for stmt in node.body)):return None
             return self.generic_visit(node)
     body=Canonical().visit(ast.Module(body=branch.body,type_ignores=[]))
-    return hashlib.sha256(ast.dump(body,include_attributes=False).encode()).hexdigest()
+    payload=[ARITHMETIC_ENCODING,structural_ast(body)]
+    encoded=json.dumps(payload,ensure_ascii=True,separators=(',',':'),allow_nan=False)
+    return hashlib.sha256(encoded.encode('ascii')).hexdigest()
 
 def source_identity():
     result={}
@@ -46,7 +73,9 @@ def source_identity():
         # torch version string. Numerical/device proofs remain mandatory.
         if name=='multi_head_attention_forward':
             actual=arithmetic_fingerprint(source)
-            if actual!=AUDITED_ARITHMETIC:raise ValueError('Unsupported native attention arithmetic; review source before queuing')
+            if actual!=AUDITED_ARITHMETIC:
+                raise ValueError(f'Unsupported native attention arithmetic ({ARITHMETIC_ENCODING}): '
+                    f'expected={AUDITED_ARITHMETIC}, actual={actual}; review source before queuing')
             branch=next((n for n in ast.walk(tree) if isinstance(n,ast.If)
                 and isinstance(n.test,ast.Name) and n.test.id=='need_weights'),None)
             if branch is None:raise ValueError('Unsupported native MHA need_weights path')
@@ -54,7 +83,8 @@ def source_identity():
             for call in ('torch.baddbmm','torch.bmm','softmax','dropout','linear'):
                 if call not in calls:raise ValueError('Native attention arithmetic changed: '+call)
         result[name]=hashlib.sha256(source.encode()).hexdigest()
-    result['torch']=torch.__version__
+    result.update(torch=torch.__version__,arithmetic_encoding=ARITHMETIC_ENCODING,
+        arithmetic_sha256=AUDITED_ARITHMETIC)
     return result
 
 def project(mha,query,key,value,key_padding_mask,attn_mask,valid):
