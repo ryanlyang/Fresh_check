@@ -4,6 +4,7 @@ from .config import SCHEMA,COUNTS,POLICY,PARITY,IDENTITY_POLICY,CLASSES,PLATFORM
 from part_ev_state_compare.identity import validate_post_forward_state
 from .precision import precision_ok
 from .diagnostics import expected_scopes
+from .identity_probe import validate_probe
 
 def positive(x):return type(x) in (int,float) and math.isfinite(x) and x>0
 def require(value,message):
@@ -39,6 +40,10 @@ def correctness(record,spec,arm):
             'unchanged feature path / common probe gradients / RNG / BN; not different-head logit parity')
         require(spec['identity_policy']==IDENTITY_POLICY,'identity numerical contract')
         validate_post_forward_state(r['post_forward_state'],spec['identity_inventory'],IDENTITY_POLICY)
+        validate_probe(r['identity_probe'],spec,amp=amp)
+        require(r['post_forward_state']==r['identity_probe']['comparisons']['native_vs_modes']['post_forward_state']
+            and r['native_pipeline']==r['identity_probe']['trials'][1]['native_pipeline'],
+            'primary identity evidence must match measured native/modes comparison')
     for name,amp in (('active_fp32',False),('active_amp',True)):
         r=checks[name]
         require(r['amp']==amp and r['gradients']==len(spec['model_inventories'][arm])

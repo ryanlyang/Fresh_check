@@ -6,7 +6,8 @@ from torch.nn import functional as F
 from . import runtime as R,oracles
 from .head import MultiModeHead,score,direction
 from .model import build_model,head_key
-from .config import PARITY,IDENTITY_POLICY
+from .config import PARITY,IDENTITY_POLICY,IDENTITY_PROBE_POLICY
+from .identity_probe import FEATURES,tensor_evidence
 from .restart import compare
 from part_ev_state_compare.model import state_branches
 from part_ev_state_compare.identity import state_inventory,exact_state,post_forward_state
@@ -57,8 +58,8 @@ def oracle(device):
         single_mode=True,duplicates=True,responsibility_gradients=True,finite_zero_backward=True)
 
 def initial_identity(device,rank,world,*,amp=False):
-    control,_,_,_=R.fresh('control',device,world,trim=True);initial=capture_rank_state(control)
-    candidate,_,_,_=R.fresh('modes',device,world,trim=True)
+    control,_,control_opt,control_scaler=R.fresh('control',device,world,trim=True);initial=capture_rank_state(control)
+    candidate,_,candidate_opt,candidate_scaler=R.fresh('modes',device,world,trim=True)
     compare(capture_rank_state(candidate),initial,exact=True)
     originals={n:t for n,t in control.state_dict().items() if not head_key(n)}
     inventory=state_inventory(control,originals)
@@ -69,36 +70,118 @@ def initial_identity(device,rank,world,*,amp=False):
     state=candidate.state_dict();state.update({n:t for n,t in control.state_dict().items() if not head_key(n)})
     candidate.load_state_dict(state)
     exact_state(shared(candidate),shared(control),inventory)
-    modules={'trimmer':candidate.mod.trimmer,'embedding':candidate.mod.embed,'pairs':candidate.mod.pair_embed,
-        'classifier':candidate.mod.fc,**{f'particle_{i}':b for i,b in enumerate(candidate.mod.blocks)},
-        **{f'class_{i}':b for i,b in enumerate(candidate.mod.cls_blocks)}}
-    counts={};handles=[];features={};records=[]
-    def count(name):
-        def callback(*_):counts[name]=counts.get(name,0)+1
-        return callback
-    for n,m in modules.items():handles.append(m.register_forward_hook(count(n)))
-    # Compare H8, both class blocks and the exact fc input, not different logits.
-    for which,base in enumerate((control,candidate)):
-        for name,m in [('H8',base.mod.blocks[-1]),*[(f'class_{i}',b) for i,b in enumerate(base.mod.cls_blocks)]]:
-            handles.append(m.register_forward_hook(lambda m,a,out,n=name,w=which:features.__setitem__((w,n),out)))
-        handles.append(base.mod.fc.register_forward_pre_hook(lambda m,args,w=which:features.__setitem__((w,'z'),args[0])))
+    owners={'native':(control,control_opt,control_scaler),'modes':(candidate,candidate_opt,candidate_scaler)}
+    starts={};counts={};handles=[];features={};modules={}
     values,_=R.tensors(R.split_batch(R.fixed_batch(8,11),rank,world),device)
+    inputs=[v.detach().clone() for v in values]
+    prefix='amp_' if amp else ''
+    forward=dict(rtol=PARITY[prefix+'forward_rtol'],atol=PARITY[prefix+'forward_atol'])
+    gradient=dict(rtol=PARITY[prefix+'gradient_rtol'],atol=PARITY[prefix+'gradient_atol'])
+    for owner,(base,opt,scaler) in owners.items():
+        base.train();base.mod.trimmer._counter=5;base.zero_grad(set_to_none=True);R.seed_everything(601+rank)
+        starts[owner]=dict(weights=copy.deepcopy(base.state_dict()),layout=state_inventory(base),
+            rng=copy.deepcopy(capture_rank_state(base)),optimizer=copy.deepcopy(opt.state_dict()),
+            scaler=copy.deepcopy(scaler.state_dict()))
+        modules[owner]={'trimmer':base.mod.trimmer,'embedding':base.mod.embed,'pairs':base.mod.pair_embed,
+            'classifier':base.mod.fc,**{f'particle_{i}':b for i,b in enumerate(base.mod.blocks)},
+            **{f'class_{i}':b for i,b in enumerate(base.mod.cls_blocks)}}
+
+    def restore(owner):
+        base,opt,scaler=owners[owner];start=starts[owner]
+        base.load_state_dict(start['weights'],strict=True);base.zero_grad(set_to_none=True)
+        restore_rank_state(base,copy.deepcopy(start['rng']))
+        exact_state(base.state_dict(),start['weights'],start['layout'])
+        compare(capture_rank_state(base),start['rng'],exact=True)
+        compare(opt.state_dict(),start['optimizer'],exact=True);compare(scaler.state_dict(),start['scaler'],exact=True)
+        if any(p.grad is not None for p in base.parameters()):raise ValueError('Identity gradients were not cleared')
+        return dict(full_state_exact=True,rank_rng_exact=True,gradients_cleared=True)
+
+    def probe(name):
+        owner='native' if name.startswith('native') else 'modes'
+        base,opt,scaler=owners[owner];start=starts[owner];restore(owner)
+        counts[owner]={};features[owner]={}
+        with model_precision(base,device,training=amp):
+            base(*values);loss=features[owner]['z'].float().square().mean()
+        loss.backward()
+        if (counts[owner]!={n:1 for n in modules[owner]} or set(features[owner])!=set(FEATURES)
+                or not torch.isfinite(loss)):
+            raise ValueError('Native identity call coverage or common-z loss changed')
+        rank_state=copy.deepcopy(capture_rank_state(base))
+        gradients={n:p.grad.detach().clone() for n,p in base.named_parameters()
+            if not head_key(n) and p.grad is not None}
+        expected={n for n,p in base.named_parameters() if not head_key(n)}
+        if set(gradients)!=expected or any(not torch.isfinite(p).all() for p in gradients.values()):
+            raise ValueError('Missing/nonfinite native identity gradient')
+        # Check BEFORE restoration so warmup cannot conceal a forward-time
+        # parameter or optimizer mutation. Only BN buffers/counters may advance.
+        for n,p in base.named_parameters():
+            if not torch.isfinite(p).all():raise ValueError('Nonfinite identity parameter')
+            compare(p,start['weights'][n],exact=True)
+        if state_inventory(base)!=start['layout']:raise ValueError('Identity state registration changed')
+        stats=start['layout']['batchnorm_running_stats']
+        counters={v['module']+'.num_batches_tracked' for v in stats.values()}
+        for n,t in base.state_dict().items():
+            if not torch.isfinite(t).all():raise ValueError('Nonfinite identity buffer or parameter')
+            if n in stats:continue  # Finite running statistics may advance.
+            if n in counters:
+                before=start['weights'][n]
+                if not (torch.equal(t,before) or torch.equal(t,before+1)):
+                    raise ValueError('BatchNorm counter advanced more than once in identity probe')
+            else:compare(t,start['weights'][n],exact=True)
+        compare(opt.state_dict(),start['optimizer'],exact=True);compare(scaler.state_dict(),start['scaler'],exact=True)
+        compare(values,inputs,exact=True)
+        if base._state_pair_cache.stem is not None or base.mod.pair_embed._trimmed_mask is not None:
+            raise ValueError('Leaked native cache after identity probe')
+        record=dict(features={n:t.detach().clone() for n,t in features[owner].items()},gradients=gradients,
+            state={n:t.detach().clone() for n,t in shared(base).items()},rng=rank_state,
+            checks=dict(name=name,model=owner,amp=amp,forward_backward_calls=1,
+                native_pipeline=dict(counts[owner]),full_state_restore_exact=True,rank_rng_restore_exact=True,
+                gradients_cleared=True,parameters_unchanged=True,optimizer_unchanged=True,
+                scaler_unchanged=True,inputs_unchanged=True))
+        features[owner].clear()  # No warmup graph is retained for later calls.
+        return record
+
     try:
-        for which,base in enumerate((control,candidate)):
-            base.train();base.mod.trimmer._counter=5;base.zero_grad(set_to_none=True);R.seed_everything(601+rank)
-            with model_precision(base,device,training=amp):base(*values);loss=features[(which,'z')].float().square().mean()
-            loss.backward()
-            records.append(({n:p.grad.detach().clone() for n,p in base.named_parameters() if not head_key(n)},
-                capture_rank_state(base),{n:t.detach().clone() for n,t in base.state_dict().items() if not head_key(n)}))
-        for name in ('H8','class_0','class_1','z'):close(features[(0,name)],features[(1,name)],amp=amp)
-        for n,p in records[0][0].items():close(p,records[1][0][n],gradient=True,amp=amp)
-        compare(records[0][1],records[1][1],exact=True)
-        state_evidence=post_forward_state(records[1][2],records[0][2],inventory,IDENTITY_POLICY)
-        if counts!={n:1 for n in modules}:raise ValueError('Native pipeline count changed')
+        for owner,(base,_,_) in owners.items():
+            def count(name,owner=owner):
+                def callback(*_):counts[owner][name]=counts[owner].get(name,0)+1
+                return callback
+            for n,m in modules[owner].items():handles.append(m.register_forward_hook(count(n)))
+            # Same H8/class/z features and common scalar probe as before; never
+            # classification-gradient/logit parity between different heads.
+            for name,m in [('H8',base.mod.blocks[-1]),*[(f'class_{i}',b) for i,b in enumerate(base.mod.cls_blocks)]]:
+                handles.append(m.register_forward_hook(lambda m,a,out,n=name,w=owner:features[w].__setitem__(n,out)))
+            handles.append(base.mod.fc.register_forward_pre_hook(lambda m,args,w=owner:features[w].__setitem__('z',args[0])))
+        # Exactly ONE disposable forward/backward per model, not a retry loop.
+        cold={name:probe(name) for name in IDENTITY_PROBE_POLICY['warmup_trials']}
+        cold_features={name:tensor_evidence(cold['modes_warmup']['features'][name],
+            cold['native_warmup']['features'][name],**forward) for name in FEATURES}
+        warmup=[cold[name]['checks'] for name in IDENTITY_PROBE_POLICY['warmup_trials']]
+        del cold
+        post_restore={owner:restore(owner) for owner in owners}
+        trials={name:probe(name) for name in IDENTITY_PROBE_POLICY['measurement_trials']}
+        comparisons={}
+        for label,(left,right) in IDENTITY_PROBE_POLICY['comparisons'].items():
+            a,b=trials[left],trials[right]
+            for name in FEATURES:close(b['features'][name],a['features'][name],amp=amp)
+            for name in a['gradients']:close(b['gradients'][name],a['gradients'][name],gradient=True,amp=amp)
+            compare(b['rng'],a['rng'],exact=True)
+            comparisons[label]=dict(trials=[left,right],rng_exact=True,
+                features={n:tensor_evidence(b['features'][n],a['features'][n],**forward) for n in FEATURES},
+                gradients={n:tensor_evidence(b['gradients'][n],a['gradients'][n],**gradient) for n in a['gradients']},
+                post_forward_state=post_forward_state(b['state'],a['state'],inventory,IDENTITY_POLICY))
+        # Raw ratios independently enforce the SAME bounds used by close().
+        if any(e['max_tolerance_ratio']>1 for c in comparisons.values() for kind in ('features','gradients') for e in c[kind].values()):
+            raise ValueError('Native identity feature/gradient exceeds unchanged bound')
+        evidence=dict(policy=copy.deepcopy(IDENTITY_PROBE_POLICY),optimizer_steps=0,retries=0,
+            local_events=len(values[0]),warmup=warmup,post_warmup_restore=post_restore,
+            trials=[trials[name]['checks'] for name in IDENTITY_PROBE_POLICY['measurement_trials']],
+            cold_features=cold_features,comparisons=comparisons)
     finally:
         for h in handles:h.remove()
-    return dict(passed=True,amp=amp,native_pipeline=counts,initial_state_exact=True,copied_state_exact=True,
-        post_forward_state=state_evidence,rng_exact=True,
+    return dict(passed=True,amp=amp,native_pipeline=trials['modes_a']['checks']['native_pipeline'],
+        initial_state_exact=True,copied_state_exact=True,identity_probe=evidence,
+        post_forward_state=comparisons['native_vs_modes']['post_forward_state'],rng_exact=True,
         nonzero_state=True,native_gradients=True,feature_points=['H8','class_0','class_1','z'],
         compares_logits=False,common_z_probe=True)
 

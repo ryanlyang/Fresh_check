@@ -29,7 +29,7 @@ def evidence():
             n:dict(max_abs_error=0.,max_tolerance_ratio=0.,exact=True)
             for n in identity_inventory['batchnorm_running_stats']})
     spec=dict(content_hash='campaign',model_inventories=inventories,
-        identity_policy=IDENTITY_POLICY,identity_inventory=identity_inventory,
+        identity_policy=IDENTITY_POLICY,identity_inventory=identity_inventory,identity_probe_policy=IDENTITY_PROBE_POLICY,
         inventory={'splits':{'val':{'files':[file]}}},initial_parameter_sha256={a:'a'*64 for a in COUNTS})
     runtime=dict(platform='sporc',resources=PLATFORMS['sporc'],global_batch=512,tf32=False,cudnn_benchmark=False,
         nccl_environment={'TORCH_NCCL_ASYNC_ERROR_HANDLING':'1'},
@@ -51,8 +51,22 @@ def evidence():
                     precision=precision('torch.float16',arm),attempts=history(n,after)))
             return dict(measured_steps=n,global_batch=512,seconds=float(n),jets_per_second=512.,skips=0,ranks=ranks)
         native={'trimmer','embedding','pairs','classifier',*{f'particle_{i}' for i in range(8)},'class_0','class_1'}
+        def error(shape):return dict(shape=shape,dtype='torch.float32',exact=True,max_abs_error=0.,max_tolerance_ratio=0.)
+        feature_errors={n:error(shape) for n,shape in dict(H8=[11,4,128],class_0=[1,4,128],class_1=[1,4,128],z=[4,128]).items()}
+        def trial(name):return dict(name=name,model='native' if name.startswith('native') else 'modes',
+            amp=False,forward_backward_calls=1,native_pipeline={n:1 for n in native},full_state_restore_exact=True,
+            rank_rng_restore_exact=True,gradients_cleared=True,parameters_unchanged=True,
+            optimizer_unchanged=True,scaler_unchanged=True,inputs_unchanged=True)
+        probe=dict(policy=IDENTITY_PROBE_POLICY,optimizer_steps=0,retries=0,local_events=4,
+            warmup=[trial(n) for n in IDENTITY_PROBE_POLICY['warmup_trials']],
+            post_warmup_restore={m:dict(full_state_exact=True,rank_rng_exact=True,gradients_cleared=True) for m in ('native','modes')},
+            trials=[trial(n) for n in IDENTITY_PROBE_POLICY['measurement_trials']],cold_features=copy.deepcopy(feature_errors),
+            comparisons={n:dict(trials=names,rng_exact=True,features=copy.deepcopy(feature_errors),
+                gradients={'weight':error([2])},post_forward_state=copy.deepcopy(identity_state))
+                for n,names in IDENTITY_PROBE_POLICY['comparisons'].items()})
         checks=dict(initial_identity=dict(passed=True,amp=False,native_pipeline={n:1 for n in native},
             initial_state_exact=True,copied_state_exact=True,post_forward_state=identity_state,
+            identity_probe=probe,
             rng_exact=True,nonzero_state=True,native_gradients=True,common_z_probe=True,
             feature_points=['H8','class_0','class_1','z'],compares_logits=False),
             active_fp32=dict(passed=True,amp=False,gradients=2,checkpoint_backward=True,dense_active_reference=True,source_gradients=True),
@@ -64,7 +78,9 @@ def evidence():
                 changes={n:1. for n in inventories[arm] if n.startswith('mod.fc.')}),
             rejection=dict(passed=True,empty_input=True,nonfinite=True,rank_local_io=True,stop=True,degenerate_head=arm=='modes',
                 overflow=dict(tested=True,passed=True,successful_after=True,rank_local=True)))
-        checks['initial_amp_identity']=dict(checks['initial_identity'],amp=True)
+        checks['initial_amp_identity']=copy.deepcopy(checks['initial_identity']);checks['initial_amp_identity']['amp']=True
+        for trial in checks['initial_amp_identity']['identity_probe']['warmup']+checks['initial_amp_identity']['identity_probe']['trials']:
+            trial['amp']=True
         if arm=='modes':
             checks['math_oracle']=dict(passed=True,precision='fp64',independent_loops=True,gradients=True,
                 single_mode=True,duplicates=True,responsibility_gradients=True,finite_zero_backward=True)
@@ -194,10 +210,17 @@ def test_real_prepare_model_qr_manifests_and_later_torch_drift_rejected(tmp_path
     prepared=P.prepare(tmp_path)
     assert prepared['parameters']==COUNTS and prepared['head_initialization']==build_model().mod.fc.initialization
     assert prepared['model_inventories']['modes']['mod.fc.prototypes']['shape']==[10,4,128]
+    assert prepared['identity_probe_policy']==IDENTITY_PROBE_POLICY
     assert set(prepared['torch_sources'])=={'mha','projection','syncbn','scaler','checkpoint'}
     assert P.load(tmp_path)==prepared
     monkeypatch.setattr(P,'torch_source_identity',lambda:{'changed':'source'})
     with pytest.raises(ValueError,match='Torch source'):P.load(tmp_path)
+
+
+def test_legacy_identity_record_without_fixed_warmup_evidence_cannot_be_admitted():
+    spec,row,launch=evidence()
+    row['models'][1]['correctness'][0]['checks']['initial_identity'].pop('identity_probe')
+    with pytest.raises((ValueError,KeyError)):validate(spec,row,launch)
 
 
 @pytest.mark.parametrize('mutate',[

@@ -25,6 +25,16 @@ POLICY.update(full_validation_reader='native_finite_file_workers0',finite_file_e
     rank_rng='101_plus_rank_after_loader_setup',world_size=2,mode_diagnostic_batches=16)
 PARITY.update(math_rtol=1e-9,math_atol=1e-10)
 IDENTITY_POLICY=identity_policy(PARITY)
+# Disposable initial-feature admission only; no production warmup or new bounds.
+IDENTITY_PROBE_POLICY=dict(version='fixed_warmup_exact_restore_identity_v1',
+    warmup_trials=['native_warmup','modes_warmup'],warmup_forward_backward_per_model=1,
+    measurement_trials=['native_a','modes_a','native_b','modes_b'],
+    comparisons=dict(native_repeat=['native_a','native_b'],modes_repeat=['modes_a','modes_b'],
+        native_vs_modes=['native_a','modes_a'],native_vs_modes_repeat=['native_b','modes_b']),
+    fixture_global_events=8,particles=11,optimizer_steps=0,
+    start='exact_full_weights_buffers_rank_rng_trimmer_and_cleared_gradients',
+    loss='common_z_float_square_mean',bounds='unchanged_PARITY',cold_features='descriptive_only',
+    retries=0,production_warmup=False)
 SCOPED_NATIVE=['part_ev_fullscale/model.py','part_ev_fullscale/optimizer.py',
     'part_ev_fullscale/checkpoint.py','part_ev_fullscale/data.py','part_ev_fullscale/protocol.py',
     'part_ev_message_study/model.py','part_ev_state_speed/model.py','part_ev_state_compare/model.py',
@@ -34,7 +44,7 @@ SCOPED_NATIVE=['part_ev_fullscale/model.py','part_ev_fullscale/optimizer.py',
     'part_ev_modes/native.py','particle_transformer/data/JetClass/JetClass_full.yaml']
 
 def science_hash():return digest(dict(science=SCIENCE,counts=COUNTS,recipe=recipe(),parity=PARITY,
-                                     identity_policy=IDENTITY_POLICY))
+                                     identity_policy=IDENTITY_POLICY,identity_probe_policy=IDENTITY_PROBE_POLICY))
 
 def arm_budget(p):
     return 51*(8*p+2**20)+3*(24*p+16*2**20)+5_000_000*48+64*2**20+2**30

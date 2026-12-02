@@ -462,6 +462,13 @@ candidate test suite, GPU admission or classification-performance evidence.
 
 ### Unchanged feature path and active integration
 
+The approved [fixed-warmup identity correction](../part_ev_modes/README.md#fixed-warmup-and-exact-restored-feature-identity)
+adds one disposable common-z forward/backward per model, exact complete state/RNG/
+trimmer restoration and cleared gradients, then native/native, modes/modes and
+both native/modes repeated comparisons. All feature/gradient bounds are unchanged;
+cold errors are descriptive, no retry loop is permitted, and production has no
+added warmup. This versioned admission policy requires a fresh full benchmark.
+
 The approved [typed BatchNorm identity correction](NATIVE_IDENTITY_CORRECTION.md)
 uses existing FP32 forward bounds only for post-forward registered BN running
 means/variances, even in AMP probes. Initialization/copy/restoration, shared body

@@ -113,6 +113,68 @@ benchmarks still run regardless of trained-control reuse.
 
 ## Benchmark and numerical gates
 
+### Fixed warmup and exact-restored feature identity
+
+Diagnostic `22196918` found the same low-instrumentation FP32 H8 error in native
+repeats as native/modes comparisons: about 3.64e-6 and 4.35e-6 on the two ranks.
+Later native/modes H8 comparisons were exact, all gradient comparisons passed,
+and restoration/RNG were exact. This supports a first-call/kernel-history effect,
+not a modes-specific body discrepancy; it does not identify a particular kernel
+or authorize the original failed benchmark.
+
+The corrected **disposable identity probe only** uses the versioned contract
+`fixed_warmup_exact_restore_identity_v1`:
+
+1. Verify exact shared construction and copy as before. Use the same batch of
+   eight events/N=11, rank split, nonzero native State-EV outputs, training mode,
+   trimming/dropout RNG and common-z scalar loss as before.
+2. Save complete per-model weights/buffers, rank RNG/trimmer state and initial
+   optimizer/scaler state. Perform exactly **one forward/backward warmup per
+   model**, no optimizer updates. Record cold feature errors descriptively.
+3. Require parameters, optimizer, scaler and inputs unchanged before restoring;
+   require finite state and no extra BatchNorm counter advances. Warmup cannot
+   conceal a forward-time parameter mutation by reloading afterward.
+4. Restore both complete states and rank RNG **exactly**, including BN statistics
+   and trimmer counters; clear gradients. Restore and reverify the same start
+   again before each of four measurements: native A, modes A, native B, modes B.
+5. Gate native/native, modes/modes and both native/modes comparisons on the
+   **unchanged precision-specific feature and original-gradient bounds**. Keep
+   RNG/parameters/other buffers/integer counters exact and the existing narrowly
+   scoped FP32 BN-stat bound. Require one native pipeline execution per trial.
+
+FP32 and AMP both run this contract. No retry-until-close loop, tolerance widening,
+dropout/BN disabling, precision switch or smaller fixture is allowed. Raw evidence
+records every restore/call count, four measured contrasts, per-feature/per-gradient
+errors and cold descriptive errors. Admission independently checks coverage and
+bounds against the prepared typed inventory. The policy participates in the
+campaign science hash, so legacy evidence cannot silently pass the new gate.
+
+This adds **no production warmup**. Model initialization, training/inference math,
+Ranger, restart and numerical `PARITY` constants are unchanged. Subsequent timed
+benchmark work and production still construct fresh models. Existing native-control
+scoped provenance is unchanged by this benchmark-only correction. Existing
+queued/frozen snapshots and the old diagnostic remain untouched.
+
+After commit/push/pull, use a **new** campaign and rerun the full paired two-A100
+benchmark. For benchmark-only submission:
+
+```bash
+(
+  set -euo pipefail
+  cd /home/ryreu/atlas/Fresh_check
+  git pull --ff-only
+  MODES_ROOT="${PWD}/checkpoints/part_ev_modes/modes_warmfix_$(date -u +%Y%m%dT%H%M%SZ)"
+  bash sbatch/submit_part_ev_modes.sh \
+    --mode plan --platform sporc --control-mode fresh --output "${MODES_ROOT}"
+  bash sbatch/submit_part_ev_modes.sh \
+    --mode benchmark --platform sporc --control-mode fresh --output "${MODES_ROOT}"
+  squeue --me -o '%.18i %.44j %.12T %.12l %R'
+)
+```
+
+This does not queue production. Full GPU/ROOT/restart/memory/timing admission
+must still pass before any reviewed dispatch.
+
 The [isolated modes feature diagnostic](../part_ev_modes_identity/README.md)
 investigates the later FP32 H8 mismatch without changing feature tolerances.
 It uses the failed frozen campaign, not live source. Separately, real-data mask
