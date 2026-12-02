@@ -45,14 +45,17 @@ def test_two_a100_resources_dependencies(tmp_path):
         row=S.request(tmp_path,launch,phase)
         assert '--time='+str(minutes) in row and '--ntasks=1' in row
         assert ('--gres=gpu:a100:2' in row)==(phase=='benchmark')
+        assert any(v.startswith('--signal=') for v in row)==(phase=='benchmark')
     row=S.request(tmp_path,launch,'benchmark')
     assert '--cpus-per-task=8' in row and '--mem=128G' in row
     plan=dict(models=[dict(arm=a,train_hours=200,evaluate_hours=3) for a in COUNTS])
     row=S.request(tmp_path,launch,'train',arm='routing',plan=plan,dependency='afterok:123')
     assert '--dependency=afterok:123' in row and '--gres=gpu:a100:2' in row
+    assert '--signal=B:USR1@900' in row
     assert not any('array' in a for a in row)
     row=S.request(tmp_path,launch,'evaluate',arm='routing',plan=plan)
     assert '--gres=gpu:a100:1' in row and '--no-requeue' in row
+    assert '--signal=B:USR1@900' in row
     shell=(Path(__file__).resolve().parents[1]/'sbatch/run_part_ev_depth_routing.sh').read_text()
     assert '--standalone --nproc_per_node=2 --max_restarts=0' in shell
     assert '"${evdr_phase}" == benchmark || "${evdr_phase}" == train' in shell

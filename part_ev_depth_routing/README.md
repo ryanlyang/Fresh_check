@@ -15,6 +15,11 @@ uses existing FP32 bounds only for registered BatchNorm running means/variances
 after forward/backward. Initial/copied state, parameters, other buffers, counters
 and RNG stay exact. Fresh benchmark snapshots are required; old jobs are unchanged.
 
+The subsequent mask fix accepts Weaver's finite numeric 0/1 masks as well as
+bool, keeping shape/empty/finite checks and the inputs themselves unchanged.
+Only GPU phases receive checkpoint-warning signals; CPU summaries do not.
+See the [follow-up diagnostic and fixes](../part_ev_modes_identity/README.md).
+
 ## What is trained
 
 The native full noncompact all-eight layerwise State-EV has **2,327,462**

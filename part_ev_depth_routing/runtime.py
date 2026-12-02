@@ -150,16 +150,24 @@ def state_digest(value):
 def input_health(values,device,world):
     ok=False
     try:
-        mask=values[3].bool()
-        shape=(values[3].dtype==torch.bool and mask.ndim==3 and mask.shape[1]==1 and 0<mask.shape[2]<=128)
+        # Weaver stacks every input group as float32, including the 0/1 mask.
+        # Native SequenceTrimmer converts it to bool. Validate the native input
+        # contract without rewriting preprocessing or accepting arbitrary truthy
+        # values (NaN, fractional/negative values, etc.).
+        raw_mask=values[3];mask=raw_mask.bool()
+        numeric=raw_mask.dtype in (torch.bool,torch.uint8,torch.int8,torch.int16,
+            torch.int32,torch.int64,torch.float16,torch.bfloat16,torch.float32,torch.float64)
+        shape=(len(values)==4 and numeric and mask.ndim==3 and mask.shape[1]==1
+            and mask.shape[0]>0 and 0<mask.shape[2]<=128)
         if shape:
-            healthy=mask.any(-1).all()
+            healthy=(torch.isfinite(raw_mask).all() & ((raw_mask==0)|(raw_mask==1)).all()
+                & mask.any(-1).all())
             for v,c in zip(values[:3],(2,17,4)):
                 shape=shape and v.shape==(mask.shape[0],c,mask.shape[2])
                 # Native BN/pair packing also see padding; require finite wrap inputs.
                 healthy=healthy & torch.isfinite(v).all()
             ok=shape and bool(healthy)
-    except (RuntimeError,IndexError,TypeError):ok=False
+    except (RuntimeError,IndexError,TypeError,AttributeError):ok=False
     if not agree(ok,device,world): raise ValueError('Malformed/nonfinite/empty input on at least one rank')
 
 

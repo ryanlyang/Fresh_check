@@ -113,6 +113,12 @@ benchmarks still run regardless of trained-control reuse.
 
 ## Benchmark and numerical gates
 
+The [isolated modes feature diagnostic](../part_ev_modes_identity/README.md)
+investigates the later FP32 H8 mismatch without changing feature tolerances.
+It uses the failed frozen campaign, not live source. Separately, real-data mask
+validation now accepts finite numeric 0/1 masks as well as bool, keeping all
+shape/empty/finite checks and preprocessing unchanged. New snapshots are needed.
+
 The [scoped native-identity correction](../part_ev_state_compare/NATIVE_IDENTITY_CORRECTION.md)
 uses existing FP32 bounds only for registered BatchNorm running means/variances
 after forward/backward, including AMP probes. Initial/copied state, shared body
