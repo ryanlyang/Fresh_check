@@ -175,3 +175,30 @@ def test_relevant_dirty_source_is_not_frozen(setup):
     output=old.parent/'fresh'
     with pytest.raises(ValueError,match='Commit/push/pull'):S.freeze(repo,output,{})
     assert not output.exists()
+
+
+@pytest.mark.parametrize('name,allowed',[('python',True),('python3.10',True),('python3.11',False)])
+def test_recorded_interpreter_alias_roundtrip_requires_same_resolved_executable(setup,monkeypatch,name,allowed):
+    _,donor,output,launch,_,_,_,_=setup
+    configured=Path(P.RESOURCES['python']);versioned=configured.with_name('python3.10')
+    actual=Path(sys.executable).resolve();resolve=Path.resolve
+    def resolved(path,*args,**kwargs):
+        # Portable fixture for SPORC's real Conda symlink; no Windows symlink
+        # privilege or change to any actual interpreter/environment is needed.
+        if path in (configured,versioned):return actual
+        return resolve(path,*args,**kwargs)
+    monkeypatch.setattr(Path,'resolve',resolved)
+    changed=dict(launch);changed.pop('content_hash');changed['python']=str(configured.with_name(name))
+    P.write(output/'launch.json',P.hashed(changed));before=P.inventory(donor)
+    if allowed:
+        saved=P.load_launch(output)
+        assert saved['python']==changed['python']  # Do not rewrite donor provenance.
+        assert saved['resources']['python']==P.RESOURCES['python']
+    else:
+        with pytest.raises(ValueError):P.load_launch(output)
+    assert P.inventory(donor)==before
+
+
+@pytest.mark.parametrize('value',[None,'','/another/environment/bin/python'])
+def test_missing_or_foreign_interpreter_is_not_an_alias(value):
+    assert not P.interpreter_matches(value)

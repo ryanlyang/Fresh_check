@@ -94,6 +94,19 @@ identity. No test dataset is opened. The disk gate reserves only this candidate'
 remaining outputs plus the shared 4-GiB reserve, not all speculative foreign
 campaign reservations. Monitor free space during concurrent runs.
 
+The donor may record `bin/python3.10` while the platform configuration says
+`bin/python`. These are accepted only when their resolved executable paths are
+equal; the original recorded path is retained. Environment validation is still
+performed by the unchanged donor protocol. A different interpreter is not
+approved merely because its filename or directory looks similar.
+
+If an older controller failed at `load_launch` with the literal-path mismatch,
+no Slurm jobs or production owner were created. After committing/pushing/pulling
+this correction, rerun the initial `plan`/`submit` block with a **new timestamped
+output**. Do not retry `dispatch` on that old frozen output: its source still
+contains the old check. Preserve it and the passed benchmark unchanged; no GPU
+benchmark rerun is needed.
+
 ## Isolation and duplicate prevention
 
 The passed benchmark's source, launch, campaign, raw timing records, probes and

@@ -76,11 +76,19 @@ def locations(repo,benchmark,output):
     if benchmark==output:raise ValueError('Passed benchmark must remain read-only')
 
 
+def interpreter_matches(python):
+    # Conda commonly exposes bin/python as a symlink to bin/python3.10.
+    # Keep the donor's recorded spelling; require the same resolved executable,
+    # as the unchanged donor verify_host and frozen worker checks already do.
+    return (isinstance(python,str) and bool(python)
+        and Path(python).resolve()==Path(RESOURCES['python']).resolve())
+
+
 def load_launch(output):
     output=canonical(output).resolve(strict=True);row=checked(output/'launch.json')
     locations(row['repo'],row['benchmark'],output)
     if (row.get('schema')!=SCHEMA or row.get('output')!=str(output) or row.get('resources')!=RESOURCES
-            or row.get('platform')!='sporc' or row.get('python')!=RESOURCES['python']
+            or row.get('platform')!='sporc' or not interpreter_matches(row.get('python'))
             or row.get('task')!=TASK or row.get('production_arms')!=[ARM]
             or row.get('authorizes_control_training') is not False or row.get('reviewed') is not True
             or row.get('source_sha256')!=verify_snapshot(output)):
