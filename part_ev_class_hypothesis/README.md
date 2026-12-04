@@ -1,5 +1,8 @@
 # Class-hypothesis relational readout on full LW State-EV
 
+For the targeted post-forward BatchNorm check and fresh benchmark retry, see
+[initial-identity fixes](../part_ev_transport/INITIAL_IDENTITY_FIXES.md).
+
 Implemented for **Tigris, one GH200 per GPU job**. The model, local tests,
 paired benchmark, evidence admission, reviewed automatic production controller,
 full training/evaluation/reporting and explicit recovery are present. Actual

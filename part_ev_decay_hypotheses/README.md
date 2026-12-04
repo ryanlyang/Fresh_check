@@ -1,5 +1,8 @@
 # Explicit decay-hypothesis combinations on LW State-EV
 
+For the targeted post-forward BatchNorm check and fresh benchmark retry, see
+[initial-identity fixes](../part_ev_transport/INITIAL_IDENTITY_FIXES.md).
+
 Implemented as an independent **Tigris, one-GH200** benchmark and reviewed
 automatic-production campaign. Full model, math/integration/recovery gates,
 training, evaluation, reporting and status are present. CPU tests are not

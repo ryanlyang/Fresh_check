@@ -1,5 +1,8 @@
 # Globally coordinated attention on LW State-EV
 
+For the embedded warmed/restored native-repeat check and fresh benchmark retry,
+see [initial-identity fixes](INITIAL_IDENTITY_FIXES.md).
+
 Implemented as an independent **Tigris, one-GH200** campaign. The numerical
 operator, complete model, paired benchmark, admission, automatic production,
 evaluation, reporting, status and explicit recovery are included. Local CPU

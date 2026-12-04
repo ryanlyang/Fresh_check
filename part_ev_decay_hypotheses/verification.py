@@ -3,7 +3,7 @@ import copy
 import torch
 from torch.nn import functional as F
 from . import runtime as R
-from .config import PARITY
+from .config import PARITY,IDENTITY_POLICY
 from .head import DecayHead
 from .model import head_key
 from .oracles import slot_core,dense_readout,dense_pool
@@ -11,6 +11,7 @@ from .restart import compare,cpu_copy
 from part_ev_fullscale.checkpoint import capture_rank_state
 from part_ev_screen.precision import model_precision
 from part_ev_state_compare.model import state_branches
+from part_ev_state_compare.identity import state_inventory,exact_state,post_forward_state
 
 def close(a,b,*,gradient=False,amp=False):
     prefix='amp_' if amp else '';kind='gradient' if gradient else 'forward'
@@ -105,9 +106,12 @@ def initial_identity(device,rank=0,world=1,*,amp=False):
     candidate,_,_,_=R.fresh('decay',device,world,trim=False)
     compare(capture_rank_state(candidate),rng,exact=True)
     compare(control.state_dict(),{k:v for k,v in candidate.state_dict().items() if not head_key(k)},exact=True)
+    layout=state_inventory(control)
+    if state_inventory(candidate,layout['tensors'])!=layout:raise ValueError('Shared native registration changed')
     with torch.no_grad():
         for state in state_branches(control):state.output.normal_(std=.02)
     state=candidate.state_dict();state.update(control.state_dict());candidate.load_state_dict(state)
+    exact_state({k:v for k,v in candidate.state_dict().items() if not head_key(k)},control.state_dict(),layout)
     counts={};handles=[]
     modules={'trimmer':candidate.mod.trimmer,'embedding':candidate.mod.embed,'pairs':candidate.mod.pair_embed,
         'classifier':candidate.mod.fc,**{f'particle_{i}':b for i,b in enumerate(candidate.mod.blocks)},
@@ -125,9 +129,10 @@ def initial_identity(device,rank=0,world=1,*,amp=False):
     if counts!={n:1 for n in modules}:raise ValueError('Native call count changed')
     for i in (0,1):close(results[0][i],results[1][i],amp=amp)
     compare(results[0][2],results[1][2],exact=True)
-    compare(results[0][3],{k:v for k,v in results[1][3].items() if not head_key(k)},exact=True)
+    state_evidence=post_forward_state({k:v for k,v in results[1][3].items() if not head_key(k)},results[0][3],layout,IDENTITY_POLICY)
     for n,p in results[0][4].items():close(p,results[1][4][n],gradient=True,amp=amp)
-    return dict(passed=True,native_pipeline=counts,rng_exact=True,base_state_exact=True,nonzero_state=True,amp=amp,whole_head_executed=True)
+    return dict(passed=True,native_pipeline=counts,rng_exact=True,base_state_initial_exact=True,
+        post_forward_state=state_evidence,nonzero_state=True,amp=amp,whole_head_executed=True)
 
 def source_identity(device,*,amp=False):
     control,_,_,_=R.fresh('control',device,1,trim=True);candidate,_,_,_=R.fresh('decay',device,1,trim=True)

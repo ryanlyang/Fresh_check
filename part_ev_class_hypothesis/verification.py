@@ -4,7 +4,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 from . import runtime as R
-from .config import PARITY
+from .config import PARITY,IDENTITY_POLICY
 from .decoder import HypothesisHead
 from .model import HypothesisTransformer,head_key,inventory
 from .pooling import PairSource,pool,dense_oracle
@@ -12,6 +12,7 @@ from .restart import compare,cpu_copy
 from part_ev_fullscale.checkpoint import capture_rank_state,restore_rank_state
 from part_ev_screen.precision import model_precision
 from part_ev_state_compare.model import state_branches
+from part_ev_state_compare.identity import state_inventory,exact_state,post_forward_state
 
 def close(a,b,*,gradient=False,amp=False):
     prefix='amp_' if amp else ''
@@ -95,9 +96,12 @@ def initial_identity(device,rank=0,world=1,*,amp=False):
     candidate,_,_,_=R.fresh('hypothesis',device,world,trim=False)
     compare(capture_rank_state(candidate),init_rng,exact=True)
     compare(control.state_dict(),{k:v for k,v in candidate.state_dict().items() if not head_key(k)},exact=True)
+    layout=state_inventory(control)
+    if state_inventory(candidate,layout['tensors'])!=layout:raise ValueError('Shared native registration changed')
     with torch.no_grad():
         for state in state_branches(control):state.output.normal_(std=.02)
     state=candidate.state_dict();state.update(control.state_dict());candidate.load_state_dict(state,strict=True)
+    exact_state({k:v for k,v in candidate.state_dict().items() if not head_key(k)},control.state_dict(),layout)
     values,y=R.tensors(R.fixed_batch(8,9),device)
     counts={};handles=[]
     modules={'trimmer':candidate.mod.trimmer,'embedding':candidate.mod.embed,'pairs':candidate.mod.pair_embed,
@@ -119,8 +123,9 @@ def initial_identity(device,rank=0,world=1,*,amp=False):
     for index in (0,1):close(results[0][index].float(),results[1][index].float(),amp=amp)
     compare(results[0][2],results[1][2],exact=True)
     for n,p in results[0][4].items():close(p,results[1][4][n],gradient=True,amp=amp)
-    compare(results[0][3],{k:v for k,v in results[1][3].items() if not head_key(k)},exact=True)
-    return dict(passed=True,native_pipeline=counts,rng_exact=True,base_state_exact=True,
+    state_evidence=post_forward_state({k:v for k,v in results[1][3].items() if not head_key(k)},results[0][3],layout,IDENTITY_POLICY)
+    return dict(passed=True,native_pipeline=counts,rng_exact=True,base_state_initial_exact=True,
+        post_forward_state=state_evidence,
         backbone_gradients=len(results[0][4]),nonzero_state=True,amp=amp)
 
 def source_identity(device,*,amp=False):

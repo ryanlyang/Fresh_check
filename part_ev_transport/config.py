@@ -2,6 +2,7 @@
 from copy import deepcopy
 from part_ev_workspace.config import POLICY as _POLICY, PARITY as _PARITY, recipe
 from part_ev_fullscale.protocol import digest
+from part_ev_state_compare.identity import identity_policy
 
 SCHEMA='part_ev_transport_v1'
 STORAGE_POLICY='campaign_remaining_plus_reserve_aggregate_advisory_v1'
@@ -25,6 +26,15 @@ PLATFORMS=dict(tigris=dict(machine='aarch64',partition='tigris',gpu='gh200',gpus
 POLICY,PARITY=deepcopy(_POLICY),deepcopy(_PARITY)
 POLICY.update(full_validation_reader='native_finite_file_workers0',finite_file_events=100000)
 PARITY.update(math_rtol=1e-9,math_atol=1e-10)
+IDENTITY_POLICY=identity_policy(PARITY)
+IDENTITY_PROBE_POLICY=dict(version='gh200_restored_native_repeat_v1',warmups_per_model=1,
+    warmup_trials=['native_warmup','candidate_warmup'],
+    measured_trials=['native_a','candidate_a','native_b','candidate_b'],
+    comparisons=dict(native_repeat=['native_a','native_b'],candidate_repeat=['candidate_a','candidate_b'],
+        native_vs_candidate=['native_a','candidate_a'],native_vs_candidate_repeat=['native_b','candidate_b']),
+    optimizer_steps=0,retries=0,batch=8,particles=9,
+    restore='exact_full_state_rank_rng_trimmer_clear_gradients',
+    identity_path='forced_native_context_only',production_warmup=False)
 SCOPED_NATIVE=['part_ev_fullscale/model.py','part_ev_fullscale/optimizer.py',
     'part_ev_fullscale/checkpoint.py','part_ev_fullscale/data.py','part_ev_fullscale/protocol.py',
     'part_ev_message_study/model.py','part_ev_state_speed/model.py','part_ev_state_compare/model.py',
@@ -34,7 +44,8 @@ SCOPED_NATIVE=['part_ev_fullscale/model.py','part_ev_fullscale/optimizer.py',
     'part_ev_transport/metrics.py','part_ev_transport/evaluation.py',
     'particle_transformer/data/JetClass/JetClass_full.yaml']
 
-def science_hash():return digest(dict(science=SCIENCE,counts=COUNTS,recipe=recipe(),parity=PARITY))
+def science_hash():return digest(dict(science=SCIENCE,counts=COUNTS,recipe=recipe(),parity=PARITY,
+    identity_policy=IDENTITY_POLICY,identity_probe=IDENTITY_PROBE_POLICY))
 
 def arm_budget(parameters):
     return 51*(8*parameters+2**20)+3*(24*parameters+16*2**20)+5_000_000*48+64*2**20+2**30

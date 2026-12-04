@@ -8,7 +8,7 @@ import shutil
 import sys
 import sysconfig
 from part_ev_fullscale.protocol import digest, file_sha256 as sha, read_json as read, write_json as write, file_lock
-from .config import SCHEMA, SCIENCE, COUNTS, TASKS, PLATFORMS, POLICY, PARITY, STORAGE_POLICY, recipe, science_hash, campaign_budget
+from .config import SCHEMA, SCIENCE, COUNTS, TASKS, PLATFORMS, POLICY, PARITY, IDENTITY_POLICY, STORAGE_POLICY, recipe, science_hash, campaign_budget
 
 
 def hashed(value):
@@ -99,21 +99,26 @@ def prepare(output):
     if env.get('torch_cuda') is None:raise ValueError('Use the existing CUDA-enabled preparation interpreter')
     data=inspect_dataset(launch['data'],include_test=False,check_entries=True)
     contents=verify_data_contents(data)  # Actual bytes, not merely names/mtime.
-    inventories={};initial_hashes={}
+    inventories={};initial_hashes={};identity_inventory=None
+    from part_ev_state_compare.identity import state_inventory
     import torch
     for arm in COUNTS:
         torch.manual_seed(101); model=build_model(arm)
         inventories[arm]=model_inventory(model)
+        layout=state_inventory(model,None if identity_inventory is None else identity_inventory['tensors'])
+        if identity_inventory is None:identity_inventory=layout
+        elif layout!=identity_inventory:raise ValueError('Prepared shared registration changed')
         from part_ev_gpu_scaling.benchmark import parameter_digest
         initial_hashes[arm]=parameter_digest(model)
         del model
     from .model import source_identity
     spec=hashed(dict(schema=SCHEMA,launch_sha256=launch['content_hash'],science=SCIENCE,
         native_forward_identity=source_identity(),
-        science_sha256=science_hash(),tasks=TASKS,parameters=COUNTS,policy=POLICY,parity=PARITY,
+        science_sha256=science_hash(),tasks=TASKS,parameters=COUNTS,policy=POLICY,parity=PARITY,identity_policy=IDENTITY_POLICY,
         recipes={'ranger_full_v1':recipe()},environment=env,source_sha256=launch['source_sha256'],
         inventory=data,data_config_sha256=sha(DATA_CONFIG),data_contents_sha256=digest(contents),
-        model_inventories=inventories,initial_parameter_sha256=initial_hashes,authorizes_training=False))
+        identity_inventory=identity_inventory,model_inventories=inventories,
+        initial_parameter_sha256=initial_hashes,authorizes_training=False))
     from .control import identity,audit
     native=identity(output/'source',spec,initial_hashes['control'])
     if launch['control_mode']=='reuse':
@@ -130,9 +135,13 @@ def load(output, *, environment=True, worker=False):
     from .model import source_identity
     if row.get('native_forward_identity')!=source_identity():raise ValueError('Deployed native forward source changed')
     fixed=dict(schema=SCHEMA,science=SCIENCE,science_sha256=science_hash(),tasks=TASKS,
-        parameters=COUNTS,policy=POLICY,parity=PARITY,recipes={'ranger_full_v1':recipe()},
+        parameters=COUNTS,policy=POLICY,parity=PARITY,identity_policy=IDENTITY_POLICY,recipes={'ranger_full_v1':recipe()},
         source_sha256=launch['source_sha256'],launch_sha256=launch['content_hash'],authorizes_training=False)
     if any(row.get(k)!=v for k,v in fixed.items()): raise ValueError('Decay hypotheses campaign contract changed')
+    if not row.get('identity_inventory',{}).get('batchnorm_running_stats'):
+        raise ValueError('Missing prepared typed BatchNorm identity inventory')
+    if {n for n,v in row['identity_inventory']['tensors'].items() if v['role']=='parameter'}!=set(row['model_inventories']['control']):
+        raise ValueError('Prepared native identity parameter coverage changed')
     if (set(row.get('initial_parameter_sha256',{}))!=set(COUNTS)
             or any(not isinstance(v,str) or len(v)!=64 for v in row['initial_parameter_sha256'].values())):
         raise ValueError('Missing prepared initialization fingerprints')

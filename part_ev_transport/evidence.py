@@ -1,8 +1,9 @@
 """Independent admission arithmetic and coverage checks over hashed raw records."""
 import math
-from .config import SCHEMA,COUNTS,POLICY,PARITY,CLASSES
+from .config import SCHEMA,COUNTS,POLICY,PARITY,CLASSES,IDENTITY_POLICY
 from .precision import precision_ok
 from .diagnostics import expected_scopes
+from part_ev_state_compare.identity import validate_post_forward_state
 
 def positive(x):return type(x) in (int,float) and math.isfinite(x) and x>0
 def require(ok,message):
@@ -96,9 +97,12 @@ def validate(spec,row,launch):
         for name,amp in [('initial_identity',False),('initial_amp_identity',True)]:
             native=checks[name]
             require(native['native_pipeline']=={n:1 for n in expected}
-                and native['rng_exact'] is True and native['base_state_exact'] is True
+                and native['rng_exact'] is True and native['base_state_initial_exact'] is True
                 and native['nonzero_state'] is True and native['amp']==amp
                 and native['block_outputs']==list(range(8)),'native call/source/RNG identity')
+            require(native.get('forced_native_only') is True,'identity is only a forced-native proof')
+            from .identity_probe import validate as validate_native_repeat
+            validate_native_repeat(spec,native['native_repeat'],amp=amp)
         for name,amp in [('active_fp32',False),('active_amp',True)]:
             c=checks[name]
             require(c['amp']==amp and c['gradients']==len(spec['model_inventories'][arm])

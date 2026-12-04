@@ -129,44 +129,9 @@ def oracle(device):
         budget_formula=True,budget_gradients=True,sizes=[1,2,3,7],head_groups=[1,2,8],
         cross_row_jacobian=float(grad),finite_difference=float(finite))
 
-def initial_identity(device,rank=0,world=1,*,amp=False):
-    control,_,_,_=R.fresh('control',device,world,trim=False)
-    initial=capture_rank_state(control)
-    candidate,_,_,_=R.fresh('transport',device,world,trim=False)
-    compare(capture_rank_state(candidate),initial,exact=True)
-    compare(control.state_dict(),{n:p for n,p in candidate.state_dict().items() if not head_key(n)},exact=True)
-    activate(control);state=candidate.state_dict();state.update(control.state_dict());candidate.load_state_dict(state)
-    values,y=R.tensors(R.fixed_batch(8,9),device);records=[]
-    counts={};handles=[];block_outputs=[{},{}]
-    modules={'trimmer':candidate.mod.trimmer,'embedding':candidate.mod.embed,'pairs':candidate.mod.pair_embed,
-        'classifier':candidate.mod.fc,**{f'particle_{i}':b for i,b in enumerate(candidate.mod.blocks)},
-        **{f'class_{i}':b for i,b in enumerate(candidate.mod.cls_blocks)}}
-    for n,m in modules.items():handles.append(m.register_forward_hook(
-        lambda _m,_a,_o,n=n:counts.__setitem__(n,counts.get(n,0)+1)))
-    for which,base in enumerate((control,candidate)):
-        for index,block in enumerate(base.mod.blocks):
-            handles.append(block.register_forward_hook(lambda m,a,out,i=index,w=which:
-                block_outputs[w].__setitem__(i,out.detach().clone())))
-    try:
-        for base in (control,candidate):
-            base.train();R.seed_everything(608);token=NATIVE.set(base is candidate)
-            try:
-                with model_precision(base,device,training=amp):logits=base(*values);loss=F.cross_entropy(logits,y)
-                loss.backward()
-            finally:NATIVE.reset(token)
-            records.append((logits,loss,capture_rank_state(base),cpu_copy(base.state_dict()),
-                {n:p.grad for n,p in base.named_parameters() if not head_key(n)}))
-    finally:
-        for h in handles:h.remove()
-    if counts!={n:1 for n in modules}:raise ValueError('Native pipeline executed more than once')
-    for index in (0,1):close(records[0][index],records[1][index],amp=amp)
-    compare(records[0][2],records[1][2],exact=True)
-    for i in range(8):close(block_outputs[0][i],block_outputs[1][i],amp=amp)
-    for n,p in records[0][4].items():close(p,records[1][4][n],gradient=True,amp=amp)
-    compare(records[0][3],{k:v for k,v in records[1][3].items() if not head_key(k)},exact=True)
-    return dict(passed=True,native_pipeline=counts,rng_exact=True,base_state_exact=True,
-        backbone_gradients=len(records[0][4]),nonzero_state=True,amp=amp,forced_native_only=True,
-        block_outputs=list(range(8)))
+def initial_identity(device,rank=0,world=1,*,amp=False,diagnostic_directory=None):
+    from .identity_probe import run
+    return run(device,rank,world,amp=amp,directory=diagnostic_directory)
 
 def active_parity(arm,device,rank=0,world=1,*,amp=False,particles=11):
     fast,_,_,_=R.fresh(arm,device,world,trim=False);activate(fast)

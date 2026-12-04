@@ -26,7 +26,8 @@ def test_inventory_rng_exact_init_and_native_calls_gradients():
     assert sum(p.numel() for n,p in b.named_parameters() if head_key(n))==499200
     assert list(a.state_dict())==[n for n in b.state_dict() if not head_key(n)]
     assert len(inventory(b))==len(list(b.named_parameters(remove_duplicate=False)))
-    assert V.initial_identity(torch.device('cpu'))['base_state_exact']
+    proof=V.initial_identity(torch.device('cpu'))
+    assert proof['base_state_initial_exact'] and proof['post_forward_state']['batchnorm_errors']
 
 def test_active_dense_full_model_and_correction_sources():
     assert V.active_parity('hypothesis',torch.device('cpu'))['source_gradients']

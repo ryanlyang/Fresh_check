@@ -170,8 +170,11 @@ def prediction_probe(base,spec,output,arm,device):
 
 def run_arm(output,spec,launch,arm,device,rank,world):
     checks={}
-    checks['initial_identity']=R.all_call(lambda:V.initial_identity(device,rank,world),world)
-    checks['initial_amp_identity']=R.all_call(lambda:V.initial_identity(device,rank,world,amp=True),world)
+    diagnostic=Path(output)/'identity_probes'/arm
+    checks['initial_identity']=R.all_call(lambda:V.initial_identity(device,rank,world,
+        diagnostic_directory=diagnostic/'fp32'),world)
+    checks['initial_amp_identity']=R.all_call(lambda:V.initial_identity(device,rank,world,amp=True,
+        diagnostic_directory=diagnostic/'amp'),world)
     checks['active_fp32']=R.all_call(lambda:V.active_parity(arm,device,rank,world),world)
     checks['active_amp']=R.all_call(lambda:V.active_parity(arm,device,rank,world,amp=True),world)
     checks['rejection']=R.all_call(lambda:V.rejection(arm,device,rank,world),world)

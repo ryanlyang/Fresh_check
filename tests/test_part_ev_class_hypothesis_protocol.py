@@ -1,6 +1,7 @@
 import copy
 from types import SimpleNamespace
 import pytest
+from tests.tigris_identity_fixtures import inventory as identity_inventory,post_forward,transport_repeat
 from part_ev_class_hypothesis import protocol as P
 from part_ev_class_hypothesis.config import *
 from part_ev_class_hypothesis.evidence import validate
@@ -21,6 +22,7 @@ def evidence():
     record=dict(name='validation.root',num_entries=100000)
     spec=dict(content_hash='campaign',model_inventories={a:{'x':{},'y':{}} for a in COUNTS},
         inventory={'splits':{'val':{'files':[record]}}},initial_parameter_sha256={a:'a'*64 for a in COUNTS})
+    spec['identity_inventory']=identity_inventory()
     runtime=dict(platform='tigris',resources=PLATFORMS['tigris'],global_batch=512,tf32=False,
         cudnn_benchmark=False,nccl_environment={},gpu=dict(name='NVIDIA GH200',total_memory=100*2**30,
             driver='fixture',capability=[9,0],cuda_rng_state_bytes=16))
@@ -42,7 +44,7 @@ def evidence():
         native={'trimmer','embedding','pairs','classifier',*{f'particle_{i}' for i in range(7)},
             *{f'mha_{i}' for i in range(8)},'class_0','class_1'}
         checks=dict(initial_identity=dict(passed=True,native_pipeline={n:1 for n in native},rng_exact=True,
-            base_state_exact=True,nonzero_state=True,amp=False),
+            base_state_initial_exact=True,nonzero_state=True,amp=False),
             active_fp32=dict(passed=True,amp=False,gradients=2,checkpoint_backward=True,
                 source_gradients=True,dense_active_reference=True),
             active_amp=dict(passed=True,amp=True,gradients=2,checkpoint_backward=True,
@@ -51,6 +53,7 @@ def evidence():
                 lookahead_crossed=True,history=attempts(16),initial_lookahead=0,initial_scale=8192.),
             rejection=dict(passed=True,empty_input=True,nonfinite=True,
                 overflow=dict(tested=True,passed=True,successful_after=True)))
+        checks['initial_identity']['post_forward_state']=post_forward(spec['identity_inventory'],IDENTITY_POLICY)
         checks['initial_amp_identity']=dict(checks['initial_identity'],amp=True)
         if arm=='hypothesis':checks['math_oracle']=dict(passed=True,precision='fp64',decoder=True,pair_pool=True,
             gradients=True,independent_head_loop=True,chunks=[1,3,64],head_groups=[1,2,8])
