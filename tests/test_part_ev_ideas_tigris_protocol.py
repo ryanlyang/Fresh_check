@@ -13,6 +13,10 @@ def evidence(method):
     spec,row,launch=copy.deepcopy(source.evidence())
     spec['model_inventories']['candidate']=spec['model_inventories'].pop(cfg.source_arm)
     spec['initial_parameter_sha256']['candidate']=spec['initial_parameter_sha256'].pop(cfg.source_arm)
+    if method=='modes':
+        for arm,parameters in spec['model_inventories'].items():
+            parameters['weight']={}
+            for metadata in parameters.values():metadata['shape']=[2]
     row.update(schema=cfg.SCHEMA,method=method,policy=cfg.POLICY,parity=cfg.PARITY,arm_order=['control','candidate'])
     row['runtime'].update(platform='tigris',resources=cfg.PLATFORMS['tigris'],nccl_environment={})
     row['runtime']['gpu'].update(name='NVIDIA GH200',total_memory=96*2**30,capability=[9,0])
@@ -26,6 +30,10 @@ def evidence(method):
         for field in ('gpus','profiles','correctness'):model[field]=model[field][:1]
         model['diagnostics']['finite']=True
         checks=model['correctness'][0]['checks']
+        if method=='modes':
+            from tests.modes_active_fixtures import proof as active_proof
+            for name,amp in (('active_fp32',False),('active_amp',True)):
+                checks[name].update(gradients=len(spec['model_inventories'][arm]),active_repeat=active_proof(ctx,spec,arm,amp=amp))
         original=copy.deepcopy(checks)
         checks.pop('distributed')
         checks['single_device']=dict(passed=True,world_size=1,global_events=8,native_batchnorm=True,ddp=False,
@@ -47,6 +55,8 @@ def evidence(method):
             raw=dict(math_oracle=checks.pop('math_oracle'))
             boundaries=checks.pop('boundaries')
             for label in ('fp32','amp'):raw['boundaries_'+label]=boundaries[label]
+            if method=='modes':
+                for label in ('fp32','amp'):raw['boundaries_'+label]['gradients']=len(spec['model_inventories'][arm])
             if method=='routing':
                 raw['history']=checks.pop('history');traces=checks.pop('source_trace')
                 for label in ('fp32','amp'):raw['source_trace_'+label]=traces[label]

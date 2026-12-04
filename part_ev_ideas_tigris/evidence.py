@@ -101,6 +101,9 @@ def create(ctx):
             c=checks[name]
             require(c['amp']==amp and c['gradients']==len(spec['model_inventories'][arm])
                 and all(c[k] is True for k in ('checkpoint_backward','source_gradients','dense_active_reference')),'active dense reference / all gradients')
+            if cfg.method=='modes':
+                from .active_probe import validate as validate_active
+                validate_active(ctx,c['active_repeat'],spec,arm,amp=amp)
         d=checks['single_device']
         require(d['world_size']==1 and d['global_events']==8 and d['native_batchnorm'] is True and d['ddp'] is False
             and d['fp32'] is True and d['one_particle'] is True and d['variable_lengths'] is True,'single-device native BN graph')

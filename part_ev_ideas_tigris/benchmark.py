@@ -176,8 +176,11 @@ def create(ctx):
         checks={}
         checks['initial_identity']=R.all_call(lambda:V.initial_identity(device,rank,world),world)
         checks['initial_amp_identity']=R.all_call(lambda:V.initial_identity(device,rank,world,amp=True),world)
-        checks['active_fp32']=R.all_call(lambda:V.active_parity(arm,device,rank,world),world)
-        checks['active_amp']=R.all_call(lambda:V.active_parity(arm,device,rank,world,amp=True),world)
+        diagnostic=Path(output)/'active_probes'/arm
+        checks['active_fp32']=R.all_call(lambda:V.active_parity(arm,device,rank,world,
+            diagnostic_directory=diagnostic/'fp32'),world)
+        checks['active_amp']=R.all_call(lambda:V.active_parity(arm,device,rank,world,amp=True,
+            diagnostic_directory=diagnostic/'amp'),world)
         checks['rejection']=R.all_call(lambda:V.rejection(arm,device,rank,world),world)
         checks['single_device']=V.single_device(arm,device)
         if arm=='candidate':checks['components']=V.components(device)

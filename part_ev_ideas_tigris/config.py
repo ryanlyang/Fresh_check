@@ -38,6 +38,9 @@ def configuration(method):
     science=dict(method=method,source=deepcopy(source.SCIENCE),parameters=counts,
         execution='one_gh200_native_batchnorm_global512_v1',production_arms=['candidate'],
         identity_probe=probe,batchnorm_identity=identity_policy(parity))
+    if method=='modes':
+        from .active_probe import POLICY as ACTIVE_PROBE
+        science['active_probe']=deepcopy(ACTIVE_PROBE)
     def budget():
         p=counts['candidate']
         return policy['benchmark_bytes']+51*(8*p+2**20)+3*(24*p+16*2**20)+5_000_000*64+64*2**20+2**30

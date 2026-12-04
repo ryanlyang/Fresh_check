@@ -21,8 +21,11 @@ def create(ctx):
         # Different classifiers: common-z/native-feature gradients, NOT logits.
         return V.initial_identity(device,rank,world,amp=amp)
 
-    def active_parity(arm,device,rank,world,*,amp=False):
+    def active_parity(arm,device,rank,world,*,amp=False,diagnostic_directory=None):
         if rank!=0 or world!=1:raise ValueError('Single-GH200 active reference required')
+        if ctx.config.method=='modes':
+            from .active_probe import run
+            return run(ctx,arm,device,rank,world,amp=amp,directory=diagnostic_directory)
         return V.active_parity(source_arm(arm),device,rank,world,amp=amp)
 
     def learning(arm,device,rank,world):

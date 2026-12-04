@@ -224,3 +224,9 @@ scheduler allocation costs when available. Full validation overlaps checkpoint
 selection; no independent-test, matched-BN, cross-platform bitwise, multi-seed
 or new accuracy-gain claim is made.
 
+## Modes active-reference retry
+
+For the named-gradient, fixed/restored AMP-repeatability probe and fresh retry
+commands, see [MODES_ACTIVE_RETRY.md](MODES_ACTIVE_RETRY.md). Numeric bounds and
+production math are unchanged; the probe is embedded in the benchmark.
+
