@@ -1,5 +1,9 @@
 # Three independent SPORC duplicates of the Tigris ideas
 
+For the narrowly scoped hypothesis-logit and SPORC modes active-reference retry,
+see [SPORC_PARITY_RETRIES.md](SPORC_PARITY_RETRIES.md). Use fresh snapshots; it does
+not change existing jobs, Tigris behavior, or other methods' scientific contracts.
+
 This is an **additive SPORC launcher**, not a migration or replacement of the
 Tigris campaigns. Existing Tigris launchers, models, environments, frozen sources,
 outputs and job dependencies are unchanged. Pulling this implementation cannot

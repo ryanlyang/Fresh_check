@@ -276,6 +276,11 @@ No classification or speed improvement is promised before the real runs.
 
 ## Developer checks
 
+The SPORC active-parity benchmark now uses fixed warmed/restored repeats and
+records every named gradient on each rank, without widening bounds or changing
+production. See [SPORC parity retries](../part_ev_ideas_sporc/SPORC_PARITY_RETRIES.md)
+for the failure context, evidence paths, and benchmark-only queue commands.
+
 ```powershell
 $modeTests = @(rg --files tests -g 'test_part_ev_modes_*.py')
 .venv/Scripts/python.exe -m pytest @modeTests -q

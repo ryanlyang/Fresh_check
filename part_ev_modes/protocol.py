@@ -10,7 +10,7 @@ import shutil
 import sys
 import sysconfig
 from part_ev_fullscale.protocol import digest, file_sha256 as sha, read_json as read, write_json as write, file_lock
-from .config import SCHEMA, SCIENCE, COUNTS, TASKS, PLATFORMS, POLICY, PARITY, IDENTITY_POLICY, IDENTITY_PROBE_POLICY, STORAGE_POLICY, recipe, science_hash, campaign_budget
+from .config import SCHEMA, SCIENCE, COUNTS, TASKS, PLATFORMS, POLICY, PARITY, IDENTITY_POLICY, IDENTITY_PROBE_POLICY, ACTIVE_PROBE_POLICY, STORAGE_POLICY, recipe, science_hash, campaign_budget
 
 
 def hashed(value):
@@ -128,6 +128,7 @@ def prepare(output):
     spec=hashed(dict(schema=SCHEMA,launch_sha256=launch['content_hash'],science=SCIENCE,
         science_sha256=science_hash(),tasks=TASKS,parameters=COUNTS,policy=POLICY,parity=PARITY,
         identity_policy=IDENTITY_POLICY,identity_inventory=identity_inventory,identity_probe_policy=IDENTITY_PROBE_POLICY,
+        active_probe_policy=ACTIVE_PROBE_POLICY,
         recipes={'ranger_full_v1':recipe()},environment=env,source_sha256=launch['source_sha256'],
         inventory=data,data_config_sha256=sha(DATA_CONFIG),data_contents_sha256=digest(contents),
         model_inventories=inventories,initial_parameter_sha256=initial_hashes,
@@ -148,6 +149,7 @@ def load(output, *, environment=True, worker=False):
     fixed=dict(schema=SCHEMA,science=SCIENCE,science_sha256=science_hash(),tasks=TASKS,
         parameters=COUNTS,policy=POLICY,parity=PARITY,identity_policy=IDENTITY_POLICY,
         identity_probe_policy=IDENTITY_PROBE_POLICY,recipes={'ranger_full_v1':recipe()},
+        active_probe_policy=ACTIVE_PROBE_POLICY,
         source_sha256=launch['source_sha256'],launch_sha256=launch['content_hash'],authorizes_training=False)
     if any(row.get(k)!=v for k,v in fixed.items()): raise ValueError('MultiMode campaign contract changed')
     if not row.get('identity_inventory',{}).get('batchnorm_running_stats'):

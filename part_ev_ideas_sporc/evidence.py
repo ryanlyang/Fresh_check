@@ -130,10 +130,15 @@ def create(ctx):
                 and proof['measured_trials']==ctx.config.PROBE_POLICY['measured_trials']
                 and proof['native_pipeline']=={n:1 for n in expected},'fixed restored native identity')
             require(set(proof['comparisons'])=={'native_repeat','candidate_repeat','native_vs_candidate','native_vs_candidate_repeat'},'repeat comparisons')
-            for comparison in proof['comparisons'].values():
+            for label,comparison in proof['comparisons'].items():
                 require(comparison['passed'] is True and comparison['rng_exact'] is True
                     and comparison['original_gradients']==len(spec['model_inventories']['control']),'original gradients / RNG')
                 validate_post_forward_state(comparison['post_forward_state'],spec['identity_inventory'],ctx.config.IDENTITY_POLICY)
+                if ctx.config.method=='hypothesis':
+                    from .logit_identity import validate as validate_logits
+                    pair={'native_repeat':(False,False),'candidate_repeat':(True,True),
+                        'native_vs_candidate':(True,False),'native_vs_candidate_repeat':(True,False)}[label]
+                    validate_logits(comparison.get('logit_identity'),amp=amp,pair=pair)
         for name,amp in (('active_fp32',False),('active_amp',True)):
             r=checks[name]
             require(r['amp']==amp and r['gradients']==len(spec['model_inventories'][arm])

@@ -190,28 +190,9 @@ class OracleHead(MultiModeHead):
         with torch.autocast(z.device.type,enabled=False):
             return oracles.logits(z.float(),self.prototypes,self.class_bias,self.raw_scale)
 
-def active_parity(arm,device,rank,world,*,amp=False):
-    fast,_,_,_=R.fresh(arm,device,world,trim=False);R.seed_everything(84);activate(fast)
-    slow=copy.deepcopy(fast)
-    if arm=='modes':slow.mod.fc.__class__=OracleHead
-    # Only StateMessage.training selects checkpointing; it has no dropout/BN.
-    for state in state_branches(slow):state.eval()
-    values,y=R.tensors(R.split_batch(R.fixed_batch(4,3),rank,world),device);rows=[]
-    for base in (slow,fast):
-        base.train()
-        if base is slow:
-            for state in state_branches(base):state.eval()
-        base.zero_grad(set_to_none=True);R.seed_everything(75+rank)
-        with model_precision(base,device,training=amp):pred=base(*values);loss=F.cross_entropy(pred.float(),y)
-        loss.backward();rows.append((pred.detach(),{n:p.grad for n,p in base.named_parameters()}))
-    close(rows[0][0],rows[1][0],amp=amp)
-    for n,p in rows[1][1].items():
-        if p is None or not torch.isfinite(p).all() or not p.count_nonzero():raise ValueError('Missing/zero active gradient: '+n)
-        if n=='mod.fc.prototypes' and not (p.norm(dim=-1)>0).all():raise ValueError('A prototype lost its active gradient')
-        close(p,rows[0][1][n],gradient=True,amp=amp)
-    if fast._state_pair_cache.stem is not None or fast.mod.pair_embed._trimmed_mask is not None:raise ValueError('Leaked native cache')
-    return dict(passed=True,amp=amp,gradients=len(rows[1][1]),checkpoint_backward=True,
-        dense_active_reference=True,source_gradients=True)
+def active_parity(arm,device,rank,world,*,amp=False,diagnostic_directory=None):
+    from .active_probe import run
+    return run(arm,device,rank,world,amp=amp,directory=diagnostic_directory)
 
 def learning(arm,device,rank,world):
     base,model,opt,scaler=R.fresh(arm,device,world,trim=False)

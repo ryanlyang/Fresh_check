@@ -35,6 +35,14 @@ IDENTITY_PROBE_POLICY=dict(version='fixed_warmup_exact_restore_identity_v1',
     start='exact_full_weights_buffers_rank_rng_trimmer_and_cleared_gradients',
     loss='common_z_float_square_mean',bounds='unchanged_PARITY',cold_features='descriptive_only',
     retries=0,production_warmup=False)
+ACTIVE_PROBE_POLICY=dict(version='sporc_modes_active_restored_repeat_v1',
+    warmup=['reference_warmup','fast_warmup'],trials=['reference_a','fast_a','reference_b','fast_b'],
+    comparisons=dict(reference_repeat=['reference_a','reference_b'],fast_repeat=['fast_a','fast_b'],
+        reference_vs_fast=['reference_a','fast_a'],reference_vs_fast_repeat=['reference_b','fast_b']),
+    global_events=4,particles=3,loss='ten_class_cross_entropy',optimizer_steps=0,retries=0,
+    production_warmup=False,bounds='unchanged_PARITY',
+    restore='full_state_rank_rng_trimmers_clear_gradients',
+    execution='two_rank_syncbn_local_gradients_without_ddp_reducer')
 SCOPED_NATIVE=['part_ev_fullscale/model.py','part_ev_fullscale/optimizer.py',
     'part_ev_fullscale/checkpoint.py','part_ev_fullscale/data.py','part_ev_fullscale/protocol.py',
     'part_ev_message_study/model.py','part_ev_state_speed/model.py','part_ev_state_compare/model.py',
@@ -44,7 +52,8 @@ SCOPED_NATIVE=['part_ev_fullscale/model.py','part_ev_fullscale/optimizer.py',
     'part_ev_modes/native.py','particle_transformer/data/JetClass/JetClass_full.yaml']
 
 def science_hash():return digest(dict(science=SCIENCE,counts=COUNTS,recipe=recipe(),parity=PARITY,
-                                     identity_policy=IDENTITY_POLICY,identity_probe_policy=IDENTITY_PROBE_POLICY))
+                                     identity_policy=IDENTITY_POLICY,identity_probe_policy=IDENTITY_PROBE_POLICY,
+                                     active_probe_policy=ACTIVE_PROBE_POLICY))
 
 def arm_budget(p):
     return 51*(8*p+2**20)+3*(24*p+16*2**20)+5_000_000*48+64*2**20+2**30

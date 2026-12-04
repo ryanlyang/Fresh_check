@@ -17,6 +17,9 @@ def precision(dtype,arm):
 def evidence():
     file=dict(name='validation.root',num_entries=100000)
     inventories={'control':{'x':{},'y':{}},'modes':{'mod.fc.x':{},'mod.fc.y':{}}}
+    for parameters in inventories.values():
+        parameters['weight']={}
+        for metadata in parameters.values():metadata['shape']=[2]
     identity_inventory=dict(tensors={
         'bn.running_mean':dict(shape=[2],dtype='torch.float32',role='buffer'),
         'bn.running_var':dict(shape=[2],dtype='torch.float32',role='buffer'),
@@ -30,6 +33,7 @@ def evidence():
             for n in identity_inventory['batchnorm_running_stats']})
     spec=dict(content_hash='campaign',model_inventories=inventories,
         identity_policy=IDENTITY_POLICY,identity_inventory=identity_inventory,identity_probe_policy=IDENTITY_PROBE_POLICY,
+        active_probe_policy=ACTIVE_PROBE_POLICY,
         inventory={'splits':{'val':{'files':[file]}}},initial_parameter_sha256={a:'a'*64 for a in COUNTS})
     runtime=dict(platform='sporc',resources=PLATFORMS['sporc'],global_batch=512,tf32=False,cudnn_benchmark=False,
         nccl_environment={'TORCH_NCCL_ASYNC_ERROR_HANDLING':'1'},
@@ -69,8 +73,8 @@ def evidence():
             identity_probe=probe,
             rng_exact=True,nonzero_state=True,native_gradients=True,common_z_probe=True,
             feature_points=['H8','class_0','class_1','z'],compares_logits=False),
-            active_fp32=dict(passed=True,amp=False,gradients=2,checkpoint_backward=True,dense_active_reference=True,source_gradients=True),
-            active_amp=dict(passed=True,amp=True,gradients=2,checkpoint_backward=True,dense_active_reference=True,source_gradients=True),
+            active_fp32=dict(passed=True,amp=False,gradients=len(inventories[arm]),checkpoint_backward=True,dense_active_reference=True,source_gradients=True),
+            active_amp=dict(passed=True,amp=True,gradients=len(inventories[arm]),checkpoint_backward=True,dense_active_reference=True,source_gradients=True),
             distributed=dict(passed=True,world_size=2,global_events=8,fp32=True,dropout=False,one_particle=True,
                 unequal_lengths=True,find_unused_parameters=False),
             learning=dict(passed=True,attempts=16,successful_updates=16,skips=0,history=history(16),
@@ -85,7 +89,7 @@ def evidence():
             checks['math_oracle']=dict(passed=True,precision='fp64',independent_loops=True,gradients=True,
                 single_mode=True,duplicates=True,responsibility_gradients=True,finite_zero_backward=True)
             checks['boundaries']=dict(passed=True,**{label:dict(passed=True,amp=amp,
-                shapes=[1,2,3,17,65,97,128],checkpoint_particles=65,gradients=2,
+                shapes=[1,2,3,17,65,97,128],checkpoint_particles=65,gradients=len(inventories[arm]),
                 particle_permutation=True,event_isolation=True) for label,amp in (('fp32',False),('amp',True))})
         def restart(rank):return dict(passed=True,rank=rank,updates=7,full_state=True,policy=PARITY,validation_boundaries=1,
             trials=[dict(trial=t,exact_initial_restore=True,max_state_error=0.,updates=[
@@ -109,6 +113,10 @@ def evidence():
             prediction_io=dict(events=100000,verified=True,write_seconds=1.,read_seconds=1.,reader='native_finite_file_workers0',
                 first_fetch_seconds=1.,processing_seconds=100.,model_precision='torch.float32',file=file),
             metric_5m=dict(events=5000000,class_counts=[500000]*10,rejection_signals=sorted(CLASSES[1:]),merge_seconds=1.,metric_seconds=100.)))
+        from tests.sporc_modes_active_fixtures import proof as active_proof
+        for record in models[-1]['correctness']:
+            for label,amp in (('active_fp32',False),('active_amp',True)):
+                record['checks'][label]['active_repeat']=active_proof(spec,arm,amp=amp,rank=record['rank'])
     replay=[dict(rank=r,passed=True,real_stream=True,model_updates=0,rng_restored=True,
         streams={s:dict(passed=True,consumed_batches=2,next_sha256='a'*64) for s in ('train','val')}) for r in (0,1)]
     row=dict(schema=SCHEMA,complete=True,campaign_sha256='campaign',policy=POLICY,parity=PARITY,
@@ -211,6 +219,7 @@ def test_real_prepare_model_qr_manifests_and_later_torch_drift_rejected(tmp_path
     assert prepared['parameters']==COUNTS and prepared['head_initialization']==build_model().mod.fc.initialization
     assert prepared['model_inventories']['modes']['mod.fc.prototypes']['shape']==[10,4,128]
     assert prepared['identity_probe_policy']==IDENTITY_PROBE_POLICY
+    assert prepared['active_probe_policy']==ACTIVE_PROBE_POLICY
     assert set(prepared['torch_sources'])=={'mha','projection','syncbn','scaler','checkpoint'}
     assert P.load(tmp_path)==prepared
     monkeypatch.setattr(P,'torch_source_identity',lambda:{'changed':'source'})

@@ -5,6 +5,7 @@ from part_ev_state_compare.identity import validate_post_forward_state
 from .precision import precision_ok
 from .diagnostics import expected_scopes
 from .identity_probe import validate_probe
+from .active_probe import validate as validate_active
 
 def positive(x):return type(x) in (int,float) and math.isfinite(x) and x>0
 def require(value,message):
@@ -49,6 +50,7 @@ def correctness(record,spec,arm):
         require(r['amp']==amp and r['gradients']==len(spec['model_inventories'][arm])
             and r['checkpoint_backward'] is True and r['source_gradients'] is True
             and r['dense_active_reference'] is True,'active independent integration and all gradients')
+        validate_active(r['active_repeat'],spec,arm,amp=amp,rank=record['rank'],world=2)
     ddp=checks['distributed']
     require(ddp['world_size']==2 and ddp['global_events']==8 and ddp['fp32'] is True
         and ddp['dropout'] is False and ddp['one_particle'] is True and ddp['unequal_lengths'] is True

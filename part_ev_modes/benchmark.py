@@ -182,8 +182,11 @@ def run_arm(output,spec,launch,arm,device,rank,world):
     checks={}
     checks['initial_identity']=R.all_call(lambda:V.initial_identity(device,rank,world),world)
     checks['initial_amp_identity']=R.all_call(lambda:V.initial_identity(device,rank,world,amp=True),world)
-    checks['active_fp32']=R.all_call(lambda:V.active_parity(arm,device,rank,world),world)
-    checks['active_amp']=R.all_call(lambda:V.active_parity(arm,device,rank,world,amp=True),world)
+    active_directory=Path(output)/'active_probes'/arm
+    checks['active_fp32']=R.all_call(lambda:V.active_parity(arm,device,rank,world,
+        diagnostic_directory=active_directory/'fp32'),world)
+    checks['active_amp']=R.all_call(lambda:V.active_parity(arm,device,rank,world,amp=True,
+        diagnostic_directory=active_directory/'amp'),world)
     checks['rejection']=R.all_call(lambda:V.rejection(arm,device,rank,world),world)
     if arm=='modes':checks['math_oracle']=R.all_call(lambda:V.oracle(device),world)
     checks['distributed']=R.all_call(lambda:V.distributed(arm,device,rank,world),world)

@@ -9,6 +9,7 @@ from part_ev_fullscale.checkpoint import capture_rank_state,restore_rank_state
 from part_ev_screen.precision import model_precision
 from part_ev_state_compare.model import state_branches
 from part_ev_state_compare.identity import state_inventory,exact_state,post_forward_state
+from .logit_identity import compare as compare_logits
 
 
 def create(ctx):
@@ -72,11 +73,14 @@ def create(ctx):
             for label,a,b in [('native_repeat','native_a','native_b'),('candidate_repeat','candidate_a','candidate_b'),
                               ('native_vs_candidate','native_a','candidate_a'),('native_vs_candidate_repeat','native_b','candidate_b')]:
                 left,right=rows[a],rows[b]
-                close(right['logits'],left['logits'],amp=amp);close(right['loss'],left['loss'],amp=amp)
+                logit_contract=compare_logits(right['logits'],left['logits'],method=ctx.config.method,amp=amp,
+                    candidate_actual=b.startswith('candidate'),candidate_expected=a.startswith('candidate'),close=close)
+                close(right['loss'],left['loss'],amp=amp)
                 for n,g in left['gradients'].items():close(right['gradients'][n],g,gradient=True,amp=amp)
                 S.compare(right['rng'],left['rng'],exact=True)
                 comparisons[label]=dict(passed=True,rng_exact=True,original_gradients=len(left['gradients']),
                     post_forward_state=post_forward_state(right['state'],left['state'],layout,ctx.config.IDENTITY_POLICY))
+                if logit_contract is not None:comparisons[label]['logit_identity']=logit_contract
             return dict(passed=True,amp=amp,policy=ctx.config.PROBE_POLICY,initial_exact=True,
                 full_restores_exact=True,gradients_cleared=True,optimizer_steps=0,retries=0,warmups_per_model=1,
                 measured_trials=list(rows),native_pipeline=rows['candidate_a']['calls'],comparisons=comparisons)
