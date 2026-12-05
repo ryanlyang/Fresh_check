@@ -1,6 +1,6 @@
 # Three independent SPORC duplicates of the Tigris ideas
 
-For the narrowly scoped hypothesis-logit and SPORC modes active-reference retry,
+For the narrowly scoped hypothesis/decay-logit and SPORC modes active-reference retries,
 see [SPORC_PARITY_RETRIES.md](SPORC_PARITY_RETRIES.md). Use fresh snapshots; it does
 not change existing jobs, Tigris behavior, or other methods' scientific contracts.
 

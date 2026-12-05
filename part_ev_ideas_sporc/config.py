@@ -39,9 +39,9 @@ def configuration(method):
     science=dict(method=method,source=deepcopy(source.SCIENCE),parameters=counts,
         execution='two_same_node_a100_ddp_syncbn_global512_v1',production_arms=['candidate'],
         identity_probe=PROBE_POLICY,batchnorm_identity=identity_policy(parity))
-    if method=='hypothesis':
-        from .logit_identity import POLICY as LOGIT_IDENTITY
-        science['logit_identity']=deepcopy(LOGIT_IDENTITY)
+    if method in ('hypothesis','decay'):
+        from .logit_identity import policy_for
+        science['logit_identity']=deepcopy(policy_for(method))
     def budget():
         p=counts['candidate']
         return policy['benchmark_bytes']+51*(8*p+2**20)+3*(24*p+16*2**20)+5_000_000*64+64*2**20+2**30

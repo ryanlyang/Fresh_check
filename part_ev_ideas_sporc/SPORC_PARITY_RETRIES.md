@@ -1,9 +1,10 @@
-# Targeted hypothesis and multiple-modes SPORC benchmark retries
+# Targeted hypothesis, decay and multiple-modes SPORC benchmark retries
 
 These corrections apply only to new frozen SPORC campaigns. Do not edit, reuse,
 or overwrite the failed campaign snapshots. No jobs are cancelled or submitted
-by installing these changes. Tigris launchers, the routing candidate, transport
-and decay scientific contracts, and all training/model arithmetic stay unchanged.
+by installing these changes. Tigris launchers, the routing candidate, the transport
+scientific contract, and all training/model arithmetic stay unchanged. The earlier
+hypothesis contract is unchanged by the separate decay follow-up below.
 
 ## Hypothesis: an intentional output dtype, not a numerical waiver
 
@@ -22,8 +23,48 @@ No `check_dtype=False` blanket exception or model output cast is introduced.
 
 The contract is bound into the hypothesis-only scientific identity and recorded
 per comparison. Raw admission checks the expected producer dtypes on both ranks;
-missing or changed evidence cannot authorize production. Transport and decay do
-not receive this exception.
+missing or changed evidence cannot authorize production. Transport does not
+receive this exception. Decay has its own explicit follow-up contract below.
+
+## Decay: the same intentional FP32 output, with a distinct contract
+
+Job 22197280 failed in `initial_amp_identity` on both ranks with an FP32/FP16
+dtype mismatch. The original decay implementation deliberately returns
+`native.to(torch.float32) + correction`; its native classifier still returns
+FP16 under CUDA AMP. This failure occurred before numerical-value admission.
+
+The SPORC adapter now binds `decay_fp32_logit_identity_v1` into **decay's**
+scientific identity. It checks the candidate's FP32 output and the reference's
+precision-specific dtype before comparing values in FP32 with unchanged bounds.
+All four repeat/cross-model comparisons, both precisions and both ranks require
+that exact method-specific contract. Missing evidence or the hypothesis contract
+substituted for decay evidence is rejected. No blanket dtype waiver is added.
+Loss, gradient, state, RNG, physics and restart checks are unchanged. Hypothesis's
+scientific hash, transport, modes and all original Tigris contracts are unchanged.
+
+After committing/pushing the fix, queue only a **fresh decay benchmark** on
+sporcsubmit. The failed snapshot must remain untouched:
+
+```bash
+(
+  set -euo pipefail
+  cd /home/ryreu/atlas/Fresh_check
+  git pull --ff-only
+
+  DECAY_RETRY="$(pwd -P)/checkpoints/part_ev_ideas_sporc/decay_dtypefix_$(date -u +%Y%m%dT%H%M%SZ)"
+  printf 'Decay retry: %s\n' "${DECAY_RETRY}"
+
+  bash sbatch/submit_part_ev_ideas_sporc.sh \
+    --mode benchmark --model decay --output "${DECAY_RETRY}"
+
+  squeue --me -o '%.18i %.44j %.12T %.12l %R'
+)
+```
+
+This queues preparation, a two-A100 benchmark (5h30m) and summary, not production.
+No other jobs are cancelled, requeued or modified. Actual CUDA AMP/SyncBN parity
+and all subsequent numerical checks must still pass; this fix does not establish
+their outcome or promise accuracy gains.
 
 ## Modes: restored active references, with named errors on both ranks
 

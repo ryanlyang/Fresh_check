@@ -36,12 +36,12 @@ def evidence(method):
                     measured_trials=cfg.PROBE_POLICY['measured_trials'],native_pipeline={n:1 for n in native},
                     comparisons={k:dict(passed=True,rng_exact=True,original_gradients=2,post_forward_state=copy.deepcopy(identity))
                         for k in ('native_repeat','candidate_repeat','native_vs_candidate','native_vs_candidate_repeat')})
-                if method=='hypothesis':
-                    from part_ev_ideas_sporc.logit_identity import POLICY as LOGIT_POLICY
+                if method in ('hypothesis','decay'):
+                    from part_ev_ideas_sporc.logit_identity import policy_for
                     for label,comparison in c[name]['comparisons'].items():
                         actual=label!='native_repeat';expected=label=='candidate_repeat'
                         native_dtype='torch.float16' if amp else 'torch.float32'
-                        comparison['logit_identity']=dict(policy=LOGIT_POLICY,
+                        comparison['logit_identity']=dict(policy=copy.deepcopy(policy_for(method)),
                             actual_dtype='torch.float32' if actual else native_dtype,
                             expected_dtype='torch.float32' if expected else native_dtype,
                             candidate_actual=actual,candidate_expected=expected,comparison_dtype='torch.float32')
