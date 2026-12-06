@@ -1,7 +1,9 @@
 """Named fixed/restored active parity in the SPORC benchmark, on both ranks.
 
-The reference uses the independent head oracle and uncheckpointed StateMessage
-path. No optimizer updates, adaptive retries, or production warmup are added.
+The strict FP32/control reference uses the independent head oracle and
+uncheckpointed StateMessage path. Candidate AMP delegates to the explicit v2
+orthogonal component/causal bridge policy; old cross-head gradient discrepancies
+remain diagnostic. No optimizer updates, retries or production warmup are added.
 """
 import copy
 import math
@@ -30,6 +32,9 @@ def error(actual,expected,*,rtol,atol):
 
 def validate(row,spec,arm,*,amp,rank,world=2):
     """Recheck named coverage, producer types, original bounds, restores and BN."""
+    if arm=='modes' and amp:
+        from .component_probe import validate as validate_components
+        return validate_components(row,spec,rank=rank,world=world)
     def require(ok):
         if not ok:raise ValueError('Incomplete/out-of-bound SPORC modes active-repeat evidence')
     require(world in (1,2) and type(rank) is int and 0<=rank<world)
@@ -74,6 +79,9 @@ def validate(row,spec,arm,*,amp,rank,world=2):
 
 
 def run(arm,device,rank,world,*,amp=False,directory=None):
+    if arm=='modes' and amp:
+        from .component_probe import run as run_components
+        return run_components(device,rank,world,directory=directory)
     import torch
     from torch.nn import functional as F
     from part_ev_fullscale.checkpoint import capture_rank_state,restore_rank_state

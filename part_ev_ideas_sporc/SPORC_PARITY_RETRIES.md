@@ -66,7 +66,17 @@ No other jobs are cancelled, requeued or modified. Actual CUDA AMP/SyncBN parity
 and all subsequent numerical checks must still pass; this fix does not establish
 their outcome or promise accuracy gains.
 
-## Modes: restored active references, with named errors on both ranks
+## Modes v1 history: restored active references, with named errors on both ranks
+
+**Superseded for the candidate active AMP gate only:** isolation job 22212836
+motivated the explicit `sporc_modes_active_orthogonal_v2` policy. See the
+[current modes verification and benchmark retry](../part_ev_modes/README.md#sporc-amp-verification-v2-separate-factors-then-close-the-backward-bridge).
+The v1 failure is retained, not relabelled as a pass. Control FP32/AMP and candidate
+full-model FP32 remain strict. Candidate AMP now requires independent head checks,
+same-head checkpoint checks and a dual-signal backward **residual closure**, while
+keeping the old full cross-head gradients as finite, complete diagnostics. No
+numeric tolerance is widened and no Tigris policy changes. A fresh SPORC benchmark
+is required; the following section describes the original v1 protocol.
 
 Job 22196999 stopped on active AMP gradient parity. The small number of failing
 elements does not prove the errors harmless. The benchmark now uses the fixed
@@ -121,7 +131,7 @@ Commit/push locally first. On **sporcsubmit**, pull and use distinct new outputs
 
   retry_stamp="$(date -u +%Y%m%dT%H%M%SZ)"
   HYPOTHESIS_RETRY="$(pwd -P)/checkpoints/part_ev_ideas_sporc/hypothesis_dtypefix_${retry_stamp}"
-  MODES_RETRY="$(pwd -P)/checkpoints/part_ev_modes/modes_activefix_${retry_stamp}"
+  MODES_RETRY="$(pwd -P)/checkpoints/part_ev_modes/modes_componentfix_${retry_stamp}"
 
   bash sbatch/submit_part_ev_ideas_sporc.sh \
     --mode benchmark --model hypothesis --output "${HYPOTHESIS_RETRY}"

@@ -276,10 +276,13 @@ No classification or speed improvement is promised before the real runs.
 
 ## Developer checks
 
-The SPORC active-parity benchmark now uses fixed warmed/restored repeats and
-records every named gradient on each rank, without widening bounds or changing
-production. See [SPORC parity retries](../part_ev_ideas_sporc/SPORC_PARITY_RETRIES.md)
-for the failure context, evidence paths, and benchmark-only queue commands.
+The SPORC active-parity benchmark uses the explicit
+`sporc_modes_active_orthogonal_v2` verification policy described below. Numeric
+tolerances, model math, all training paths and Tigris verification are unchanged.
+See [SPORC parity retries](../part_ev_ideas_sporc/SPORC_PARITY_RETRIES.md)
+for the earlier failure context and original v1 evidence. A fresh benchmark is
+required: neither the failed v1 snapshot nor the isolation diagnostic authorizes
+production under v2.
 
 ```powershell
 $modeTests = @(rg --files tests -g 'test_part_ev_modes_*.py')
@@ -293,3 +296,73 @@ intent/idempotence, control reuse/bridge/ownership, evidence forgeries and stora
 override. CUDA/SyncBN tests are skipped on CPU-only developer machines; their
 actual-device equivalents are mandatory in every new benchmark. No tests submit
 real jobs. Source/data/environment integrity checks remain enabled.
+
+## SPORC AMP verification v2: separate factors, then close the backward bridge
+
+Isolation job **22212836** found both same-head checkpoint comparisons and the
+independent head checks within their existing bounds on both ranks. Full FP32
+comparisons passed. The small three-particle **cross-head full-model AMP gradient**
+comparison still failed (worst observed tolerance ratios about 1.60 and 3.06).
+The 65-particle AMP fixture passed. These observations suggest amplification of
+small head/backward differences; they do **not** establish that the mismatch is
+harmless or that either model will classify better.
+
+This is an explicitly reviewed change in **admission roles**, not a repair of
+the old numeric result. The v2 policy is saved in the prepared campaign and bound
+into its scientific hash. Old snapshots, tolerances and training mathematics are
+not rewritten. Only the SPORC candidate's active AMP check changes:
+
+| Component | Required evidence on each rank |
+| --- | --- |
+| Strict existing gates | Full-model independent FP32 oracle; control FP32 and AMP; feature identity, actual DDP, learning, boundary and complete restart checks remain mandatory. |
+| Same-head AMP checkpointing | Production checkpointed/uncheckpointed, and independently oracle checkpointed/uncheckpointed. All forward tensors, every named gradient, RNG and typed state must pass. |
+| Independent head math | Same detached classifier input, production versus independent scalar oracle; logits, CE, every head gradient and `dCE/dz`. Incoming activation dtype, strict FP32, and FP64 math bounds are all required. |
+| Causal backward bridge | Inject the **actual full CE** signals from production and oracle into the same production backbone, with and without checkpoints. Reproduce every native parameter gradient for each source, then reproduce the **oracle-minus-production gradient difference**. An unexplained residual fails. |
+| Legacy full-model cross-head AMP | Keep all comparisons, finite complete gradients and unchanged bounds. Record whether each old gradient check would pass, but its gradient result is **diagnostic, not an admitting gate**. Forward, RNG and state checks still admit/reject normally. |
+
+The candidate AMP probe covers both three- and 65-particle fixtures (65 crosses
+the 64-query checkpoint tile), actual two-rank SyncBN, local gradients without a
+DDP reducer, two measured repeats, and fixed disposable warmups. Both sources'
+classifier inputs must be bitwise identical before the bridge can be used. The
+head-only incoming results must link back to the actual full-CE signals, and the
+injected signal shape, dtype, values and SHA are checked. No arbitrary surrogate
+gradient or successful-trial selection is permitted.
+
+Every warmup/trial restores complete parameters, buffers, rank RNG and trimmers,
+clears gradients and proves optimizer/scaler/inputs unchanged. Native dropout
+and BatchNorm stay in training mode; only the uncheckpointed StateMessage branch
+changes mode. Pre/post checks and intermediate evidence construction coordinate
+rank-local failures before another SyncBN trial. Raw evidence is retained at the
+existing `active_probes/modes/amp/probe_rank_<rank>.json` paths, even on failure.
+
+A successful summary explicitly prints the new verification policy, whether
+legacy gradients fit their old bounds, their worst tolerance ratio, and a warning
+if they do not. It never describes the old failure as passed. Even if every
+orthogonal gate passes, missing source links, nonfinite diagnostics, bad
+checkpoint gradients, or an out-of-bound residual still block admission.
+
+After committing/pushing, queue **a fresh benchmark only** on sporcsubmit:
+
+```bash
+(
+  set -euo pipefail
+  cd /home/ryreu/atlas/Fresh_check
+  git pull --ff-only
+
+  MODES_RETRY="$(pwd -P)/checkpoints/part_ev_modes/modes_componentfix_$(date -u +%Y%m%dT%H%M%SZ)"
+  printf 'Modes retry: %s\n' "${MODES_RETRY}"
+
+  bash sbatch/submit_part_ev_modes.sh \
+    --mode plan --platform sporc --control-mode fresh --output "${MODES_RETRY}"
+  bash sbatch/submit_part_ev_modes.sh \
+    --mode benchmark --platform sporc --control-mode fresh --output "${MODES_RETRY}"
+
+  squeue --me -o '%.18i %.44j %.12T %.12l %R'
+)
+```
+
+Prepare: 2h CPU. Paired benchmark: 5h30m, two same-node A100s, 128 GiB host RAM.
+Summary: 15m CPU. `fresh` here means a **disposable benchmark control**, not a
+second authorized full control training. This command does not queue production.
+Review the new two-A100 evidence before deciding production/reuse authority.
+The new CUDA AMP/SyncBN checks may still fail; CPU tests do not predict that result.

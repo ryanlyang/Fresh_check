@@ -77,13 +77,13 @@ def test_repeat_only_fault_is_not_hidden_by_warmup_or_retry(owner,call,tmp_path,
     lambda r:r['comparisons']['reference_vs_fast']['gradients'].clear(),
     lambda r:r['comparisons']['fast_repeat']['features']['loss'].update(max_tolerance_ratio=1.01),
     lambda r:r['comparisons']['reference_vs_fast_repeat']['features']['z'].update(atol=1.),
-    lambda r:r['comparisons']['reference_vs_fast']['gradients']['mod.fc.x'].update(dtype='torch.float16'),
+    lambda r:r['comparisons']['reference_vs_fast']['gradients']['x'].update(dtype='torch.float16'),
     lambda r:r['comparisons']['reference_vs_fast']['features']['logits'].update(shape=[4,10]),
     lambda r:r['policy'].update(retries=1),
 ])
 def test_sporc_admission_cannot_waive_or_forge_rank_active_evidence(change):
     from part_ev_modes.evidence import validate
-    spec,row,launch=evidence();raw=row['models'][1]['correctness'][1]['checks']['active_amp']['active_repeat']
+    spec,row,launch=evidence();raw=row['models'][0]['correctness'][1]['checks']['active_amp']['active_repeat']
     change(raw)
     with pytest.raises((ValueError,KeyError)):validate(spec,row,launch)
 

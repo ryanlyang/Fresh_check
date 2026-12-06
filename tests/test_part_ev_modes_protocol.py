@@ -16,10 +16,13 @@ def precision(dtype,arm):
 
 def evidence():
     file=dict(name='validation.root',num_entries=100000)
-    inventories={'control':{'x':{},'y':{}},'modes':{'mod.fc.x':{},'mod.fc.y':{}}}
+    inventories={'control':{'x':{},'y':{}},'modes':{
+        'mod.fc.prototypes':{},'mod.fc.class_bias':{},'mod.fc.raw_scale':{}}}
     for parameters in inventories.values():
         parameters['weight']={}
         for metadata in parameters.values():metadata['shape']=[2]
+    for n,shape in [('mod.fc.prototypes',[10,4,128]),('mod.fc.class_bias',[10]),('mod.fc.raw_scale',[])]:
+        inventories['modes'][n]['shape']=shape
     identity_inventory=dict(tensors={
         'bn.running_mean':dict(shape=[2],dtype='torch.float32',role='buffer'),
         'bn.running_var':dict(shape=[2],dtype='torch.float32',role='buffer'),
@@ -86,6 +89,8 @@ def evidence():
         for trial in checks['initial_amp_identity']['identity_probe']['warmup']+checks['initial_amp_identity']['identity_probe']['trials']:
             trial['amp']=True
         if arm=='modes':
+            from part_ev_modes.component_probe import KIND
+            checks['active_amp'].update(verification_kind=KIND,full_amp_oracle_gradient_admission=False)
             checks['math_oracle']=dict(passed=True,precision='fp64',independent_loops=True,gradients=True,
                 single_mode=True,duplicates=True,responsibility_gradients=True,finite_zero_backward=True)
             checks['boundaries']=dict(passed=True,**{label:dict(passed=True,amp=amp,

@@ -6,6 +6,9 @@ from tests.tigris_identity_fixtures import post_forward
 
 
 def proof(spec,arm,*,amp,rank):
+    if arm=='modes' and amp:
+        from tests.modes_component_fixtures import proof as components
+        return components(spec,rank=rank)
     layout=copy.deepcopy(spec['identity_inventory'])
     for n,m in spec['model_inventories'][arm].items():
         layout['tensors'][n]=dict(shape=m['shape'],dtype='torch.float32',role='parameter')

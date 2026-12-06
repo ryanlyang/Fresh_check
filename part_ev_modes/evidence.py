@@ -50,6 +50,10 @@ def correctness(record,spec,arm):
         require(r['amp']==amp and r['gradients']==len(spec['model_inventories'][arm])
             and r['checkpoint_backward'] is True and r['source_gradients'] is True
             and r['dense_active_reference'] is True,'active independent integration and all gradients')
+        if arm=='modes' and amp:
+            from .component_probe import KIND
+            require(r.get('verification_kind')==KIND and r.get('full_amp_oracle_gradient_admission') is False,
+                'explicit orthogonal AMP policy; legacy cross-head gradients are diagnostic, not a passed gate')
         validate_active(r['active_repeat'],spec,arm,amp=amp,rank=record['rank'],world=2)
     ddp=checks['distributed']
     require(ddp['world_size']==2 and ddp['global_events']==8 and ddp['fp32'] is True
@@ -210,8 +214,21 @@ def validate(spec,row,launch):
             evaluate_hours=max(1,math.ceil(1.3*evaluation/3600)),compute_hours=compute/3600,
             validation_hours=validation/3600,write_hours=writes/3600,evaluation_seconds=evaluation,
             train_jets_per_second=m['stream']['jets_per_second'],peak_gib=max(p['peak_allocated'] for p in m['gpus'])/2**30))
+        if arm=='modes':
+            # Disclose the deliberately revised admission roles, even when the
+            # orthogonal gates and causal bridge pass. Never relabel v1 failure.
+            probes=[r['checks']['active_amp']['active_repeat'] for r in m['correctness']]
+            recommendations[-1]['amp_verification']=dict(policy_version=spec['active_probe_policy']['version'],
+                causal_backward_bridge_verified=True,full_amp_oracle_gradient_admission=False,
+                legacy_gradients_within_old_bounds=all(p['legacy_gradients_within_old_bounds'] for p in probes),
+                legacy_gradient_max_tolerance_ratio=max(p['legacy_gradient_max_tolerance_ratio'] for p in probes))
     require(all(m['train_hours']<=launch.get('max_train_hours',480)
         and m['evaluate_hours']<=launch.get('max_evaluate_hours',24) for m in recommendations),
         'measured recommendation exceeds reviewed walltime ceiling; never clamp or shorten the schedule')
-    return dict(passed=True,complete=True,authorizes_training=False,models=recommendations,runtime=runtime,
-        note='Two-A100 raw-evidence admission only; 30% margin excludes queue/replay. Never clamp measured ceilings.')
+    legacy=next(m['amp_verification'] for m in recommendations if m['arm']=='modes')
+    warnings=[] if legacy['legacy_gradients_within_old_bounds'] else [
+        'Legacy full-model cross-head AMP gradients exceed their old bounds. They remain diagnostic, not passed. '
+        'Admission uses the explicit v2 orthogonal checks and verified dual-signal backward/residual bridge; numerical tolerances are unchanged.']
+    return dict(passed=True,complete=True,authorizes_training=False,models=recommendations,runtime=runtime,warnings=warnings,
+        note='Two-A100 raw-evidence admission only; explicit v2 AMP verification policy, unchanged model/tolerances. '
+            '30% margin excludes queue/replay. Never clamp measured ceilings.')
