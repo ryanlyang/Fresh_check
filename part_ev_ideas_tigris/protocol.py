@@ -65,13 +65,15 @@ def create(ctx):
             del model
         data=inspect_dataset(launch['data'],include_test=False,check_entries=True)
         contents=verify_data_contents(data)
-        spec=hashed(dict(schema=SCHEMA,method=cfg.method,launch_sha256=launch['content_hash'],
+        body=dict(schema=SCHEMA,method=cfg.method,launch_sha256=launch['content_hash'],
             science=cfg.SCIENCE,science_sha256=cfg.science_hash(),tasks=cfg.TASKS,parameters=COUNTS,
             policy=POLICY,parity=cfg.PARITY,identity_policy=cfg.IDENTITY_POLICY,probe_policy=cfg.PROBE_POLICY,identity_probe_policy=cfg.PROBE_POLICY,
             identity_inventory=layout,recipes={'ranger_full_v1':cfg.recipe()},environment=env,
             source_sha256=launch['source_sha256'],inventory=data,data_config_sha256=sha(DATA_CONFIG),
             data_contents_sha256=digest(contents),model_inventories=models,initial_parameter_sha256=initial,
-            native_attention_source=torch_source,production_arms=['candidate'],authorizes_training=False))
+            native_attention_source=torch_source,production_arms=['candidate'],authorizes_training=False)
+        if cfg.method=='modes':body['active_probe_policy']=copy.deepcopy(cfg.SCIENCE['active_probe'])
+        spec=hashed(body)
         write(output/'data_contents.json',contents);write(output/'campaign.json',spec)
         return spec
 
@@ -82,6 +84,7 @@ def create(ctx):
             identity_policy=cfg.IDENTITY_POLICY,probe_policy=cfg.PROBE_POLICY,identity_probe_policy=cfg.PROBE_POLICY,
             recipes={'ranger_full_v1':cfg.recipe()},source_sha256=launch['source_sha256'],
             production_arms=['candidate'],authorizes_training=False)
+        if cfg.method=='modes':fixed['active_probe_policy']=cfg.SCIENCE['active_probe']
         if any(row.get(k)!=v for k,v in fixed.items()):raise ValueError('Prepared Tigris contract changed')
         if set(row.get('initial_parameter_sha256',{}))!=set(COUNTS):raise ValueError('Missing initialization fingerprints')
         if not row.get('identity_inventory',{}).get('batchnorm_running_stats'):raise ValueError('Missing typed shared identity inventory')

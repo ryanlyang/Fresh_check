@@ -14,9 +14,7 @@ def evidence(method):
     spec['model_inventories']['candidate']=spec['model_inventories'].pop(cfg.source_arm)
     spec['initial_parameter_sha256']['candidate']=spec['initial_parameter_sha256'].pop(cfg.source_arm)
     if method=='modes':
-        for arm,parameters in spec['model_inventories'].items():
-            parameters['weight']={}
-            for metadata in parameters.values():metadata['shape']=[2]
+        spec['active_probe_policy']=copy.deepcopy(cfg.SCIENCE['active_probe'])
     row.update(schema=cfg.SCHEMA,method=method,policy=cfg.POLICY,parity=cfg.PARITY,arm_order=['control','candidate'])
     row['runtime'].update(platform='tigris',resources=cfg.PLATFORMS['tigris'],nccl_environment={})
     row['runtime']['gpu'].update(name='NVIDIA GH200',total_memory=96*2**30,capability=[9,0])
@@ -34,6 +32,9 @@ def evidence(method):
             from tests.modes_active_fixtures import proof as active_proof
             for name,amp in (('active_fp32',False),('active_amp',True)):
                 checks[name].update(gradients=len(spec['model_inventories'][arm]),active_repeat=active_proof(ctx,spec,arm,amp=amp))
+                if arm=='candidate' and amp:
+                    from part_ev_ideas_tigris.component_probe import KIND
+                    checks[name].update(verification_kind=KIND,full_amp_oracle_gradient_admission=False)
         original=copy.deepcopy(checks)
         checks.pop('distributed')
         checks['single_device']=dict(passed=True,world_size=1,global_events=8,native_batchnorm=True,ddp=False,

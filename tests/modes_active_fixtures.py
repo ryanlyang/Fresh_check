@@ -5,6 +5,9 @@ from tests.tigris_identity_fixtures import post_forward
 
 
 def proof(ctx,spec,arm,*,amp):
+    if arm=='candidate' and amp:
+        from tests.modes_tigris_component_fixtures import proof as components
+        return components(ctx,spec)
     layout=copy.deepcopy(spec['identity_inventory'])
     for n,m in spec['model_inventories'][arm].items():layout['tensors'][n]=dict(shape=m['shape'],dtype='torch.float32',role='parameter')
     prefix='amp_' if amp else '';p=ctx.config.PARITY

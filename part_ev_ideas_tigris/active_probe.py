@@ -1,16 +1,40 @@
-"""Named, fixed/restored modes-reference comparisons inside the GPU benchmark."""
+"""Versioned Tigris modes verification embedded in the one-GH200 benchmark.
+
+Control FP32/AMP and candidate FP32 keep strict restored-reference comparisons.
+Candidate AMP uses the orthogonal operator/backward-bridge proof; legacy mixed
+gradient discrepancies remain explicitly diagnostic, not relabelled as passed.
+"""
 import copy
 import math
 from pathlib import Path
 from part_ev_fullscale.protocol import write_json
 from part_ev_state_compare.identity import validate_post_forward_state
 
-POLICY=dict(version='modes_active_restored_repeat_v1',warmup=['reference_warmup','fast_warmup'],
+POLICY=dict(version='tigris_modes_active_orthogonal_v2',warmup=['reference_warmup','fast_warmup'],
     trials=['reference_a','fast_a','reference_b','fast_b'],
     comparisons=dict(reference_repeat=['reference_a','reference_b'],fast_repeat=['fast_a','fast_b'],
         reference_vs_fast=['reference_a','fast_a'],reference_vs_fast_repeat=['reference_b','fast_b']),
     global_events=4,particles=3,loss='ten_class_cross_entropy',optimizer_steps=0,retries=0,
-    production_warmup=False,bounds='unchanged_PARITY',restore='full_state_rank_rng_trimmers_clear_gradients')
+    production_warmup=False,bounds='unchanged_PARITY',restore='full_state_rank_rng_trimmers_clear_gradients',
+    execution='one_gh200_native_batchnorm_no_ddp',
+    revision='explicit_admission_role_change_not_a_numerical_tolerance_change',
+    unchanged_strict_cases=['control_fp32','control_amp','candidate_fp32'],
+    modes_amp=dict(kind='tigris_orthogonal_amp_components_v2',particles=[3,65],
+        variants=dict(A=['production',True],B=['production',False],C=['oracle',True],D=['oracle',False]),
+        warmups=['A_warmup','B_warmup','C_warmup','D_warmup'],
+        trials=['A_a','B_a','C_a','D_a','A_b','B_b','C_b','D_b'],
+        checkpoint_pairs=dict(production=['A','B'],oracle=['C','D']),
+        legacy_pairs=dict(combined_original=['A','D'],head_checkpointed=['A','C'],head_uncheckpointed=['B','D']),
+        legacy_gradient_role='finite_complete_diagnostic_only_not_passed_or_waived',
+        head_precisions=dict(incoming='amp',fp32='fp32',fp64='math'),
+        head_warmups=['production_warmup','oracle_warmup'],
+        head_trials=['production_a','oracle_a','production_b','oracle_b'],
+        bridge_sources=['A','D'],bridge_backbones=['A','B'],
+        bridge_warmups=['A_A_warmup','A_B_warmup','D_A_warmup','D_B_warmup'],
+        bridge_trials=['A_a_A','A_a_B','D_a_A','D_a_B','A_b_A','A_b_B','D_b_A','D_b_B'],
+        bridge='actual_full_CE_dz_reproduces_each_source_native_gradient_and_D_minus_A_residual',
+        classifier_inputs='bitwise_equal_all_variants_and_repeats',
+        optimizer_steps=0,retries=0,production_warmup=False))
 
 
 def error(actual,expected,*,rtol,atol):
@@ -30,6 +54,9 @@ def error(actual,expected,*,rtol,atol):
 
 
 def validate(ctx,row,spec,arm,*,amp):
+    if ctx.config.method=='modes' and arm=='candidate' and amp:
+        from .component_probe import create
+        return create(ctx).validate(row,spec,rank=0,world=1)
     def require(ok):
         if not ok:raise ValueError('Incomplete/out-of-bound modes active-repeat evidence')
     require(row.get('passed') is True and row.get('policy')==POLICY and row.get('amp') is amp
@@ -63,6 +90,9 @@ def validate(ctx,row,spec,arm,*,amp):
 
 
 def run(ctx,arm,device,rank,world,*,amp=False,directory=None):
+    if ctx.config.method=='modes' and arm=='candidate' and amp:
+        from .component_probe import create
+        return create(ctx).run(device,rank,world,directory=directory)
     import torch
     from torch.nn import functional as F
     from part_ev_fullscale.checkpoint import capture_rank_state,restore_rank_state

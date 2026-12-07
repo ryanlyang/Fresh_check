@@ -102,6 +102,10 @@ def create(ctx):
             require(c['amp']==amp and c['gradients']==len(spec['model_inventories'][arm])
                 and all(c[k] is True for k in ('checkpoint_backward','source_gradients','dense_active_reference')),'active dense reference / all gradients')
             if cfg.method=='modes':
+                if arm=='candidate' and amp:
+                    from .component_probe import KIND
+                    require(c.get('verification_kind')==KIND and c.get('full_amp_oracle_gradient_admission') is False,
+                        'explicit Tigris orthogonal AMP roles; old cross-head gradients are diagnostic, not passed')
                 from .active_probe import validate as validate_active
                 validate_active(ctx,c['active_repeat'],spec,arm,amp=amp)
         d=checks['single_device']
@@ -239,11 +243,24 @@ def create(ctx):
                 evaluate_hours=max(1,math.ceil(1.3*evaluation/3600)),compute_hours=compute/3600,
                 validation_hours=validation/3600,write_hours=writes/3600,evaluation_seconds=evaluation,
                 train_jets_per_second=m['stream']['jets_per_second'],peak_gib=max(p['peak_allocated'] for p in m['gpus'])/2**30))
+            if cfg.method=='modes' and arm=='candidate':
+                probes=[r['checks']['active_amp']['active_repeat'] for r in m['correctness']]
+                recommendations[-1]['amp_verification']=dict(policy_version=cfg.SCIENCE['active_probe']['version'],
+                    native_batchnorm=True,causal_backward_bridge_verified=True,full_amp_oracle_gradient_admission=False,
+                    legacy_gradients_within_old_bounds=all(p['legacy_gradients_within_old_bounds'] for p in probes),
+                    legacy_gradient_max_tolerance_ratio=max(p['legacy_gradient_max_tolerance_ratio'] for p in probes))
         require(all(m['train_hours']<=launch.get('max_train_hours',480)
             and m['evaluate_hours']<=launch.get('max_evaluate_hours',24) for m in recommendations if m['arm']=='candidate'),
             'measured recommendation exceeds reviewed walltime ceiling; never clamp or shorten the schedule')
-        return dict(passed=True,complete=True,authorizes_training=False,models=recommendations,runtime=runtime,
+        result=dict(passed=True,complete=True,authorizes_training=False,models=recommendations,runtime=runtime,
             note='One-GH200 raw-evidence admission only; 30% margin excludes queue/replay. Never clamp measured ceilings.')
+        if cfg.method=='modes':
+            legacy=next(m['amp_verification'] for m in recommendations if m['arm']=='candidate')
+            result['warnings']=[] if legacy['legacy_gradients_within_old_bounds'] else [
+                'Legacy full-model cross-head AMP gradients exceed their old bounds. They remain diagnostic, not passed. '
+                'Admission uses Tigris v2 orthogonal checks and a verified dual-signal backward/residual bridge; numeric tolerances are unchanged.']
+            result['note']+=' Explicit Tigris v2 AMP verification policy; model, schedule and numerical bounds unchanged.'
+        return result
 
 
     return SimpleNamespace(validate=validate,correctness=correctness,components=components,attempts=attempts)

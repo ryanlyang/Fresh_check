@@ -226,7 +226,12 @@ or new accuracy-gain claim is made.
 
 ## Modes active-reference retry
 
-For the named-gradient, fixed/restored AMP-repeatability probe and fresh retry
-commands, see [MODES_ACTIVE_RETRY.md](MODES_ACTIVE_RETRY.md). Numeric bounds and
-production math are unchanged; the probe is embedded in the benchmark.
+For the versioned Tigris v2 separated AMP proof and the fresh **benchmark ->
+automatic candidate-only production** command, see
+[MODES_ACTIVE_RETRY.md](MODES_ACTIVE_RETRY.md). Independent head checks,
+same-head checkpoint checks and an actual dual-signal backward/residual bridge
+admit candidate AMP; the old mixed cross-head gradient check remains visible
+diagnostic evidence, never relabelled as passed. Numeric bounds, full-model FP32,
+model math, schedule, SPORC and routing are unchanged. The original GH200
+benchmark admission gates and runtime checks still apply.
 

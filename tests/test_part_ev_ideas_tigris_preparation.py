@@ -41,6 +41,12 @@ def test_cpu_prepare_discovers_correct_shared_state_and_excludes_only_replaced_h
         assert parameter_digest(model)==row['initial_parameter_sha256'][arm]
     assert row['parameters']['candidate']==cfg.COUNTS['candidate']
     assert row['production_arms']==['candidate'] and row['authorizes_training'] is False
+    if method=='modes':
+        assert row['active_probe_policy']==cfg.SCIENCE['active_probe']
+        changed=copy.deepcopy(row);changed.pop('content_hash');changed['active_probe_policy']['version']='old'
+        P.write(output/'campaign.json',P.hashed(changed))
+        with pytest.raises(ValueError,match='Prepared Tigris contract'):P.load(output,worker=True)
+    else:assert 'active_probe_policy' not in row
     with pytest.raises(FileExistsError):P.prepare(output)
 
 

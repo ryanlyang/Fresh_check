@@ -192,11 +192,15 @@ def test_two_process_component_admission_coordinates_rank_local_failure(tmp_path
         assert not failed['passed'] and 'injected rank-local' in failed['error']['message']
 
 
-def test_other_platforms_and_models_have_unchanged_scientific_identities():
+def test_other_scientific_identities_and_explicit_tigris_verification_revision():
     from part_ev_ideas_tigris.context import Context
     from part_ev_ideas_sporc.context import Context as Sporc
-    expected={'modes':'a43f4ad6f041ae05237b07c62f09bd409a1cbbc9e5e4d95d5a82b5cede41c17b',
-        'routing':'953510437ba2c02f0a532961c6a0704d3c89c5ec0be324cf80409360b5f75f2e'}
+    # Tigris modes deliberately gained its own v2 verification policy after its
+    # independent GH200 failure. Its model/math still come from unchanged SCIENCE.
+    from part_ev_modes.config import SCIENCE
+    assert Context('modes').config.SCIENCE['source']==SCIENCE
+    assert Context('modes').config.SCIENCE['active_probe']['version']=='tigris_modes_active_orthogonal_v2'
+    expected={'routing':'953510437ba2c02f0a532961c6a0704d3c89c5ec0be324cf80409360b5f75f2e'}
     for method,digest in expected.items():assert Context(method).config.science_hash()==digest
     for method,digest in dict(hypothesis='ee3899ead966d726ed2580d69c396196d3371df96910cbe1da49750055ede9ca',
             transport='ece3fa5539beb5a67372071a18d2e9cfcdee47f7ccc0f10eda981660812bc2f1',

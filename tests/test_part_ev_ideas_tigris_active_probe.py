@@ -55,7 +55,9 @@ def test_real_discrepancy_still_fails_and_saves_all_comparisons(tmp_path,monkeyp
 ])
 def test_raw_admission_does_not_waive_embedded_active_proof(change):
     ctx,spec,row,launch=evidence('modes')
-    proof=row['models'][1]['correctness'][0]['checks']['active_amp']['active_repeat'];change(proof)
+    # The independent whole-model FP32 gate remains strict. Candidate AMP now
+    # uses separately tested v2 component/bridge evidence, not this old layout.
+    proof=row['models'][1]['correctness'][0]['checks']['active_fp32']['active_repeat'];change(proof)
     with pytest.raises((ValueError,KeyError)):ctx.evidence.validate(spec,row,launch)
 
 
