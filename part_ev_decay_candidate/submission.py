@@ -150,7 +150,9 @@ def live_summary(launch):
     data=command(['scontrol','show','job',launch['summary_job'],'-o'])
     # Values such as Command/StdOut may contain spaces. Split on field labels,
     # not on every whitespace character, and require each label to be unique.
-    labels=list(re.finditer(r'(?:^|\s)([A-Za-z][A-Za-z0-9_]*)=',data))
+    # Slurm also emits compound labels (AllocNode:Sid, CPUs/Task,
+    # ReqB:S:C:T, Socks/Node). They must terminate the preceding value too.
+    labels=list(re.finditer(r'(?:^|\s)([A-Za-z][A-Za-z0-9_:/]*)=',data))
     fields={m[1]:data[m.end():labels[i+1].start() if i+1<len(labels) else len(data)].strip()
         for i,m in enumerate(labels)}
     if len(fields)!=len(labels):raise ValueError('Duplicate Slurm job identity fields')
@@ -158,8 +160,11 @@ def live_summary(launch):
     expected=dict(JobId=launch['summary_job'],JobName='evdh_tigris_summary',Partition='tigris',
         Command=str(benchmark/'source/sbatch/run_part_ev_decay_hypotheses.sh'),
         StdOut=str(benchmark/'logs'/('evdh_tigris_summary_'+launch['summary_job']+'.out')))
-    if any(fields.get(k)!=v for k,v in expected.items()) or fields.get('JobState') not in ('PENDING','RUNNING','COMPLETING','COMPLETED'):
-        raise ValueError('Summary dependency is wrong, failed or no longer available; no follow-up queued')
+    mismatches=[f'{k}: expected {v!r}, observed {fields.get(k)!r}' for k,v in expected.items() if fields.get(k)!=v]
+    if fields.get('JobState') not in ('PENDING','RUNNING','COMPLETING','COMPLETED'):
+        mismatches.append('JobState: observed '+repr(fields.get('JobState')))
+    if mismatches:
+        raise ValueError('Summary dependency check failed; no follow-up queued: '+'; '.join(mismatches))
 
 
 def attach(output,launch,backend):

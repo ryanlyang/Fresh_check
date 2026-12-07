@@ -69,6 +69,14 @@ output/journal before making another timestamped output. Source/data/environment
 guards remain enabled. Frozen donor files are read-only; owner markers are written
 in the cooperating registries, outside the donor campaign itself.
 
+The live job parser recognizes Slurm's compound field names such as
+`AllocNode:Sid`, `CPUs/Task` and `ReqB:S:C:T`, while retaining paths with spaces.
+An earlier controller failed by reading `AllocNode:Sid` as part of `Partition`.
+After pulling this parser correction, use a **new follow-up output**, keeping the
+same existing benchmark and summary job. Do not edit the failed frozen snapshot
+or cancel/requeue the benchmark. Real identity/state disagreements still fail,
+with the expected and observed fields now included in the error message.
+
 ## Review/status and deliberate recovery
 
 Set `DECAY_FOLLOWUP` to the actual printed path before using these commands:

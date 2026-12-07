@@ -41,9 +41,13 @@ def setup(tmp_path,monkeypatch):
         if argv[:3]==['scontrol','show','partition']:return 'State=UP MaxTime='+flags['partition_limit']
         if argv[:3]==['scontrol','show','job']:
             return ' '.join(['JobId=1351044','JobName='+('foreign' if flags['wrong_summary'] else 'evdh_tigris_summary'),
-                'Partition=tigris','JobState=PENDING',
+                'JobState=PENDING','Reason=Dependency','Dependency=afterany:1351043(unfulfilled)',
+                'Partition=tigris','AllocNode:Sid=tigris:1375267','ReqNodeList=(null)',
+                'NumTasks=1','CPUs/Task=2','ReqB:S:C:T=0:0:*:*','Socks/Node=*','CoreSpec=*',
                 'Command='+str(donor/'source/sbatch/run_part_ev_decay_hypotheses.sh'),
-                'StdOut='+str(donor/'logs/evdh_tigris_summary_1351044.out')])
+                'SubmitLine=sbatch --parsable --partition=tigris --cpus-per-task=2 --export=ALL',
+                'WorkDir='+str(repo),'StdOut='+str(donor/'logs/evdh_tigris_summary_1351044.out'),
+                'KillOnInvalidDependent=Yes','TresPerTask=cpu=2'])
         if argv[0]=='squeue':return ''
         return real(argv,**kwargs)
     monkeypatch.setattr(S,'command',command);monkeypatch.setattr(P,'storage',lambda *a:0)
@@ -88,6 +92,37 @@ def test_wrong_summary_rejected_without_submission(setup):
     _,_,out,launch,_,backend,calls,flags=setup;flags['wrong_summary']=True
     with pytest.raises(ValueError,match='Summary dependency'):S.attach(out,launch,backend)
     assert not calls
+
+
+def test_reported_slurm_colon_and_slash_field_names_are_not_part_of_partition(setup):
+    _,_,_,launch,_,_,_,_=setup
+    # Regression: AllocNode:Sid used to become part of Partition's value,
+    # rejecting the healthy pending summary before any sbatch submission.
+    assert S.live_summary(launch) is None
+
+
+@pytest.mark.parametrize('field,value',[
+    ('JobId','999'),('Partition','sporc'),('Command','/foreign/worker.sh'),
+    ('StdOut','/foreign/log.out'),('JobState','FAILED'),('JobState','CANCELLED'),
+])
+def test_compound_field_fix_keeps_required_identity_and_state_guards(setup,monkeypatch,field,value):
+    _,_,out,launch,_,backend,calls,_=setup;original=S.command
+    data=original(['scontrol','show','job','1351044','-o'])
+    import re
+    labels=list(re.finditer(r'(?:^|\s)([A-Za-z][A-Za-z0-9_:/]*)=',data))
+    i=next(i for i,m in enumerate(labels) if m[1]==field)
+    start,end=labels[i].end(),labels[i+1].start() if i+1<len(labels) else len(data)
+    changed=data[:start]+value+data[end:]
+    monkeypatch.setattr(S,'command',lambda argv,**kw:changed if argv[:3]==['scontrol','show','job'] else original(argv,**kw))
+    with pytest.raises(ValueError,match='Summary dependency'):S.attach(out,launch,backend)
+    assert not calls
+
+
+def test_duplicate_slurm_identity_fields_are_still_rejected(setup,monkeypatch):
+    _,_,_,launch,_,_,_,_=setup;original=S.command
+    data=original(['scontrol','show','job','1351044','-o'])+' Partition=tigris'
+    monkeypatch.setattr(S,'command',lambda *a,**k:data)
+    with pytest.raises(ValueError,match='Duplicate Slurm'):S.live_summary(launch)
 
 
 @pytest.mark.parametrize('phase',['attach','dispatch'])
