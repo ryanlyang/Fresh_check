@@ -7,13 +7,21 @@ Starting point:
 [the configuration/tracking/radiation/covariance overview](CONFIGURATION_TRACKING_RADIATION_COVARIANCE_OVERVIEW.md).
 Target: one GH200 on Tigris, one independently trained candidate.
 
-**Scientific status:** existing measurements plausibly support a useful
-common-origin compatibility calculation, but their complete historical producer
-contract has not been established. The processed input contract is known; the
-historical Delphes sign/reference/direction mapping is not yet fully certified.
-Implementation can follow this conditional specification, but **geometry and
-production admission must remain blocked until Section 3 passes**. Neither a
-plausible sign convention nor a successful numerical benchmark closes that gap.
+**Revised scientific contract (2026-12-07):** run a normal full-schedule
+classifier experiment using an explicitly defined, source-inspired
+common-origin compatibility model. **An exact historical Delphes tag, producer
+binary, author attestation or certification of the dataset's geometry is not
+required for benchmark or production admission.** This revision supersedes the
+earlier historical-provenance stop condition; it does not certify the unknown
+producer or make a failed numerical benchmark acceptable.
+
+The processed inputs are the measurement authority. Section 5 defines a fixed
+curvature-aware observation map as a modeling assumption, not a proven inverse
+of their simulator. Section 3 separates required classifier evidence from
+unresolved physical provenance. This is not a reduced schedule or a lesser
+"exploratory version": the scientific claim being tested is improved
+classification from a geometric inductive bias, not precision reconstruction
+of true vertices. No classification gain has yet been established.
 
 ## 1. Question and primary decision
 
@@ -35,11 +43,15 @@ tanh-transformed measurement space. Feed support-aware, direction-dependent
 innovations into blocks 7–8 and a small residual classifier beside the native
 class-attention route.
 
-Use a curvature-aware, perigee-direction observation map if the audit establishes
-that interpretation. Its zero-curvature limit supplies an independent
-straight-line oracle, not a silent production fallback. Missing covariance and
-momentum-at-origin information make this an approximate compatibility model,
-not a precision vertex reconstruction algorithm.
+Use the fixed curvature-aware, perigee-inspired observation map in Section 5,
+motivated by pinned public Delphes sources. Treat the stored direction as its
+tangent input and stored pT as its curvature proxy, without asserting that these
+are the actual simulator's perigee measurements. Its zero-curvature limit
+supplies an independent straight-line oracle, not a silent production fallback.
+Missing covariance, producer identity and momentum-at-origin information make
+this an approximate compatibility model, not a precision vertex reconstruction
+algorithm. A mismatch can reduce its usefulness; it does not invalidate an
+honestly specified classification experiment.
 
 Important choices improving the overview:
 
@@ -78,13 +90,13 @@ and mask [B,1,N], with N <= 128. Zero-based relevant feature channels:
 | Channel | Input actually received | Consequence |
 | --- | --- | --- |
 | 5 | particle charge, no centering | Candidate charge/track support; not an origin label. |
-| 6–10 | charged-hadron, neutral-hadron, photon, electron, muon flags | Retain native use; charge and audited measurement eligibility govern fitting. |
-| 11 | tanh(part_d0val) | Signed information only if producer sign is established; saturation loses magnitude. |
+| 6–10 | charged-hadron, neutral-hadron, photon, electron, muon flags | Retain native use; charge and checked measurement eligibility govern fitting. |
+| 11 | tanh(part_d0val) | Preserve the signed numerical channel; its correspondence to the chosen geometric sign is an assumption, and saturation loses magnitude. |
 | 12 | clip(part_d0err, 0, 1) | Neither zero nor the upper endpoint establishes a usable calibrated error. |
 | 13 | tanh(part_dzval) | Do not assume this is z0 sin(theta), a production z coordinate or a jet-axis signed distance. |
 | 14 | clip(part_dzerr, 0, 1) | Same clipping/missing-information limitation. |
 | 15–16 | stored deta, dphi without the standardized-channel clipping | Do not treat deta as a detector polar angle. |
-| vector channels 0–3 | px, py, pz, E without standardization | Derive transverse direction and pz/pT here, subject to producer-direction audit. |
+| vector channels 0–3 | px, py, pz, E without standardization | Derive the map's transverse direction and pz/pT here; do not claim certified perigee kinematics. |
 
 Weaver applies its affine transform/clipping only when center is not None.
 Consequently the null-centered channels are not all silently clipped to [-5,5].
@@ -119,12 +131,11 @@ difference. There is no new lifetime-sign operation in those copy statements.
 
 The [same generation card](https://github.com/jet-universe/jetclass_generation/blob/ae722ea560efa01c6ed814c72d15b7cdafdf3449/delphes_card.tcl)
 uses a 3.8 T field, track smearing, formula entries requesting zero additional
-P/phi/cot(theta) smearing, and tabulated D0/DZ resolutions. The historical
-module's interpretation of those zero entries still needs checking; do not
-equate a configuration string with established absence of angle smearing.
-Its explicit beam-spot input
-is commented out. **A commented setting alone does not prove the module default
-or the event reference for the historical production.**
+P/phi/cot(theta) smearing, and tabulated D0/DZ resolutions. The
+[pinned public-source audit](../part_ev_origin_tracking/PUBLIC_SOURCE_AUDIT.md)
+traces how the examined sources interpret the whitespace-preserving zero
+formulas and use a zero beam-spot fallback. These findings describe those
+sources, not an authenticated execution of the historical dataset producer.
 
 The [public run script](https://github.com/jet-universe/jetclass_generation/blob/ae722ea560efa01c6ed814c72d15b7cdafdf3449/run.sh)
 names a local MadGraph 3.1.1/Delphes installation, not an immutable Delphes commit
@@ -132,79 +143,136 @@ and not a provenance certificate tying our downloaded files to that binary.
 The 2024 source publication is useful evidence, not a proof that every historical
 module matches today's upstream implementation.
 
-Current upstream Delphes
-[ParticlePropagator](https://github.com/delphes/delphes/blob/master/modules/ParticlePropagator.cc)
-uses a signed D0 built from the closest-approach point and transverse momentum,
-and expresses DZ relative to its reference. Current
-[TrackSmearing](https://github.com/delphes/delphes/blob/master/modules/TrackSmearing.cc)
-smears those quantities and sets momentum using stored track-angle parameters.
-[TreeWriter](https://github.com/delphes/delphes/blob/master/modules/TreeWriter.cc)
-copies candidate tracking quantities and momentum to the particle-flow record.
-These are leads to audit against the historical implementation, **not permission
-to assume master is the production source**.
+Pinned Delphes
+[3.4.3pre12 ParticlePropagator](https://github.com/delphes/delphes/blob/7dac4ea78283e43962da51483c5be837b8d8cd3b/modules/ParticlePropagator.cc)
+motivates the selected closest-approach map. The earlier
+[3.4.3pre09 source](https://github.com/delphes/delphes/blob/601a13b27b9ce32368d543adb03eaa107208d61f/modules/ParticlePropagator.cc)
+uses a different D0/DZ construction; the definitions are not interchangeable.
+The public audit also traces error smearing, field copying and particle-flow
+momentum rescaling. Rescaling can leave the direction and IP fields intact
+while changing pT, so curvature inferred from stored pT remains approximate.
+Source-derived Python fixtures are not compiled historical producer execution.
+Record these limitations; do not infer the dataset's exact tag from our choice.
 
-### 2.3 Audit ledger and unresolved questions
+### 2.3 Evidence ledger and declared assumptions
 
-| Item | Present evidence | Status required before geometry admission |
+| Item | Evidence / uncertainty | Fixed classifier contract |
 | --- | --- | --- |
-| Numerical length unit | Paper says mm; YAML directly applies tanh to branch number. | Confirm dataset/producer mapping; record tanh length scale 1 mm. |
-| D0 sign | Ntupler preserves Delphes D0; current upstream suggests the signed-normal convention below. | Pin historical propagation/smearing/writer; prove with positive/negative synthetic examples. |
-| DZ definition | Ntupler preserves DZ; current upstream points to longitudinal closest approach. | Establish whether z at transverse perigee, z0 sin(theta), another definition, or transformed sign. |
-| Reference point | No PV input in model; card lacks explicit beam-spot array. | Establish origin/beam spot/PV relationship and event offsets; no invented per-event PV. |
-| Available momentum direction | Candidate momentum is written; exact historical point along trajectory not certified. | Establish perigee vs production vs outer-track direction and any reassignment. |
-| Smearing | Resolution formulas and extra track-smearing module are public. | Confirm application order, actual momentum fields, correlations and non-positive-error handling. |
-| Error semantics | Two marginals reach the model, clipped to [0,1]. | Confirm they are standard deviations in mm rather than variances/significances; measure endpoint/repair rates. |
-| Full covariance | Not in the four model tensors. | Remains unavailable. Never synthesize a calibrated covariance from two errors. |
-| Raw saturation/missingness | Tanh/FP32 rounding and clipping lose information. | Forward-map observations; mark unavailable precision, never recover hidden raw values. |
-| JetClass-I vs later releases | Original generation sources found; later generation exists. | Pin original release and source provenance; never substitute JetClass-II conventions. |
+| Numerical length unit | Paper says mm; YAML applies tanh directly to branch numbers. | Use 1 mm as the declared tanh scale, not a fitted unit conversion. |
+| D0 sign and DZ definition | Ntupler copies fields; pinned producer versions differ. | Use Section 5's signed-normal/perigee-inspired equations; correspondence to the actual producer is unverified. |
+| Reference point | No PV input; examined public sources use a zero fallback. | Define the model's origin at zero. Do not assert an observed event PV or add a free PV input. |
+| Available direction and pT | Native candidate momentum is available; momentum rescaling is possible. | Use the stored direction as a tangent proxy and stored pT for curvature. Report this approximation. |
+| Smearing and errors | Pinned sources motivate marginal standard-deviation scales; only clipped marginals reach the model. | Use Section 5's robust scale surrogate, not a calibrated covariance or chi-square. |
+| Full covariance | Unavailable in the four model tensors. | Do not synthesize missing correlations or introduce extra measurements. |
+| Saturation/missingness | Tanh/FP32 rounding, error clipping and loader repair can lose information. | Audit actual preprocessing, forward-map observations, exclude unusable coordinates and report coverage. |
+| Dataset release | Native manifests identify the agreed JetClass training/validation population. | Pin those manifests; do not silently substitute another release. Historical simulator identity may remain unknown. |
 
-**Present verdict: conditional go for design, not geometry admission.** Exact
-historical Delphes identity, reference and direction mapping remain unresolved.
-Do not replace those entries with guessed signs, a learned arbitrary sign
-adapter, or a validation-accuracy search over conventions.
+**Decision:** proceed with the declared compatibility model without identifying
+the historical Delphes tag. Keep the source discrepancies and unknowns in the
+evidence ledger, rather than turning them into either fabricated certification
+or permanent admission blockers. Fix the equations before production; do not
+learn an arbitrary sign adapter or select a convention through an unreported
+validation-accuracy search.
 
-## 3. Scientific prerequisite and explicit stop decision
+## 3. Required classifier evidence, not historical-producer certification
 
-Future preparation must produce a hashed measurement_audit.json containing:
+### 3.1 One primary model and bounded claims
 
-1. Native YAML, resolved Weaver preprocessing, feature order/dtype and trimmer
-   hashes; dataset-release identity and training/validation manifest identity.
-2. Immutable producer/card/ntupler/postprocessing references or an explicit
-   authoritative equivalence statement tied to that release.
-3. D0/DZ equations, units, reference, field sign, direction point, charge
-   definition and the order of propagation/momentum/IP smearing.
-4. Independent synthetic producer-chain fixtures, including prompt tracks,
-   displaced positive/negative charges, nonzero z, both hemispheres and azimuths
-   across the branch cut. Compare emitted **processed public channels**.
-5. A bounded training-only schema/quality audit through the unchanged loader:
+The primary model is `declared_perigee_compatibility_v1`: Section 5's
+curvature-aware signed observation map, Bz=+3.8 T, mm length scale, zero model
+reference, four origins and unchanged robust finite fitting. The public pre12
+source motivates these choices; it is **not an assertion that JetClass was
+generated by pre12**. Older-source and pT-rescaling fixtures quantify sensitivity
+under specified synthetic conditions, not actual dataset error or a required
+agreement with every historical variant. They must not silently switch the
+candidate's equations or create extra production jobs.
+
+This is a geometric inductive bias applied to existing processed measurements.
+Latent coordinates, support and fit residuals mean compatibility under that
+bias. They do not establish physical vertices, ancestry, calibrated track
+probabilities or correctness of the detector simulation. Unknown reference
+offsets or observation mismatches are scientific performance risks to disclose,
+not reasons to claim that a valid classifier experiment cannot be run.
+
+### 3.2 Preparation evidence that is still required
+
+Preparation must produce a hashed `measurement_audit.json` containing:
+
+1. Native YAML, resolved Weaver preprocessing, feature order/dtype and aligned
+   trimmer identities; the agreed dataset release and train/validation manifests.
+2. The immutable **chosen model** equations/profile and pinned public-source
+   inventory, with evidence distinguished from assumptions. Pinning sources
+   used to motivate/reproduce our code is not pinning the historical producer.
+3. Independent mathematical and source-derived fixtures for signs, field,
+   prompt/displaced tracks, both charges, nonzero z, both hemispheres and
+   azimuth branch cuts. Required value/gradient agreement is with the declared
+   model and its independent oracles. Label Python source transcriptions as
+   such; compiled historical ROOT/Delphes execution is not required.
+4. A bounded training-only schema/quality audit through the unchanged loader:
    finite values, charged support, repaired inputs, error endpoints, saturation,
-   pT/radius validity and charged PID consistency. Any nonzero tracking/direction
+   pT/domain validity and charged PID consistency. Any nonzero tracking/direction
    NaN-repair count blocks admission unless an existing public-input convention
-   provably identifies and excludes those observations; a new repair flag is
-   not silently added as a model input. Read no extra measurement or
-   truth branches. Raw branches already used by native preprocessing may be
-   inspected only to audit that preprocessing, never forwarded to the candidate.
-6. An explicit geometry_profile identifier, unresolved list, reviewer/source
-   attestation and scientific approval. An empty unresolved list must be backed
-   by evidence, not manually asserted to make a job proceed.
+   provably identifies and excludes those observations. Do not silently append
+   a repair flag. Inspect no extra measurement or truth branches; raw branches
+   already used by native preprocessing may be inspected only to audit it,
+   never forwarded to the model. This checks input integrity, not hidden truth.
+5. Separate required-gate failures and nonblocking physical-provenance
+   unknowns. Include unknown historical version, unverified exact reference/
+   direction correspondence, and the stored-pT approximation explicitly.
+   Hash them into the science contract; do not empty the unknown list to pass.
 
-The primary profile below requires: signed geometric D0, longitudinal perigee
-DZ, a common known zero reference, signed charge and the candidate direction
-representing a sufficiently documented perigee tangent. The field is 3.8 T and
-lengths are mm. Small-angle/momentum-smearing approximations must be quantified
-using source-based synthetic fixtures, not described as exact.
+Use distinct statuses, for example:
 
-If the reference has unobserved event offsets, the sign needs truth/parent
-information, DZ has a different convention, or directions cannot be related to
-the available measurements, preparation records the blocking evidence and exits
-nonzero. A GPU job must not bypass this failure. The explicit next decision is
-either to supply sufficient provenance for this profile or authorize a revised
-observation model in a new specification. Do **not** silently add a free PV,
-raw measurements, an unsigned-distance fit, or a generic clustering candidate.
+~~~json
+{
+  "observation_model": "declared_perigee_compatibility_v1",
+  "historical_delphes_tag": null,
+  "dataset_geometry_certified": false,
+  "input_contract_passed": true,
+  "declared_model_oracles_passed": true,
+  "physical_provenance_unknowns": ["historical producer identity", "exact stored-kinematics correspondence"]
+}
+~~~
 
-Synthetic known origins are allowed mathematical fixtures; they are not
-JetClass track-origin supervision. This document does not authorize generating
-a new training dataset or installing a historical simulation stack on RC.
+This is an illustrative schema, **not passing evidence**. Actual pass fields
+must be reconstructed from raw checks. `dataset_geometry_certified=false` and
+an unknown tag are permitted in a passed classifier admission. They must not
+be fed back into an old unconditional `ScientificAuditBlocked` path.
+
+### 3.3 What stops a run, and what does not
+
+Missing or changed input/model identities, failed independent oracles, hidden
+repairs without defensible exclusions, invalid math, incomplete restart state,
+or failed memory/runtime/storage gates stop admission. Unsupported but valid
+jets follow the declared zero-correction policy and their rates are reported.
+
+An absent exact Delphes tag, private producer archive, author response, executed
+historical producer fixture or proof of exact physical measurement geometry
+does **not** stop preparation, benchmarking or candidate production. Do not
+replace these removed prerequisites with an external audit certificate, a
+manual per-campaign physical-provenance waiver or an empty-unknowns requirement.
+The normal reviewed pipeline authorizes the declared experiment once its
+substantive classifier gates pass.
+
+New evidence may motivate a separately reviewed observation-model revision;
+do not mutate frozen experiments after they start. No arbitrary sign adapter,
+new PV/raw inputs, unsigned-distance replacement or generic clustering is
+authorized by this revision. Synthetic origins remain mathematical fixtures,
+not training supervision. Do not generate a new training dataset or install
+a historical simulation stack on RC.
+
+### 3.4 Public audit history and implementation transition
+
+Preserve the [public-source audit](../part_ev_origin_tracking/PUBLIC_SOURCE_AUDIT.md)
+and its genuine source discrepancies. Its earlier conclusion that unresolved
+producer identity blocks all production belongs to the **superseded contract**,
+not this revised plan. Do not rewrite old evidence as producer certification.
+
+The existing implementation used that stricter gate. A follow-up code change
+must explicitly align its audit, preparation, admission, dispatch, tests and
+documentation with this contract before claiming the pipeline is queue-ready.
+**Editing this MD alone does not change launcher behavior or authorize bypassing
+the current code's checks.** No queued campaign or frozen snapshot is changed.
 
 ## 4. Preserve the scientific backbone and schedule
 
@@ -258,7 +326,7 @@ Let B=512, N<=128, D=128, K=4. After block 6:
 Never form a constituent-triplet tensor, run a CPU optimizer for each jet,
 or maintain an origin bank across batches.
 
-A fitting-eligible track is valid under the native mask, has audited unit
+A fitting-eligible track is valid under the native mask, has checked unit
 signed charge, finite momentum and pT>=0.2 GeV, and at least one coordinate with
 0<e<1. Use the declared pT threshold only in the **new geometry branch**;
 no constituent is removed from native attention/EV/classification. The threshold
@@ -282,10 +350,12 @@ new correction. Duplicate observations are not independent evidence; test and
 report duplicate sensitivity, do not claim effective support counts unique
 physical tracks when the input contains duplicates.
 
-### 5.2 Conditional curvature-aware map
+### 5.2 Declared curvature-aware compatibility map
 
-All equations in this section are **conditional on Section 3's signed-perigee
-profile**. Define, in the detector coordinate system,
+These equations **define the model**, rather than requiring proof that the
+historical producer implements them. Only their interpretation as the actual
+measurement geometry remains conditional. Define, in the detector coordinate
+system,
 
 \[
  u_i=(p_{xi},p_{yi},0)/p_{Ti},\quad
@@ -295,7 +365,8 @@ profile**. Define, in the detector coordinate system,
  \kappa_i={0.299792458\,B_z q_i\over1000\,p_{Ti}}\ {\rm mm}^{-1}.
 \]
 
-This normal/sign choice must be verified, not inferred from the name D0.
+Verify this fixed normal/sign choice against independent mathematical fixtures;
+do not infer an authenticated dataset convention from the field name D0.
 For origin v, let x_i=u_i dot v and y_i=n_i dot v, in mm, and
 z_i=\kappa_i x_i. Predict
 
@@ -309,9 +380,11 @@ z_i=\kappa_i x_i. Predict
 \]
 
 These follow from the locally connected helix through the candidate point with
-the given perigee tangent. They do not fit an independently measured full helix.
-The observation map fixes the available direction and curvature proxy, without
-pretending their uncertainties vanish.
+the specified tangent. Using the available direction as that tangent and stored
+pT as its curvature input is the declared approximation. They do not fit an
+independently measured full helix or establish that these are true perigee
+kinematics. The map fixes those proxies without pretending their uncertainties
+or possible producer mismatch vanish.
 
 Use the rationalized transverse expression to avoid subtracting two large
 radii. Use an even asinc series through z^6 near |z|<1e-3, and safe inactive
@@ -786,8 +859,12 @@ independent test data remains sealed.
 2. A straight-line reference built from explicit closest transverse approach,
    not the derived matrix alone. Confirm displacement along a track leaves its
    line measurements unchanged when curvature is zero.
-3. Historical producer-chain fixtures authenticated by the measurement audit.
-   A generic upstream Delphes fixture alone cannot certify our production.
+3. Pinned source-derived fixtures and preprocessing checks that expose the
+   chosen map's agreement and disagreement with the examined source versions.
+   Cross-version disagreement is reported sensitivity, not a failed equality
+   gate against an unknown producer. A compiled historical producer-chain
+   fixture would support stronger physical claims but is not required for
+   classifier admission. Never label a Python transcription as that execution.
 4. Analytic Jacobians vs autograd and central differences; asinc switch and
    small-curvature rationalization, C2 censor joins and coordinates near the
    allowed domain edge.
@@ -882,20 +959,22 @@ already learns multiple vertex queries/masks and combines vertex representations
 with flavour classification, using supervised vertex classes, assignments and
 properties. Multiple soft factors plus a null route are not by themselves new.
 
-The potential contribution is a rigorously audited **restricted-input,
+The potential contribution is an input- and numerically verified **restricted-input,
 classification-only collective displacement-compatibility pathway** in a strong
 general jet classifier, with processed-space censor handling, support/conditioning
 and a mechanism-specific ablation. Differentiable vertex fitting, robust
 fitting, soft assignment and local observation deletion are established ideas.
 A claim of novelty needs a broader literature check at paper-writing time and
-evidence that geometry, not merely extra capacity, provides the benefit.
+evidence that the declared geometric inductive bias, not merely extra capacity,
+provides the benefit. Without producer certification or truth measurements,
+do not turn a classification gain into a claim of accurate vertex recovery.
 
 Differences from our existing proposals:
 
 - [Adaptive regression](PER_JET_ADAPTIVE_REGRESSION_PLAN.md) predicts learned
   views with a per-jet operator and PRESS-style innovations. Here observation
-  coordinates are fixed measured tracking channels with an audited trajectory
-  map and a spatial common-origin hypothesis. Local deletion is shared
+  coordinates are fixed measured tracking channels with a declared trajectory
+  map and a spatial common-origin compatibility hypothesis. Local deletion is shared
   statistical machinery, not the source of distinct physical capability.
 - [Decay combinations](DECAY_HYPOTHESIS_COMBINATIONS_PLAN.md) evaluate momentum
   composites/configurations, not displacement compatibility.
@@ -926,9 +1005,11 @@ below are research recommendations requiring separate authorization:
    packet/head capacity but no shared fitted point.
 4. **In-sample vs deleted-tangent packet:** distinguish fit support from
    self-fitting innovations; keep all other inference fixed.
-5. **Straight vs curvature-aware observation map**, only when both are
-   physically audited, with identical parameters. Quantify numerical and
-   classification effects rather than assume curvature explains any gain.
+5. **Straight vs curvature-aware observation map**, as two explicitly declared
+   model assumptions with identical parameters and independent mathematical
+   checks. Neither requires a historical tag. Quantify numerical and
+   classification effects rather than assume curvature explains any gain or
+   that the better classifier identifies the true producer convention.
 6. Four vs two factors and no post-H6 feedback are secondary mechanism questions,
    not an initial hyperparameter sweep.
 
@@ -938,14 +1019,17 @@ controls, not runtime-identical claims about old two-A100 SyncBatchNorm runs.
 Quantify class-wise changes and counting uncertainty; further seeds and
 mechanism controls need authorization.
 
-Main failure possibilities: unresolved conventions; erased tracking precision;
+Main failure possibilities: mismatch between the declared map and actual inputs;
+erased tracking precision;
 near-collinear boosted tracks; too little charged support; multiple physical
 origins within a coarse factor; class-only assignment collapse; fit priors or
 gates suppressing useful evidence; local-deletion bias; and kernel/replay
 overhead outweighing the small parameter addition. A healthy implementation
 with no classification gain is a legitimate negative scientific result.
-A failed audit or NaN-producing solver is an implementation/admission problem,
-not evidence against collective tracking physics.
+A failed required input/math audit or NaN-producing solver is an implementation/
+admission problem, not evidence against collective tracking physics. Documented
+unknown producer identity is neither that kind of failure nor a classification
+result.
 
 ## 14. Repository integration and implementation sequence
 
@@ -954,7 +1038,7 @@ Create an independent package part_ev_origin_tracking with these responsibilitie
 | Planned module | Contract |
 | --- | --- |
 | config.py | Immutable science, analytic count, precision, schedule, parity and resource policy. |
-| measurement_audit.py | Producer/preprocessing provenance, profile validation, unresolved blockers and signed synthetic fixtures. |
+| measurement_audit.py | Native input checks, declared observation-model identity, signed fixtures, required failures and a separate nonblocking provenance ledger. |
 | geometry.py | Mask-safe FP64 observation map, analytic Jacobians, saturation/error-space residuals. |
 | fitting.py | Three rounds/nine updates, support information and tiled deleted-tangent solve. |
 | head.py | Six routes, factor encoder, particle/global packets; no class-label argument. |
@@ -964,12 +1048,14 @@ Create an independent package part_ev_origin_tracking with these responsibilitie
 | retention.py / engine.py | Transactional validation, bounded artifacts, train/evaluate/report execution. |
 | benchmark.py / evidence.py | Raw measurements and independent admission reconstruction. |
 | protocol.py / submission.py / status.py | Authority, snapshots, storage, idempotent dispatch and read-only status. |
-| README.md | Commands, provenance prerequisites, limits and observed remote evidence only. |
+| README.md | Commands, declared assumptions, actual admission prerequisites, physical-claim limits and observed remote evidence only. |
 
 Future scripts: scripts/run_part_ev_origin_tracking.py and
 scripts/submit_part_ev_origin_tracking.py; wrappers:
 sbatch/run_part_ev_origin_tracking.sh and sbatch/submit_part_ev_origin_tracking.sh.
-All are **proposed**, not implemented by this MD.
+These responsibilities are specifications, not proof of current code behavior.
+Existing files must be aligned with Section 3's revised admission contract;
+this MD itself implements nothing.
 
 Use the current
 [class-template lifecycle](../part_ev_class_template/README.md),
@@ -981,8 +1067,12 @@ Do not import an entire old campaign authority or require its checkpoint/output.
 
 Implementation order:
 
-1. Freeze the audit profile and independently reproducible measurement fixtures.
-   Implement unresolved/blocking states before a GPU model.
+1. Freeze the declared model, input contract and independent measurement
+   fixtures. Separate blocking classifier failures from nonblocking historical
+   unknowns in every audit/summary/dispatch path. Add regressions proving a
+   missing tag can pass with complete classifier evidence, while missing
+   actual input/oracle evidence still fails. Do not require an external
+   certificate or a manual provenance waiver before a GPU model.
 2. Implement FP64 geometry/residuals and scalar/differential oracles.
 3. Implement finite fitting/deletion and independent finite-program gradients.
 4. Implement fixed-shape neural packets and masked support; assert parameter count.
@@ -1196,8 +1286,9 @@ No new RC package installs or environment edits.
 
 Required benchmark phases:
 
-1. Authenticate the complete passed measurement audit and rerun synthetic
-   observation/core oracles on the actual runtime.
+1. Authenticate the native input/declared-model audit and rerun synthetic
+   observation/core oracles on the actual runtime. A missing historical tag
+   or uncertified dataset geometry is a disclosed assumption, not a failure.
 2. Active nonzero-head complete forward/backward and sixteen-successful-update
    learning smoke, all gradient/health gates and observed precision.
 3. Exact disk restoration, repeated and resumed bounded trajectories, actual
@@ -1299,10 +1390,13 @@ explicitly so cancelled/never-started benchmarks cannot strand a misleading
 successful summary. Dispatch is already queued; no second manual command is
 needed after a legitimate pass.
 
-A measurement-audit failure in preparation prevents GPU admission and any
-production. A green benchmark job with missing audit, restart or metrics
-evidence still fails summary and dispatch. Neither a human-edited passed field,
-a zero exit, nor --reviewed overrides scientific gates.
+A required input-contract or declared-model audit failure in preparation
+prevents GPU admission and any production. Nonblocking provenance unknowns
+remain visible but do not fail that audit. A green benchmark job with missing
+required audit, restart or metrics evidence still fails summary and dispatch.
+Neither a human-edited passed field, a zero exit, nor --reviewed overrides
+substantive gates. Conversely, dispatch must not add a historical-source
+certification gate removed by Section 3.
 
 ### 18.2 Authentication and admission content
 
@@ -1317,6 +1411,8 @@ Raw benchmark evidence must carry:
 
 - Source/science/recipe/parameter/audit/runtime/input identities and exact
   tested policy/dtype settings.
+- The declared observation-model identifier, nonblocking provenance unknowns
+  and explicit uncertified-geometry status; no fabricated producer identity.
 - Every oracle, active gradient/model check, numerical/domain/solver summary,
   support/exclusion stratum and worst-path result.
 - Exact restoration and separately bounded trajectory/stream/validation
@@ -1330,8 +1426,10 @@ Summary and dispatch independently recompute recommendations and pass/fail from
 raw evidence. They rehash referenced payloads and reject missing, changed,
 stale/incompatible or benchmark-native-only evidence. Audit and runtime evidence
 must refer to the candidate actually benchmarked. Hashes provide integrity,
-not proof that a self-written provenance claim is true; source attestation and
-independent fixtures remain scientific requirements.
+not truth of provenance. Independent fixtures verify our declared program;
+historical source attestation is optional evidence for stronger physical
+claims, not a classifier-admission requirement. Neither an empty unknown list
+nor dataset_geometry_certified=true is required.
 
 After an audited benchmark, dispatch rechecks current free space, source/audit/
 environment identity, actual Slurm limits, pending/running writer state and
@@ -1352,8 +1450,11 @@ partial train/evaluate/report submission without submitting train twice.
 Do not cancel unrelated jobs or enqueue a full control as error recovery.
 
 Tests must mock no submission, lost stdout, partial phase success, repeated
-dispatch, changed audit, source drift, insufficient storage, account/time-limit
-failure, moved/symlink output, live prior writer and missing raw gates.
+dispatch, changed audit/model assumption, source drift, insufficient storage,
+account/time-limit failure, moved/symlink output, live prior writer and missing
+raw gates. Explicitly test complete valid evidence with unknown historical tag
+and dataset_geometry_certified=false: it must be admissible, without a special
+force/waiver flag. Removing an actual required oracle must still fail.
 
 A benchmark-only mode intentionally omits the dispatch job. A manual dispatch
 mode is a reviewed recovery convenience, not the default workflow.
@@ -1369,32 +1470,37 @@ future call is:
   set -euo pipefail
   cd /home/ryreu/atlas/Fresh_check
   ORIGIN_ROOT="$PWD/checkpoints/part_ev_origin_tracking/origin_$(date -u +%Y%m%dT%H%M%SZ)"
-  # Set ORIGIN_AUDIT to independently reviewed, source-backed audit evidence.
-  test -f "$ORIGIN_AUDIT"
+  # Preparation creates the input/model audit; no external producer certificate.
 
   bash sbatch/submit_part_ev_origin_tracking.sh \
-    --mode plan --platform tigris --audit-evidence "$ORIGIN_AUDIT" \
+    --mode plan --platform tigris \
     --output "$ORIGIN_ROOT"
 
   bash sbatch/submit_part_ev_origin_tracking.sh \
-    --mode pipeline --platform tigris --audit-evidence "$ORIGIN_AUDIT" \
+    --mode pipeline --platform tigris \
     --output "$ORIGIN_ROOT" --reviewed
 )
 ~~~
 
 Plan/review/status must be read-only and must not construct a mutable campaign,
-load model checkpoint payloads or contact test data. Plan may explain unresolved
-audit prerequisites before proposing resources. Pipeline creates only its new
+load model checkpoint payloads or contact test data. Plan explains the fixed
+model assumptions and actual input/benchmark prerequisites, without requiring
+a tag or certificate to propose resources. Pipeline creates only its new
 snapshot/output; workers use frozen source. Existing queued jobs keep their old
 snapshots after later pulls.
 
 Status shows attempts/1M, committed checks/50, latest log age and percentage
 from the last committed 20k boundary toward the next. A training boundary reached
 does not mean validation has finished; no fabricated live validation percentage.
-Expose audit, benchmark, admission and dispatch states separately.
+Expose input/model audit, nonblocking provenance status, benchmark, admission
+and dispatch states separately. An uncertified producer is not displayed as a
+failed classifier benchmark.
 
-These commands describe a required interface. **This MD does not implement or
-authorize executing them, and the unresolved audit currently prevents admission.**
+These commands describe the **revised target interface**, not evidence that
+the present launcher has been updated. The existing code retains the earlier
+strict audit gate until a follow-up implementation change aligns it. This MD
+does not bypass that code, modify snapshots or submit anything. Before handing
+off runnable commands, verify the revised positive/negative admission tests.
 
 ## 19. Evaluation boundaries, reporting and definition of done
 
@@ -1413,6 +1519,9 @@ Zero QCD survivors do not establish a finite measured infinite rejection.
 
 Report measurement exclusions/support, collapse/conditioning, fit/packet norms,
 runtime, peak memory, actual storage and comparison caveats alongside accuracy.
+Name the declared map and state that historical producer identity and exact
+physical correspondence remain unverified. An improved classifier would show
+usefulness of this pathway, not identify which Delphes version made the data.
 No inferred truth-vertex resolution, fitted-origin efficiency or calibrated
 chi-square p-value may appear without appropriate separate measurements and
 supervision. The per-jet points are latent compatibility factors.
@@ -1426,8 +1535,10 @@ Validation improvements alone do not establish the requested final test gain.
 Before calling the future implementation queue-ready, require:
 
 - This one concrete design implemented, not a state-only clustering substitute.
-- Complete, source-backed measurement-profile resolution or an explicit
-  scientific blocker communicated to the user; no passing placeholder audit.
+- A fixed, source-motivated observation-model contract and complete required
+  input audit; honest separate physical-provenance unknowns, with no passing
+  placeholder checks. No exact tag, private archive, author response or
+  compiled historical producer reproduction is required.
 - Independent geometry/program/deletion/gradient tests and active model tests.
 - Verified complete restart/storage/transaction and submission contracts.
 - Dependency-complete frozen snapshots, environment identity and untouched
@@ -1437,7 +1548,8 @@ Before calling the future implementation queue-ready, require:
 - Initial automatic dispatch job demonstrated with a mocked scheduler, then
   admitted only by authenticated remote evidence.
 
-**Bottom line:** the physics hypothesis is worth a careful conditional
-experiment, not a guaranteed gain. This plan resolves one trainable mechanism
-and its operational contract. The remaining historical measurement-provenance
-gap is real and must be closed, rather than hidden behind a successful fit.
+**Bottom line:** run the full classifier experiment with a declared geometric
+inductive bias, not a claim of certified vertex reconstruction or a guaranteed
+gain. Historical provenance uncertainty remains real and disclosed, but is
+not a dependency to wait for. Required mathematical, input, restart, resource
+and runtime evidence still determines whether production is admitted.
