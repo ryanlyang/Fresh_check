@@ -20,6 +20,22 @@ def compare_tensor(a,b,rtol=1e-9,atol=1e-10):
     if not a.numel():return 0.
     return float(((a.detach().double()-b.detach().double()).abs()/(atol+rtol*b.detach().double().abs())).max())
 
+def compare_identity_outputs(candidate,control,*,control_dtype,rtol,atol):
+    """Check the declared output precisions before comparing FP32 CE inputs.
+
+    Native CUDA AMP logits are FP16; the grammar residual addition deliberately
+    returns FP32, even with its zero-initialized head. This exception is local
+    to native-vs-grammar logits, not a dtype waiver for gradients or other probes.
+    """
+    if control_dtype not in (torch.float16,torch.float32):
+        raise ValueError('Unsupported native identity output dtype')
+    for name,output,expected in (('control',control,control_dtype),('grammar',candidate,torch.float32)):
+        if output.dtype!=expected:
+            raise ValueError(f'Identity output dtype changed: {name} expected {expected}, observed {output.dtype}')
+        if not bool(output.isfinite().all()):raise ValueError('Nonfinite identity output: '+name)
+    return dict(output_dtypes=dict(control=str(control.dtype),grammar=str(candidate.dtype),comparison='torch.float32'),
+        output_ratio=compare_tensor(candidate.float(),control.float(),rtol,atol))
+
 def scaffold(n,kind):
     if kind=='tie':return build_reference([[1.,0,0,2.]]*n,[1]*n)
     if kind=='zero':return build_reference([[0.,0,0,0.]]*n,[1]*n)
@@ -125,8 +141,10 @@ def identity(device,*,amp=False):
     from .restart import compare
     compare(rng[0],rng[1],exact=True)
     vr,va=(2e-3,2e-3) if amp else (1e-5,1e-6);gr,ga=(1e-2,1e-3) if amp else (1e-4,1e-5)
+    output=compare_identity_outputs(outputs[1],outputs[0],
+        control_dtype=torch.float16 if amp and device.type=='cuda' else torch.float32,rtol=vr,atol=va)
     result=dict(passed=True,amp=amp,initial_exact=True,native_rng_exact=True,native_state_active=True,
-        shared_gradient_tensors=len(grads[0]),output_ratio=compare_tensor(outputs[1],outputs[0],vr,va),
+        shared_gradient_tensors=len(grads[0]),**output,
         gradient_ratio=max(compare_tensor(grads[1][k],grads[0][k],gr,ga) for k in grads[0]),
         post_forward_state=post_forward_state(states[1],states[0],layout,IDENTITY_POLICY))
     candidate.mod.geometry_executor.shutdown();return result

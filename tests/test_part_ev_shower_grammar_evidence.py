@@ -111,7 +111,8 @@ def admitted():
     for suffix,amp in [('fp32',False),('amp',True)]:
         checks.pop('tiles_'+suffix)
         checks['identity_'+suffix]=dict(passed=True,amp=amp,initial_exact=True,native_rng_exact=True,native_state_active=True,
-            shared_gradient_tensors=len(spec['model_inventories']['control']),output_ratio=.1,gradient_ratio=.1,post_forward_state=identity)
+            shared_gradient_tensors=len(spec['model_inventories']['control']),output_ratio=.1,gradient_ratio=.1,post_forward_state=identity,
+            output_dtypes=dict(control='torch.float16' if amp else 'torch.float32',grammar='torch.float32',comparison='torch.float32'))
         checks['active_'+suffix]=dict(passed=True,amp=amp,independent_geometry_and_inside_outside=True,
             active_parameters=heads,gradient_tensors=len(names),maximum_output_ratio=.1,maximum_gradient_ratio=.1)
         calls={k:v for k,v in checks['boundaries_'+suffix]['native_calls'].items() if not k.startswith('mha')}
@@ -216,3 +217,16 @@ def test_executed_cpu_mathematics_and_model_records_fit_admission_schema(admitte
     # Geometry, CUDA and timing records here remain explicitly synthetic.
     assert result['passed'],result
     assert not result['authorizes_training']
+
+
+@pytest.mark.parametrize('suffix',['fp32','amp'])
+@pytest.mark.parametrize('field',['control','grammar','comparison','missing'])
+def test_identity_output_precision_evidence_is_required(suffix,field,admitted):
+    row,spec,launch=deepcopy(admitted)
+    identity=row['checks']['identity_'+suffix]
+    if field=='missing':identity.pop('output_dtypes')
+    else:identity['output_dtypes'][field]='torch.float64'
+    row=P.hashed({k:v for k,v in row.items() if k!='content_hash'})
+    result=E.summarize(row,spec,launch)
+    assert not result['passed'] and not result['authorizes_training']
+    assert any('output precision contract' in failure for failure in result['failures'])

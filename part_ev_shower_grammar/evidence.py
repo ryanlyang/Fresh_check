@@ -123,6 +123,9 @@ def validate_checks(checks,spec):
                 and row['shared_gradient_tensors']==len(spec['model_inventories']['control'])
                 and all(finite(row[k]) and 0<=row[k]<=1 for k in ('output_ratio','gradient_ratio')),
                 'Zero-head native state/RNG/gradient identity')
+        require(row.get('output_dtypes')==dict(control='torch.float16' if amp else 'torch.float32',
+                grammar='torch.float32',comparison='torch.float32'),
+                'Zero-head native/grammar output precision contract')
         validate_post_forward_state(row['post_forward_state'],spec['identity_inventory'],IDENTITY_POLICY)
         row=checks['active_'+suffix]
         require(row['amp']==amp and row['independent_geometry_and_inside_outside'] is True

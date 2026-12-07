@@ -30,6 +30,15 @@ initialization. There is one production candidate, not a hidden paired control.
   Xavier initialization. Native AMP is retained; inference, pools, new norms,
   MI, output projection and logit addition are FP32.
 
+The zero-head identity probe checks the intentional output dtype difference:
+native CUDA AMP logits are FP16 and grammar logits remain FP32. It checks those
+types first, then compares FP32 copies (the CE input precision) with the original
+FP32/AMP tolerances. Admission requires the observed output dtype record. Other
+tensor comparisons, native gradients, state/RNG checks and active-head gates
+remain strict; no model arithmetic or numerical bounds are changed. After an
+older dtype-mismatch failure, queue a fresh output with the pipeline below; do
+not modify the failed campaign's frozen source or evidence.
+
 The candidate has **2,481,678 parameters**: native LW State-EV 2,327,462 plus
 154,216 in 19 new tensors. No auxiliary objective, label-conditioned inference,
 cross-jet adaptation, selected relations or compact State-EV is introduced.
