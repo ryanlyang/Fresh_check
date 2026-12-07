@@ -298,6 +298,8 @@ def report(output,spec):
     result=P.hashed(dict(complete=True,task=TASK,parameters=COUNTS['tracking'],
         production_sha256=spec['content_hash'],launch_sha256=spec['launch_sha256'],
         selected_check=done['state']['best_check'],training=done['state'],checks=checks,
+        measurement_contract=spec['measurement_audit']['contract'],
+        measurement_audit_sha256=spec['measurement_audit_sha256'],
         deployment=deployment(),parameter_inventory=spec['model_inventories']['tracking'],
         runtime=spec['runtime'],storage=dict(observed_output_bytes=P.used_bytes(output),
             observed_run_bytes=P.used_bytes(run),owned_remaining=P.check_storage(P.load_launch(output),production=True),
@@ -306,6 +308,8 @@ def report(output,spec):
         note='Candidate-only, seed 101; full validation overlaps selection. No matched-control or independent-test claim.'))
     directory=Path(output)/'production/reports';P.write(directory/'origin_tracking_report.json',result)
     lines=['# Latent common-origin tracking on full LW State-EV','',result['note'],'',
+        'Observation model: declared_perigee_compatibility_v1. Historical Delphes identity and exact measurement correspondence are unverified.',
+        'Latent compatibility factors are not certified vertices or truth ancestry.','',
         f"Parameters: {COUNTS['tracking']:,}; selected check: {result['selected_check']}; accuracy: {100*observed['accuracy']:.4f}%.",
         '', 'Comparison unavailable; no donor result was guessed.', '',
         'Raw class-wise rejection counts/intervals and complete learning history are in origin_tracking_report.json.',

@@ -1,5 +1,15 @@
 # Public-source measurement audit — 2026-12-07
 
+**Policy update:** the source facts and limitations below are preserved. Their
+original production-blocking interpretation is superseded by the revised
+[plan](../part_ev_state_compare/LATENT_COMMON_ORIGIN_TRACKING_PLAN.md) and
+[implementation decisions](IMPLEMENTATION_DECISIONS.md). The classifier now
+tests a declared geometric inductive bias without historical-producer
+certification. Unknown provenance remains nonblocking and is never rewritten
+as certified. Input quality, independent program checks and GPU admission are
+still required. The following blocked-status passages describe the earlier
+contract, not current queue instructions; see [README.md](README.md).
+
 The public sources resolve several original questions, but **JetClass-I geometry
 admission remains blocked**. No model parameter, observation strategy or training
 schedule was changed. A private archive is not inherently required; the remaining

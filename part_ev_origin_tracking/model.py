@@ -47,7 +47,7 @@ def check_inputs(_model,inputs):
 
 
 def build_model(arm='tracking',*,seed=101,trim=True,use_amp=False,checkpointed=True):
-    """Conditional research factory; all operational access is audit-gated."""
+    """Declared-geometry classifier; operational access requires substantive evidence."""
     if arm not in COUNTS:raise ValueError('Unknown common-origin arm')
     reference_metadata();model=reference_model('state_layerwise',seed=seed,trim=trim,use_amp=use_amp)
     if arm=='tracking':
@@ -72,8 +72,11 @@ def head_key(name):return name.startswith('mod.origin_tracking.')
 
 
 def deployment():
-    return dict(schema='conditional_origin_deployment_v1',architecture='tracking',
+    from .audit import CONTRACT_SHA256
+    return dict(schema='declared_origin_deployment_v2',architecture='tracking',
         parameters=COUNTS['tracking'],science=SCIENCE,classes=CLASSES,whole_model=True,
-        geometry_admission_required=True,particle_limit=128,precision='native_fp32_geometry_fp64',
+        measurement_contract_sha256=CONTRACT_SHA256,observation_model=SCIENCE['geometry_profile'],
+        historical_delphes_tag=None,dataset_geometry_certified=False,
+        classifier_admission_required=True,particle_limit=128,precision='native_fp32_geometry_fp64',
         inputs=[dict(name=n,channels=c) for n,c in
                 [('pf_points',2),('pf_features',17),('pf_vectors',4),('pf_mask',1)]])

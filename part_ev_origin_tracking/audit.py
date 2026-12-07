@@ -1,73 +1,109 @@
-"""Public-source audit with explicit remaining DATASET provenance blockers.
+"""Declared geometric inductive bias; physical provenance is not certification.
 
-Pinned source arithmetic is verified; selecting it for JetClass-I is not yet
-justified. Integrity or synthetic agreement alone is not dataset certification.
+Submission checks the fixed contract. Preparation additionally checks native
+inputs and independent CPU oracles. GPU admission remains a separate decision.
+No external certificate, historical tag or user-authored pass flag is accepted.
 """
+from copy import deepcopy
 from pathlib import Path
-from part_ev_fullscale.protocol import file_sha256, read_json, digest
+from part_ev_fullscale.protocol import file_sha256, digest
+from .config import SCIENCE
 from .public_audit import run as public_source_audit
 from .public_source_contract import ARTIFACTS
 
-PROFILE = 'CONDITIONAL_perigee_uniform_Bz_v1_NOT_DATASET_CERTIFIED'
-UNRESOLVED = (
-    'Which historical observation definition (pre09-like or pre12-like) generated this JetClass-I release',
-    'Quantified effect of particle-flow momentum rescaling on using stored pT for track curvature',
-    'Executed historical producer-chain fixtures; current public references are source-derived arithmetic only',
-    'Bounded native train-only nonfinite-repair/coordinate-quality audit',
+PROFILE = 'declared_perigee_compatibility_v1'
+UNKNOWN = (
+    'Historical Delphes observation definition used for this JetClass-I release',
+    'Exact correspondence of stored direction/reference to the declared perigee map',
+    'Actual dataset error from using particle-flow-rescaled pT as a curvature proxy',
+    'Historical producer-chain execution; supplied references are source-derived arithmetic',
 )
+CONTRACT = dict(version='declared_measurement_contract_v2',observation_model=PROFILE,
+    historical_delphes_tag=None,dataset_geometry_certified=False,
+    physical_provenance_unknowns=list(UNKNOWN),
+    assumptions=dict(length_unit='mm',tanh_scale_mm=1.,field_tesla=3.8,reference=[0.,0.,0.],
+        direction='stored_px_py_pz_as_tangent_proxy',curvature='stored_pt_proxy',
+        observation_map='section_5_signed_normal_curvature_aware',
+        errors='clipped_native_marginals_as_robust_scale_not_calibrated_covariance'),
+    claim='classification_with_declared_geometric_inductive_bias_not_vertex_reconstruction',
+    input_policy='native_tensors_only_no_raw_recovery_no_new_supervision',
+    admission_policy=SCIENCE['measurement_admission'])
+CONTRACT_SHA256 = digest(CONTRACT)
 SOURCES = [dict(url=r['url'],commit=r['commit'],sha256=r['sha256']) for r in ARTIFACTS]+[
     dict(url='https://arxiv.org/abs/2202.03772',
-         fact='JetClass/ParT paper documents millimetres and tracking error fields, not exact producer revision.'),
-    dict(url='https://arxiv.org/abs/2510.24066',
-         fact='Later independent paper names Delphes 3.4.3, but does not identify its prerelease tag.'),
-]
+         fact='Paper documents millimetres and tracking errors, not the exact producer revision.')]
 
 
 class ScientificAuditBlocked(ValueError):
-    pass
+    """A required input/declared-model check failed, not missing provenance."""
 
 
-def report(evidence=None):
+def report():
+    """Torch-free, dataset-free contract inspection. Not a prepared audit pass."""
     root=Path(__file__).resolve().parents[1]
-    local_sources=('particle_transformer/data/JetClass/JetClass_full.yaml',
-                   'part_ev_fullscale/data.py','part_ev_fullscale/model.py')
-    row=dict(passed=False,geometry_admitted=False,profile=PROFILE,
-             unresolved=list(UNRESOLVED),sources=SOURCES,
-             public_source_audit=public_source_audit(),
-             resolved_public_facts=dict(units='IP values and marginal sigma fields documented in mm',
-                 producer_sources='Two distinct immutable historical hypotheses now available offline',
-                 reference='Pinned source fallbacks are zero beam spot; public card does not execute a beam-spot module',
-                 direction='Pinned charged-track propagators use perigee momentum directions',
-                 errors='Pinned TrackSmearing passes D0/DZ error fields as Gaussian sigma',
-                 zero_formulas='Tcl preserves spaces in { 0.0 }; exact string comparison selects zero formula',
-                 postprocessing='Pinned public renaming/merging does not transform the four IP/error fields',
-                 caution='These statements identify public source semantics, not the dataset build'),
-             native_inputs=dict(features=17,vectors=['px','py','pz','energy'],
-                 charge_channel=5,processed_ip_channels=[11,13],clipped_error_channels=[12,14],
-                 processed_ip='tanh(raw native IP), no inverse at saturation',
-                 errors='native clip to [0,1]; endpoints supply no fitted precision',
-                 padding='wrapped native features/vectors; constant validity mask',
-                 local_source_sha256={p:file_sha256(root/p) for p in local_sources}),
-             decision_required='Identify which public observation definition applies to JetClass-I '
-             '(an author confirmation of tag/commit or equivalent evidence is sufficient; a private archive '
-             'is not inherently required), quantify the stored-momentum curvature approximation, '
-             'execute producer-chain fixtures and complete the native train-only quality audit. '
-             'Do not choose a convention using classifier validation accuracy or learn a sign adapter.',
-             evidence_supplied=evidence is not None)
-    if evidence is not None:
-        path=Path(evidence)
-        if path.is_symlink() or not path.is_file():
-            raise ScientificAuditBlocked('Audit evidence must be a regular nonsymlink file')
-        supplied=read_json(path)
-        row.update(evidence_sha256=file_sha256(path),evidence_content_sha256=digest(supplied),
-                   note='Supplied assertions/hashes cannot resolve an unreviewed producer profile.')
+    paths=('particle_transformer/data/JetClass/JetClass_full.yaml',
+           'part_ev_fullscale/data.py','part_ev_fullscale/model.py')
+    public=public_source_audit()
+    return dict(schema='common_origin_measurement_audit_v2',passed=False,complete=False,
+        submission_contract_ready=True,status='declared_contract_ready_preparation_pending',
+        authorizes_training=False,declared_contract_passed=public['public_source_checks_passed'],
+        input_contract_passed=None,declared_model_oracles_passed=None,
+        observation_model=PROFILE,contract=deepcopy(CONTRACT),contract_sha256=CONTRACT_SHA256,
+        historical_delphes_tag=None,dataset_geometry_certified=False,
+        physical_provenance_unknowns=list(UNKNOWN),sources=deepcopy(SOURCES),public_source_audit=public,
+        native_inputs=dict(features=17,vectors=['px','py','pz','energy'],charge_channel=5,
+            processed_ip_channels=[11,13],clipped_error_channels=[12,14],
+            padding='wrapped native features/vectors; constant validity mask',
+            local_source_sha256={p:file_sha256(root/p) for p in paths}),
+        pending_required_evidence=['bounded_native_train_input_quality','independent_cpu_model_oracles',
+                                   'complete_remote_GH200_benchmark'],
+        note='Unknown historical producer is nonblocking. This inspection alone does not admit production.')
+
+
+def require_contract(expected=None):
+    row=report()
+    if (SCIENCE['geometry_profile']!=PROFILE or expected not in (None,CONTRACT_SHA256)
+            or not row['declared_contract_passed']):
+        raise ScientificAuditBlocked('Declared observation-model contract changed or source checks failed')
     return row
 
 
-def require(evidence=None,expected_sha256=None):
-    row=report(evidence)
-    if expected_sha256 is not None and row.get('evidence_sha256')!=expected_sha256:
-        raise ScientificAuditBlocked('Measurement-audit evidence changed')
-    # No JSON switch, force flag, modern-Delphes substitution or self-written
-    # synthetic geometry fixture may turn this ledger into production authority.
-    raise ScientificAuditBlocked('Common-origin geometry NOT admitted: '+ '; '.join(row['unresolved']))
+def validate_cpu_math(row):
+    import math
+    expected={(n,k) for n in (1,2,3,7) for k in
+              ('ordinary','parallel','saturated','missing','neutral','masked')}
+    if (row.get('passed') is not True or len(row.get('cases',[]))!=len(expected)
+            or {(r['n'],r['kind']) for r in row['cases']}!=expected
+            or any(r.get('finite_gradient') is not True for r in row['cases'])
+            or any(row.get(k) is not True for k in ('conditional_not_producer_certification',
+                'independent_helix_roots','analytic_jacobians','finite_program_gradients',
+                'explicit_row_deletion','gradcheck','nonlinear_reference'))):
+        raise ScientificAuditBlocked('Incomplete independent CPU declared-model oracles')
+    for key,limit in (('maximum_geometry_error',1e-9),('maximum_gradient_error',1e-6)):
+        value=row.get(key)
+        if type(value) not in (int,float) or not math.isfinite(value) or not 0<=value<=limit:
+            raise ScientificAuditBlocked('CPU declared-model oracle value/gradient bound failed')
+
+
+def prepared(quality,cpu_math,inventory,data_contents,data_config_sha256):
+    from .quality import validate as validate_quality
+    row=require_contract()
+    validate_quality(quality,inventory,data_contents,data_config_sha256)
+    validate_cpu_math(cpu_math)
+    row.update(passed=True,complete=True,input_contract_passed=True,declared_model_oracles_passed=True,
+        status='prepared_input_and_model_checks_passed_remote_benchmark_pending',
+        input_quality=deepcopy(quality),cpu_math_sha256=digest(cpu_math),
+        pending_required_evidence=['complete_remote_GH200_benchmark'])
+    return row
+
+
+def validate_prepared(row,spec):
+    """Recompute pass/fail and the complete record; do not trust saved booleans."""
+    try:
+        expected=prepared(row['input_quality'],spec['cpu_math'],spec['inventory'],
+                          spec['data_contents'],spec['data_config_sha256'])
+    except (KeyError,TypeError) as exc:
+        raise ScientificAuditBlocked('Missing required prepared input/model audit evidence') from exc
+    if row!=expected:
+        raise ScientificAuditBlocked('Prepared input/model audit changed, missing or incompatible')
+    return row

@@ -79,12 +79,12 @@ def test_hypothetical_momentum_rescaling_is_reported_not_hidden():
     assert row['0.5']['max_abs_d0_mm']>.1 and row['2.0']['max_abs_d0_mm']>.1
 
 
-def test_public_agreement_and_self_written_release_label_cannot_admit(tmp_path):
-    path=tmp_path/'claim.json'
-    path.write_text(json.dumps(dict(passed=True,tag='3.4.3pre12',public_source_contract=CONTRACT_SHA256)))
-    row=audit.report(path)
+def test_public_agreement_is_not_dataset_certification_or_full_admission():
+    row=audit.report()
     assert row['public_source_audit']['public_source_checks_passed'] and not row['passed']
-    with pytest.raises(audit.ScientificAuditBlocked,match='historical'):audit.require(path)
+    assert audit.require_contract()['historical_delphes_tag'] is None
+    with pytest.raises(audit.ScientificAuditBlocked,match='Missing required'):
+        audit.validate_prepared(dict(passed=True),{})
 
 
 def test_public_audit_cli_is_readonly_torch_free_and_non_admitting():

@@ -12,6 +12,7 @@ from part_ev_fullscale.protocol import write_json, file_lock
 from .config import (SCHEMA,SCIENCE,COUNTS,TASK,PLATFORM,POLICY,PARITY,IDENTITY_POLICY,
                      recipe,science_hash,budget)
 from .public_source_contract import ARTIFACTS
+from .audit import CONTRACT_SHA256
 
 SOURCE_PACKAGES = ('part_ev_origin_tracking','part_ev_fullscale','part_ev_state_compare',
     'part_ev_state_speed','part_ev_message_study','part_layerwise_screen','part_ev_screen',
@@ -91,6 +92,7 @@ def verify_host(launch):
 def load_launch(output,*,worker=False):
     output=Path(output).resolve(strict=True);row=checked(output/'launch.json')
     expected=dict(schema=SCHEMA,science_sha256=science_hash(),output=str(output),
+        measurement_contract_sha256=CONTRACT_SHA256,
         platform='tigris',resources=PLATFORM,policy=POLICY,tasks=[TASK],
         source_sha256=verify_snapshot(output),storage_policy='owned_remaining_plus_reserve_v1')
     if (any(row.get(k)!=v for k,v in expected.items())
@@ -126,10 +128,10 @@ def verify_data(spec,*,contents=False):
         if observed!=spec['data_contents']:raise ValueError('Train/validation data bytes changed')
 
 def prepare(output):
-    # Scientific prerequisite before model construction, ROOT reads or GPU work.
+    # Declared contract first; actual native input quality is checked below.
     launch=load_launch(output,worker=True)
-    from .audit import require
-    require(launch.get('audit_evidence'),launch.get('audit_sha256'))
+    from . import audit,quality
+    audit.require_contract(launch['measurement_contract_sha256'])
     from part_ev_fullscale.data import inspect_dataset,DATA_CONFIG
     from part_ev_fullscale.checkpoint import seed_everything
     from part_ev_state_compare.identity import state_inventory,exact_state
@@ -145,6 +147,9 @@ def prepare(output):
     # Explicitly avoids inspecting/opening the independent test split.
     data=inspect_dataset(launch['data'],include_test=False,check_entries=True)
     contents={r['path']:sha(r['path']) for r in data_records(data)}
+    quality_evidence=quality.run(data,contents,sha(DATA_CONFIG))
+    write(output/'input_quality.json',hashed(quality_evidence))
+    quality.validate(quality_evidence,data,contents,sha(DATA_CONFIG))
     seed_everything(101);control=build_model('control')
     native=state_inventory(control);shared={k:v.clone() for k,v in control.state_dict().items()}
     linear_layout=lambda m:sorted(n for n,v in m.named_modules() if isinstance(v,(torch.nn.Linear,torch.nn.Conv1d)))
@@ -158,27 +163,38 @@ def prepare(output):
     # Real capability/autograd probe, not a version-only whitelist.
     from .verification import math_checks
     math_evidence=math_checks(torch.device('cpu'),small=True)
+    measurement_audit=audit.prepared(quality_evidence,math_evidence,data,contents,sha(DATA_CONFIG))
+    write(output/'measurement_audit.json',hashed(measurement_audit))
     spec=hashed(dict(schema=SCHEMA,launch_sha256=launch['content_hash'],source_sha256=launch['source_sha256'],
         science=SCIENCE,science_sha256=science_hash(),parameters=COUNTS,tasks=[TASK],
         recipes={'ranger_full_v1':recipe()},policy=POLICY,parity=PARITY,identity_policy=IDENTITY_POLICY,
         environment=env,inventory=data,data_contents=contents,data_contents_sha256=digest(contents),
         data_config_sha256=sha(DATA_CONFIG),model_inventories=inventories,identity_inventory=native,
         linear_inventories=linears,
-        initial_parameter_sha256=initial,cpu_math=math_evidence,authorizes_training=False))
+        initial_parameter_sha256=initial,cpu_math=math_evidence,authorizes_training=False,
+        measurement_contract_sha256=CONTRACT_SHA256,measurement_audit=measurement_audit,
+        measurement_audit_sha256=sha(output/'measurement_audit.json')))
     write(output/'campaign.json',spec);return spec
 
 def load(output,*,worker=False,environment=True):
-    from .audit import require
-    authority=load_launch(output,worker=worker)
-    require(authority.get('audit_evidence'),authority.get('audit_sha256'))
+    from .audit import require_contract,validate_prepared
     output=Path(output);launch=load_launch(output,worker=worker);row=checked(output/'campaign.json')
+    require_contract(launch['measurement_contract_sha256'])
     fixed=dict(schema=SCHEMA,launch_sha256=launch['content_hash'],source_sha256=launch['source_sha256'],
         science=SCIENCE,science_sha256=science_hash(),parameters=COUNTS,tasks=[TASK],
         recipes={'ranger_full_v1':recipe()},policy=POLICY,parity=PARITY,identity_policy=IDENTITY_POLICY,
-        authorizes_training=False)
+        authorizes_training=False,measurement_contract_sha256=CONTRACT_SHA256)
     if any(row.get(k)!=v for k,v in fixed.items()):raise ValueError('Prepared common-origin contract changed')
     if digest(row['data_contents'])!=row['data_contents_sha256']:
         raise ValueError('Data content evidence changed')
+    if sha(output/'measurement_audit.json')!=row['measurement_audit_sha256']:
+        raise ValueError('Prepared measurement audit payload changed')
+    saved_audit=checked(output/'measurement_audit.json')
+    if {k:v for k,v in saved_audit.items() if k!='content_hash'}!=row['measurement_audit']:
+        raise ValueError('Prepared measurement audit/campaign mismatch')
+    if checked(output/'input_quality.json')!=hashed(row['measurement_audit']['input_quality']):
+        raise ValueError('Prepared raw input quality payload changed')
+    validate_prepared(row['measurement_audit'],row)
     if set(row['model_inventories'])!=set(COUNTS) or set(row['initial_parameter_sha256'])!=set(COUNTS):
         raise ValueError('Missing prepared model inventories')
     if set(row.get('linear_inventories',{}))!=set(COUNTS):raise ValueError('Missing linear precision inventories')
@@ -262,6 +278,8 @@ def production_spec(output):
         source_sha256=spec['source_sha256'],environment=spec['environment'],inventory=spec['inventory'],
         data_contents_sha256=spec['data_contents_sha256'],data_config_sha256=spec['data_config_sha256'],
         model_inventories=spec['model_inventories'],initial_parameter_sha256=spec['initial_parameter_sha256'],
+        measurement_contract_sha256=CONTRACT_SHA256,measurement_audit=spec['measurement_audit'],
+        measurement_audit_sha256=spec['measurement_audit_sha256'],
         recipes=spec['recipes'],resources=PLATFORM,platform='tigris',runtime=evidence['runtime'],
         recommendation=summary['recommendation']))
 
@@ -276,13 +294,9 @@ def run_directory(output):
 
 def review(output):
     from .evidence import summarize
-    from .audit import report
     output=Path(output);launch=load_launch(output)
-    audit=report(launch.get('audit_evidence'))
-    if not audit['passed']:
-        return dict(schema=SCHEMA,passed=False,complete=False,authorizes_training=False,
-                    failures=['Measurement audit unresolved'],audit=audit,recommendation=None)
-    missing=[name for name in ('campaign.json','benchmark.json') if not (output/name).exists()]
+    missing=[name for name in ('input_quality.json','measurement_audit.json','campaign.json','benchmark.json')
+             if not (output/name).exists()]
     if missing:return dict(schema=SCHEMA,passed=False,complete=False,authorizes_training=False,
                            failures=['Missing '+', '.join(missing)],recommendation=None)
     try:return summarize(checked(output/'benchmark.json'),load(output),launch)

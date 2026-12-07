@@ -3,10 +3,19 @@ import pytest
 import torch
 from part_ev_origin_tracking import runtime as R,verification as V
 from part_ev_origin_tracking.head import OriginHead
-from part_ev_origin_tracking.model import build_model,head_key
+from part_ev_origin_tracking.model import build_model,head_key,deployment
 from part_ev_origin_tracking.precision import audit_precision,EXPECTED_SENSITIVE
 
 torch.set_num_threads(1)
+
+
+def test_deployment_declares_model_assumptions_without_claiming_producer_certification():
+    from part_ev_origin_tracking.audit import CONTRACT_SHA256
+    row=deployment()
+    assert row['schema']=='declared_origin_deployment_v2'
+    assert row['measurement_contract_sha256']==CONTRACT_SHA256
+    assert row['classifier_admission_required'] and row['historical_delphes_tag'] is None
+    assert row['dataset_geometry_certified'] is False and 'geometry_admission_required' not in row
 
 
 def test_native_zero_start_outputs_gradients_rng_and_complete_inventory():

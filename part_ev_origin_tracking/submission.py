@@ -101,7 +101,8 @@ def freeze(repo,output,proposal):
     names=sorted(n for n in raw.decode('utf-8').split('\0') if n and P.source_allowed(n))
     required=set(P.SOURCE_FILES)|{'part_ev_origin_tracking/model.py','part_ev_origin_tracking/protocol.py',
         'part_ev_origin_tracking/geometry.py','part_ev_origin_tracking/fitting.py',
-        'part_ev_origin_tracking/audit.py','part_ev_origin_tracking/head.py','part_ev_origin_tracking/oracle.py'}
+        'part_ev_origin_tracking/audit.py','part_ev_origin_tracking/quality.py',
+        'part_ev_origin_tracking/head.py','part_ev_origin_tracking/oracle.py'}
     if not required<=set(names):raise ValueError('Required common-origin source is not committed')
     blob=subprocess.check_output(['git','-C',str(repo),'archive','--format=tar',commit,'--',*names])
     with tarfile.open(fileobj=io.BytesIO(blob),mode='r:') as archive:

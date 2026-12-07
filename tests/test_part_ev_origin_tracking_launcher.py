@@ -97,16 +97,16 @@ def test_candidate_dispatch_idempotent_and_ordered(monkeypatch,tmp_path,launch):
     assert P.checked(tmp_path/'production/campaign.json')==p
 
 
-def test_future_initial_pipeline_includes_dependent_dispatch_without_manual_followup(monkeypatch,tmp_path):
-    """Controller-only unit fixture; monkeypatch is NOT a public audit bypass."""
+def test_initial_pipeline_includes_dispatch_without_provenance_waiver(monkeypatch,tmp_path):
+    """Mock scheduler/environment, but use the real declared-contract check."""
     from part_ev_origin_tracking import audit
     repo=tmp_path/'repo';repo.mkdir();monkeypatch.setattr(CLI,'ROOT',repo)
     output=repo/'checkpoints/part_ev_origin_tracking/new';calls=[]
     intended=dict(content_hash='a'*64,auto_production=True,environment={'unit_fixture':True},
-        data='no_dataset_opened',audit_sha256=None,python='/unit/python',account='unit_account',
+        data='no_dataset_opened',measurement_contract_sha256=audit.CONTRACT_SHA256,
+        python='/unit/python',account='unit_account',
         output=str(output),resources=PLATFORM)
     monkeypatch.setattr(CLI,'proposal',lambda *a,**kw:intended)
-    monkeypatch.setattr(audit,'require',lambda *a,**kw:None)
     monkeypatch.setattr(P,'check_storage',lambda *a,**kw:None)
     monkeypatch.setattr(S,'command',lambda *a,**kw:'unit_commit')
     monkeypatch.setattr(S,'dirty_relevant',lambda *a:[])
@@ -148,6 +148,16 @@ def test_cpu_summary_failure_is_not_success(monkeypatch,tmp_path,launch):
     monkeypatch.setattr(P,'review',lambda *a:dict(passed=False,complete=False,authorizes_training=False,failures=['missing']))
     assert DRIVER.main(SimpleNamespace(phase='summary',output=tmp_path))==1
     assert P.checked(tmp_path/'summary.json')['passed'] is False
+
+
+def test_review_shows_frozen_failure_details_and_preserves_nonzero_exit(monkeypatch,tmp_path,launch,capsys):
+    monkeypatch.setattr(P,'load_launch',lambda *a,**kw:launch)
+    def fail(argv,**kw):
+        raise subprocess.CalledProcessError(1,argv,output='{"passed": false, "failures": ["Missing restart"]}\n')
+    monkeypatch.setattr(S,'command',fail)
+    with pytest.raises(SystemExit) as exc:
+        CLI.launch(CLI.parse(['--mode','review','--output',str(tmp_path)]))
+    assert exc.value.code==1 and 'Missing restart' in capsys.readouterr().out
 
 
 def test_plan_is_read_only_and_does_not_need_torch(tmp_path):
@@ -196,6 +206,7 @@ def test_frozen_source_inventory_and_dirty_source_rejection(tmp_path):
     git('init','-q');git('config','user.name','Fixture');git('config','user.email','fixture@example.invalid')
     required=set(P.SOURCE_FILES)|{'part_ev_origin_tracking/model.py','part_ev_origin_tracking/protocol.py',
         'part_ev_origin_tracking/fitting.py','part_ev_origin_tracking/geometry.py','part_ev_origin_tracking/audit.py',
+        'part_ev_origin_tracking/quality.py',
         'part_ev_origin_tracking/head.py','part_ev_origin_tracking/oracle.py'}
     for name in required:
         path=repo/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_text('# fixture\n')
@@ -224,6 +235,7 @@ def test_complete_frozen_dependency_closure_imports_and_builds_without_live_chec
     git('add','.');git('commit','-qm','complete snapshot fixture')
     output=repo/'checkpoints/part_ev_origin_tracking/run'
     proposal=dict(schema=SCHEMA,science_sha256=science_hash(),output=str(output),repo=str(repo),platform='tigris',
+        measurement_contract_sha256=P.CONTRACT_SHA256,
         resources=PLATFORM,policy=POLICY,tasks=[TASK],auto_production=False,max_train_hours=480,
         max_evaluate_hours=24,storage_policy='owned_remaining_plus_reserve_v1',python=os.sys.executable)
     S.freeze(repo,output,proposal)
@@ -233,6 +245,10 @@ def test_complete_frozen_dependency_closure_imports_and_builds_without_live_chec
           'assert sum(p.numel() for p in build_model().parameters())==2365872; '
           'from part_ev_origin_tracking.public_audit import run; '
           'r=run();assert r["public_source_checks_passed"] and not r["geometry_admitted"]; '
+          'from part_ev_origin_tracking.audit import require_contract; '
+          'assert require_contract()["submission_contract_ready"]; '
+          'from part_ev_origin_tracking.quality import expected_preprocessing; '
+          'assert expected_preprocessing()["inputs"]["pf_features"][11]=="part_d0"; '
           'P.load_launch(Path.cwd().parent,worker=True)')
     env=dict(os.environ,PYTHONPATH=str(output/'source'),PYTHONDONTWRITEBYTECODE='1',PYTHONNOUSERSITE='1',OMP_NUM_THREADS='2')
     result=subprocess.run([os.sys.executable,'-B','-c',code],cwd=output/'source',env=env,text=True,capture_output=True)

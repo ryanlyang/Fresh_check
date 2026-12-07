@@ -1,4 +1,4 @@
-"""Conditional perigee observation map, NOT a certified JetClass producer map.
+"""Declared perigee-inspired map, NOT a certified JetClass producer map.
 
 Positions in mm, momenta in GeV; all physical arithmetic and derivatives FP64.
 """

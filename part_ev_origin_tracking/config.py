@@ -8,7 +8,7 @@ SCHEMA = 'part_ev_origin_tracking_v1'
 CLASSES = ['QCD','Hbb','Hcc','Hgg','H4q','Hqql','Zqq','Wqq','Tbqq','Tbl']
 HEAD_LINEARS=('phi_hidden','phi_out','slot_hidden','slot_out','particle_hidden','particle_out',
               'score_hidden','output')
-SCIENCE = dict(version='conditional_common_origin_v1',seed=101,
+SCIENCE = dict(version='declared_common_origin_v2',seed=101,
     measurement_public_source_contract=PUBLIC_SOURCE_CONTRACT,
     native='full_noncompact_state_layerwise_width32_query64',width=128,hidden=64,
     feature_width=32,origins=4,routes=['origin0','origin1','origin2','origin3','prompt','unassigned'],
@@ -19,7 +19,9 @@ SCIENCE = dict(version='conditional_common_origin_v1',seed=101,
     particle_features=44,global_features=36,insertion_after=6,selected=False,compact=False,
     auxiliary_loss=False,initialization='native_first_isolated_xavier_distinct_queries_zero_outputs_v1',
     precision='native_fp16_neural_fp32_geometry_fit_fp64_v1',
-    geometry_profile='CONDITIONAL_perigee_uniform_Bz_v1_NOT_DATASET_CERTIFIED',
+    geometry_profile='declared_perigee_compatibility_v1',
+    geometry_interpretation='fixed_inductive_bias_not_certified_dataset_geometry',
+    measurement_admission='native_input_quality_and_declared_program_v2',
     self_exclusion='final_local_quadratic_only_not_nonlinear_LOO_or_independence')
 COUNTS = dict(control=2327462,tracking=2365872)
 TASK = dict(architecture='tracking',run_id='COMMON_ORIGIN_STATE_EV_LAYERWISE',
@@ -33,7 +35,8 @@ POLICY = dict(warmup=20,measured=4200,windows=[1000,1000,1000,1000,200],
     latency_steps=100,checkpoint_interval=1000,heartbeat=100,max_seconds=18000,
     shutdown_margin=900,max_skip_fraction=.05,memory_fraction=.90,host_memory_fraction=.90,
     margin=1.30,reserve_bytes=4*2**30,benchmark_bytes=2*2**30,source_bytes=256*2**20,
-    solve_residual=1e-10,adversarial_solve_residual=1e-8,max_train_hours=480,max_evaluate_hours=24,max_resumes=8)
+    solve_residual=1e-10,adversarial_solve_residual=1e-8,max_train_hours=480,max_evaluate_hours=24,max_resumes=8,
+    audit_files_per_class=1,audit_fetches=2,audit_events_per_file_fetch=1000)
 PARITY = dict(math_rtol=1e-8,math_atol=1e-9,math_gradient_rtol=1e-6,math_gradient_atol=1e-8,
     fit_rtol=2e-4,fit_atol=2e-5,forward_rtol=1e-5,forward_atol=1e-6,
     gradient_rtol=1e-4,gradient_atol=1e-5,active_rtol=2e-4,active_atol=2e-5,

@@ -25,8 +25,10 @@ def test_measured_windows_include_fetch_transfer_and_updates(monkeypatch):
 
 
 def test_deadline_does_not_publish_complete_evidence(monkeypatch,tmp_path):
+    from part_ev_origin_tracking.audit import CONTRACT
     spec=dict(content_hash='a'*64,science_sha256='b'*64,source_sha256='c'*64,
-        data_contents_sha256='d'*64,environment={})
+        data_contents_sha256='d'*64,environment={},measurement_contract_sha256='f'*64,
+        measurement_audit_sha256='a'*64,measurement_audit=dict(contract=CONTRACT))
     launch=dict(content_hash='e'*64)
     monkeypatch.setattr(B.V,'math_checks',lambda *a:(_ for _ in ()).throw(TimeoutError('probe deadline')))
     monkeypatch.setattr(R,'DEADLINE',float('inf'))

@@ -329,6 +329,9 @@ def run(output,spec,launch,device,runtime):
         source_sha256=spec['source_sha256'],data_contents_sha256=spec['data_contents_sha256'],
         environment_sha256=P.digest(spec['environment']),parameters=COUNTS,runtime=runtime,models={},checks={})
     try:
+        evidence.update(measurement_contract_sha256=spec['measurement_contract_sha256'],
+                        measurement_audit_sha256=spec['measurement_audit_sha256'],
+                        measurement_contract=spec['measurement_audit']['contract'])
         checks=evidence['checks'];checks['math']=V.math_checks(device)
         checks['identity_fp32']=V.identity(device);checks['identity_amp']=V.identity(device,amp=True)
         checks['active_fp32']=V.active_parity(device);checks['active_amp']=V.active_parity(device,amp=True)

@@ -17,6 +17,9 @@ def submissions(output):
 def display(output):
     from .audit import report
     output=Path(output);run=P.run_directory(output);checks=[];step=0;phase='queued_or_unstarted'
+    audit_path=output/'measurement_audit.json'
+    audit=P.checked(audit_path) if audit_path.exists() else report()
+    admission=P.checked(output/'summary.json') if (output/'summary.json').exists() else None
     pointer=run/'restart_index.json'
     if pointer.exists():
         index=P.checked(pointer);state=index['latest']['state'];step=state['step'];phase=state['phase']
@@ -43,7 +46,7 @@ def display(output):
         try:scheduler=subprocess.check_output(['squeue','--jobs='+','.join(sorted(ids)),
             '--noheader','--format=%i|%T|%j|%M|%l|%R'],text=True,stderr=subprocess.STDOUT,timeout=30).strip()
         except (OSError,subprocess.SubprocessError) as exc:scheduler='Unavailable: '+str(exc)
-    return dict(measurement_audit=report(),phase=phase,checks=checks,progress=progress,last_log=latest,submissions=rows,scheduler=scheduler,
+    return dict(measurement_audit=audit,recorded_admission=admission,phase=phase,checks=checks,progress=progress,last_log=latest,submissions=rows,scheduler=scheduler,
         training_complete_marker=complete,evaluation_complete_marker=(run/'full_validation/metrics.json').exists(),
         note='Committed metadata plus last logged attempt; marker presence is not a payload/hash audit. Validation has no live percentage. ETA excludes queue/replay/stalls. Read-only.')
 

@@ -268,11 +268,15 @@ and its genuine source discrepancies. Its earlier conclusion that unresolved
 producer identity blocks all production belongs to the **superseded contract**,
 not this revised plan. Do not rewrite old evidence as producer certification.
 
-The existing implementation used that stricter gate. A follow-up code change
-must explicitly align its audit, preparation, admission, dispatch, tests and
-documentation with this contract before claiming the pipeline is queue-ready.
-**Editing this MD alone does not change launcher behavior or authorize bypassing
-the current code's checks.** No queued campaign or frozen snapshot is changed.
+The original implementation used that stricter gate. The revised implementation
+now separates the declared contract from physical certification, adds the
+bounded native pre-repair input audit, and authenticates that evidence through
+preparation, benchmark, admission and candidate dispatch. See
+[implementation decisions](../part_ev_origin_tracking/IMPLEMENTATION_DECISIONS.md)
+and [queue instructions](../part_ev_origin_tracking/README.md) for current code
+and verification status. This change applies to **fresh frozen outputs only**;
+no queued campaign or existing snapshot is changed. Local verification is not
+GH200 admission or a classification result.
 
 ## 4. Preserve the scientific backbone and schedule
 
@@ -1050,12 +1054,11 @@ Create an independent package part_ev_origin_tracking with these responsibilitie
 | protocol.py / submission.py / status.py | Authority, snapshots, storage, idempotent dispatch and read-only status. |
 | README.md | Commands, declared assumptions, actual admission prerequisites, physical-claim limits and observed remote evidence only. |
 
-Future scripts: scripts/run_part_ev_origin_tracking.py and
+Controller scripts: scripts/run_part_ev_origin_tracking.py and
 scripts/submit_part_ev_origin_tracking.py; wrappers:
 sbatch/run_part_ev_origin_tracking.sh and sbatch/submit_part_ev_origin_tracking.sh.
-These responsibilities are specifications, not proof of current code behavior.
-Existing files must be aligned with Section 3's revised admission contract;
-this MD itself implements nothing.
+These responsibilities are the contract; the linked implementation and tests
+provide verification, not this MD by itself.
 
 Use the current
 [class-template lifecycle](../part_ev_class_template/README.md),
@@ -1459,11 +1462,11 @@ force/waiver flag. Removing an actual required oracle must still fail.
 A benchmark-only mode intentionally omits the dispatch job. A manual dispatch
 mode is a reviewed recovery convenience, not the default workflow.
 
-### 18.4 Future CLI contract, not currently runnable commands
+### 18.4 Implemented CLI contract and fresh pipeline
 
-Implementation must provide plan, pipeline, benchmark, review, status, dispatch
-and explicit resume modes. For the normal reviewed pipeline, the intended
-future call is:
+The implementation provides plan, pipeline, benchmark, review, status, dispatch
+and explicit resume modes. After committing/pushing and pulling the revised
+code on Tigris, the normal reviewed pipeline call is:
 
 ~~~bash
 (
@@ -1496,11 +1499,11 @@ Expose input/model audit, nonblocking provenance status, benchmark, admission
 and dispatch states separately. An uncertified producer is not displayed as a
 failed classifier benchmark.
 
-These commands describe the **revised target interface**, not evidence that
-the present launcher has been updated. The existing code retains the earlier
-strict audit gate until a follow-up implementation change aligns it. This MD
-does not bypass that code, modify snapshots or submit anything. Before handing
-off runnable commands, verify the revised positive/negative admission tests.
+The revised positive/negative admission and controller tests exercise this
+interface. Submission refuses uncommitted relevant source and freezes a new
+dependency-complete output. No jobs are submitted by updating this document
+or running those tests. Actual GH200 behavior, measured feasibility and native
+dataset-quality evidence remain remote admission gates, not local test claims.
 
 ## 19. Evaluation boundaries, reporting and definition of done
 

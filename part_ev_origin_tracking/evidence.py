@@ -190,8 +190,11 @@ def validate_checks(checks,spec):
     host_peak([metric_host])  # Validate measured records and OOM counters too.
 
 def validate(row,spec,launch):
-    from .audit import require as require_audit
-    require_audit(launch.get('audit_evidence'),launch.get('audit_sha256'))
+    from .audit import require_contract,validate_prepared,CONTRACT_SHA256
+    require_contract(launch.get('measurement_contract_sha256'))
+    require(launch.get('measurement_contract_sha256')==spec.get('measurement_contract_sha256')==CONTRACT_SHA256,
+            'Declared measurement contract identity')
+    validate_prepared(spec.get('measurement_audit',{}),spec)
     require(row.get('content_hash')==digest({k:v for k,v in row.items() if k!='content_hash'}),'Raw evidence checksum')
     require(row.get('schema')==SCHEMA and row.get('complete') is True,'Incomplete benchmark')
     require(row.get('campaign_sha256')==spec['content_hash'] and row.get('launch_sha256')==launch['content_hash']
@@ -199,6 +202,11 @@ def validate(row,spec,launch):
             and row.get('data_contents_sha256')==spec['data_contents_sha256']
             and row.get('environment_sha256')==digest(spec['environment']) and row.get('parameters')==COUNTS,
             'Scientific/source/data/runtime evidence authority')
+    require(row.get('measurement_audit_sha256')==spec.get('measurement_audit_sha256')
+            and hash_string(row.get('measurement_audit_sha256'))
+            and row.get('measurement_contract_sha256')==CONTRACT_SHA256
+            and row.get('measurement_contract')==spec['measurement_audit']['contract'],
+            'Prepared input/model audit benchmark binding')
     require(positive(row['seconds']) and row['seconds']<=POLICY['max_seconds'],'Benchmark internal deadline')
     require(0<row['storage']['probe_bytes']<=POLICY['benchmark_bytes']
             and 0<row['storage']['source_bytes']<=POLICY['source_bytes']
@@ -266,6 +274,10 @@ def summarize(row,spec,launch):
             train_compute_seconds=train_compute,validation_seconds=validation,write_seconds=writes,
             cold_start_seconds=cold,evaluation_seconds=evaluation,margin=1.30,
             note='One GPU; excludes queue, future replay and unmeasured stalls. No accuracy claim.'))
+        result['observation_model']=spec['measurement_audit']['observation_model']
+        result['historical_delphes_tag']=None
+        result['dataset_geometry_certified']=False
+        result['physical_provenance_unknowns']=spec['measurement_audit']['physical_provenance_unknowns']
     except (KeyError,TypeError,ValueError,OverflowError,ZeroDivisionError) as exc:
         result['failures'].append(f'{type(exc).__name__}: {exc}')
     return result

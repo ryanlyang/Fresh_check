@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import platform
 import re
+from subprocess import CalledProcessError
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from part_ev_origin_tracking import protocol as P,submission as S
@@ -19,7 +20,6 @@ def parse(argv=None):
     parser.add_argument('--output',required=True,type=Path)
     parser.add_argument('--platform',choices=('tigris',))
     parser.add_argument('--data',type=Path,default=Path('/home/ryreu/atlas/datasets/JetClass'))
-    parser.add_argument('--audit-evidence',type=Path)
     parser.add_argument('--python');parser.add_argument('--account',default='reu-aisocial')
     parser.add_argument('--max-train-hours',type=int,default=480)
     parser.add_argument('--max-evaluate-hours',type=int,default=24)
@@ -48,11 +48,9 @@ def proposal(args,*,inspect_environment=True):
         text=S.command([python,'-B',ROOT/'scripts/run_part_ev_origin_tracking.py','--phase','inspect'],
                        env=S.environment(python,ROOT))
         env=json.loads(text)
-    from part_ev_origin_tracking.audit import report
-    audit=report(args.audit_evidence)
+    from part_ev_origin_tracking.audit import CONTRACT_SHA256
     return dict(schema=SCHEMA,science_sha256=science_hash(),repo=str(ROOT),output=str(args.output),
-        audit_evidence=str(args.audit_evidence.resolve()) if args.audit_evidence else None,
-        audit_sha256=audit.get('evidence_sha256'),
+        measurement_contract_sha256=CONTRACT_SHA256,
         platform='tigris',resources=PLATFORM,policy=POLICY,tasks=[TASK],python=python,environment=env,
         data=str(args.data.resolve()),account=args.account,auto_production=args.mode=='pipeline',
         max_train_hours=args.max_train_hours,max_evaluate_hours=args.max_evaluate_hours,
@@ -61,7 +59,7 @@ def proposal(args,*,inspect_environment=True):
 def launch(args):
     from part_ev_origin_tracking import audit
     if args.mode=='audit':
-        print(json.dumps(audit.report(args.audit_evidence),indent=2));return
+        print(json.dumps(audit.report(),indent=2));return
     if args.mode in ('review','dispatch','resume','status','reconcile'):
         saved=P.load_launch(args.output)
         command=[saved['python'],'-B',args.output/'source/scripts/run_part_ev_origin_tracking.py',
@@ -69,10 +67,17 @@ def launch(args):
         if args.reviewed:command.append('--reviewed')
         if args.use_previous:command.append('--use-previous')
         if args.mode=='reconcile':command+=['--journal',args.journal,'--intent-phase',args.phase,'--job',args.job]
-        print(S.command(command,env=S.environment(saved['python'],args.output/'source')));return
+        try:
+            print(S.command(command,env=S.environment(saved['python'],args.output/'source')))
+        except CalledProcessError as exc:
+            # Review is deliberately nonzero until admission passes. Preserve
+            # its explanation rather than replacing it with a controller traceback.
+            if exc.output:print(exc.output,end='' if exc.output.endswith('\n') else '\n')
+            raise SystemExit(exc.returncode) from None
+        return
     intended=proposal(args)
     preview=dict(science=SCIENCE,parameters=COUNTS['tracking'],tasks=[TASK],resources=PLATFORM,
-        measurement_audit=audit.report(args.audit_evidence),
+        measurement_audit=audit.report(),
         output=str(args.output),data=intended['data'],commit=S.command(['git','-C',ROOT,'rev-parse','HEAD']),
         phases_minutes=MINUTES,automatic_production=args.mode=='pipeline',full_trainings=1,
         prospective_required_gib=(budget()+POLICY['reserve_bytes'])/2**30,
@@ -81,8 +86,9 @@ def launch(args):
         note='Full batch-512 1M-attempt/50-check candidate; disposable native benchmark is not a full control.')
     print(json.dumps(preview,indent=2))
     if args.mode=='plan':
-        print('Read-only. Measurement audit is BLOCKED; do not submit a GPU pipeline.');return
-    audit.require(args.audit_evidence,intended['audit_sha256'])
+        print('Read-only. Unknown historical producer is nonblocking; preparation and the GH200 benchmark '
+              'must pass before automatic candidate production.');return
+    audit.require_contract(intended['measurement_contract_sha256'])
     if intended['environment'] is None:raise ValueError('Queue on Linux aarch64 Tigris with its existing interpreter')
     phases=['prepare','benchmark','summary']+(['dispatch'] if args.mode=='pipeline' else [])
     with P.file_lock(ROOT/'checkpoints/part_ev_origin_tracking/.submission.lock',blocking=False):

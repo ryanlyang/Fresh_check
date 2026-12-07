@@ -1,10 +1,11 @@
 # Common-origin implementation decisions and scientific boundary
 
-The implementation follows `LATENT_COMMON_ORIGIN_TRACKING_PLAN.md`. It is an
-independent candidate, **not currently an admitted JetClass geometry model**.
-There is no supported producer profile. Operational preparation, evidence
-admission, dispatch, resume and production loading fail closed. No JSON
-`passed: true` or `--reviewed` flag can override the scientific prerequisite.
+The implementation follows the **revised 2026-12-07 contract** in
+`LATENT_COMMON_ORIGIN_TRACKING_PLAN.md`: an independent full-schedule classifier
+using `declared_perigee_compatibility_v1`. It does not certify JetClass geometry.
+Historical tag, private archive, source attestation and compiled historical
+producer execution are **not prerequisites**. Required input/math, GPU, restart,
+memory and timing gates remain fail-closed; no JSON pass flag can bypass them.
 
 ## Source-backed audit result
 
@@ -12,8 +13,9 @@ Follow-up: [PUBLIC_SOURCE_AUDIT.md](PUBLIC_SOURCE_AUDIT.md) now resolves several
 original source questions and records a real pre09/pre12 definition difference
 and a particle-flow momentum caveat. Its pinned sources and independent
 source-derived fixtures supersede the original uncertainty below where noted.
-No private archive is inherently required. Dataset geometry admission remains
-blocked; no observation strategy was silently changed.
+No private archive is required. The source uncertainty is recorded rather than
+guessed. The observation equations, memberships, fitting, gates, head capacity,
+initialization policy and full training schedule are unchanged by the revision.
 
 Inspected the official JetClass-I generation sources on 2026-12-07:
 
@@ -34,19 +36,38 @@ tracking channels. The implementation reads only those tensors and the native
 four-vectors/mask. It never inverts saturated tanh, recovers unclipped errors,
 reads truth vertices, adds raw inputs or learns a sign adapter.
 
-Still required: historical producer source/build or an authoritative
-equivalence attestation tied to this dataset release; signed D0/DZ/reference
-equations; stored-direction and smearing semantics; independent producer-chain
-fixtures; and a bounded train-only upstream-repair/measurement-quality audit.
-Local scalar-helix fixtures verify the **conditional equations**, not that the
-dataset was produced with those equations. `audit.report()` names each blocker.
-No producer certification or upstream ROOT-repair audit was fabricated.
+The earlier implementation required proving historical producer correspondence;
+that admission policy is superseded, not retroactively recorded as passed.
+Source-derived and scalar-helix fixtures verify the **declared equations** only.
+The fixed map uses stored direction/pT as tangent/curvature proxies, mm units,
+Bz=+3.8 T and zero model reference. Latent points are compatibility coordinates,
+not certified vertices. No inferred ancestry, calibrated chi-square, measured
+vertex precision or generative likelihood is claimed.
 
-Resolving this requires a reviewed source change and independently reproduced
-fixtures, not just supplying an audit JSON. The accepted certificate, sources,
-fixture outputs and train-only quality evidence must then be frozen and rechecked
-at every operational boundary before enabling a dataset profile. That final
-profile integration remains blocked; current snapshots cannot enable production.
+`audit.report()` inspects the source-backed contract without loading Torch or
+data, showing preparation/GPU evidence as pending. `require_contract()` checks
+the frozen model identity and pinned sources, not an external assertion file.
+Preparation now runs `quality.py` through the unchanged native loader and
+independent CPU mathematical/gradient oracles. It publishes both raw bounded
+input counters and a hashed measurement audit, binds them into `campaign.json`,
+and never marks unknown physical provenance certified. Loading rechecks raw
+counter consistency, oracle coverage/bounds, exact declarations and payloads.
+Benchmark evidence carries the audit identity; summary and dispatch reconstruct
+the required gates independently before candidate-only production authority.
+
+The input audit selects one train file per native class and observes two 1%
+fetches (including native prefetch): 20,000 training events. The temporary
+single-process observer counts retained, real constituents before NaN repair,
+then checks native FP32 inputs, masks, processed ranges, charged PID consistency,
+support and clipping/saturation. It neither changes inputs nor adds a repair
+flag; wrapped padding does not multiply support. Its hook is restored in
+`finally`, including read failures. A bounded sample is not a whole-population
+health guarantee. No source inputs or truth branches are stored as event dumps.
+
+Science version `declared_common_origin_v2` and the frozen measurement-contract
+digest reject stale/mixed authority. Use a fresh output after commit/push/pull;
+old frozen campaigns retain their original behavior. No force flag, per-campaign
+provenance waiver or extra full control training was added.
 
 ## Concrete engineering choices
 
@@ -84,8 +105,8 @@ the existing class-template lifecycle without changing that experiment. Only
 one candidate production chain is authorized. The disposable native timing
 probe is not a full control training. Test data is neither inspected nor loaded.
 
-When a future producer profile is admitted, the initial pipeline is designed to
-queue prepare -> benchmark (afterok) -> summary (afterany) -> dispatch (afterok).
+The initial reviewed pipeline queues
+prepare -> benchmark (afterok) -> summary (afterany) -> dispatch (afterok).
 Dispatch reconstructs admission from raw evidence and submits train -> evaluate
 -> report. Durable unknown intents block retries; acknowledged partial chains
 require reviewed accounting reconciliation; an existing train is never silently
@@ -106,7 +127,9 @@ checkpoints, environments or campaigns are deleted or rewritten.
 
 ## What has not been established
 
-No historical producer profile, dataset measurement audit, actual ROOT replay,
-GH200 FP64/AMP behavior, GPU peak/graph-retention memory, measured walltime,
+No actual JetClass input-quality result, GH200 FP64/AMP behavior, actual-data
+ROOT model continuation, GPU peak/graph-retention memory, measured walltime,
 production admission or classification gain has been demonstrated by CPU tests.
-Those remain distinct gates. In particular **do not queue production now**.
+Those remain distinct remote gates. Temporary synthetic ROOT/loader tests and
+controller fixtures do not establish them. The benchmark-gated pipeline may be
+queued; production is submitted automatically only after its evidence passes.
