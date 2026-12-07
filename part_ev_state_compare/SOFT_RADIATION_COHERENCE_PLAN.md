@@ -4,6 +4,13 @@ Recorded: 2026-12-07. **Implementation specification only.**
 This document implements no model, changes no environment/campaign/queue,
 submits no jobs and opens no independent test data.
 
+Implementation status (2026-12-07): the independent `part_ev_radiation` model,
+benchmark/admission and initially queued automatic production dispatcher are
+implemented. See [queue instructions and actual verification](../part_ev_radiation/README.md)
+and [documented numerical/engineering decisions](../part_ev_radiation/IMPLEMENTATION_DECISIONS.md).
+This plan remains the scientific specification, not GPU admission or a
+classification-performance claim. No jobs were submitted during implementation.
+
 Starting hypothesis:
 [the four-candidate overview](CONFIGURATION_TRACKING_RADIATION_COVARIANCE_OVERVIEW.md).
 Target: one independent candidate on one Tigris GH200, with the unchanged full
