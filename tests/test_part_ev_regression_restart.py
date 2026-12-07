@@ -1,0 +1,101 @@
+import copy
+import pytest
+import torch
+from part_ev_regression import runtime as R,restart as S,protocol as P
+from part_ev_regression.engine import initial_state
+from part_ev_regression.retention import CheckpointStore
+from part_ev_regression.verification import learning
+
+torch.set_num_threads(2)
+
+def test_populated_complete_ranger_roundtrip_and_seven_update_trajectory(tmp_path):
+    model,opt,scaler,evidence=learning(torch.device('cpu'))
+    assert evidence['successful_updates']==16
+    result=S.probe(model,opt,scaler,torch.device('cpu'),tmp_path)
+    assert result['passed'] and len(result['trials'])==4
+
+def test_missing_optimizer_modes_and_inventory_fail_closed():
+    model,opt,scaler=R.fresh('regression',torch.device('cpu'),trim=False)
+    state=initial_state();authority={'probe':'unit'}
+    row=S.snapshot(model,opt,scaler,state,authority)
+    for alter in ('slow','inventory','modes','cursor'):
+        bad=copy.deepcopy(row)
+        if alter=='slow':bad['optimizer']['slow'].pop()
+        if alter=='inventory':bad['inventory'].pop()
+        if alter=='modes':bad['modes']['training'].pop(next(iter(bad['modes']['training'])))
+        if alter=='cursor':bad['state']['train_batches_consumed']=1
+        with pytest.raises(ValueError):S.restore(bad,model,opt,scaler,authority)
+
+
+def test_cuda_scaler_shape_authority_requires_all_growth_state_without_claiming_gpu_execution():
+    model,opt,scaler=R.fresh('regression',torch.device('cpu'),trim=False)
+    row=S.snapshot(model,opt,scaler,initial_state(),{'probe':'metadata'})
+    row['rng']['cuda']=[torch.zeros(16,dtype=torch.uint8)]
+    row['scaler']=torch.amp.GradScaler('cpu',enabled=True).state_dict()
+    assert S.validate_payload(row,model,{'probe':'metadata'},cuda_bytes=16)
+    del row['scaler']['_growth_tracker']
+    with pytest.raises(ValueError,match='GradScaler'):S.validate_payload(row,model,{'probe':'metadata'},cuda_bytes=16)
+
+def fake_payload(step=0,checks=0):
+    state=initial_state();state.update(step=step,validated_checks=checks)
+    return dict(model={'value':torch.tensor(float(step))},state=state)
+
+def test_two_generations_and_orphan_validation_reconciliation(tmp_path):
+    store=CheckpointStore(tmp_path,'campaign')
+    store.publish(fake_payload(1));store.publish(fake_payload(2));store.publish(fake_payload(3))
+    assert len(list((tmp_path/'restart').glob('*.pt')))==2
+    P.write(tmp_path/'validation/check_01.json',{'uncommitted':True})
+    (tmp_path/'selected').mkdir()
+    torch.save({},tmp_path/'selected/check_01.pt')
+    store.reclaim()
+    assert not (tmp_path/'validation/check_01.json').exists()
+    assert not (tmp_path/'selected/check_01.pt').exists()
+    assert store.load()['state']['step']==3
+
+@pytest.mark.parametrize('point',['before_payload','after_payload','before_pointer','after_pointer','after_reclaim'])
+def test_crash_publication_keeps_authoritative_generation(tmp_path,point):
+    store=CheckpointStore(tmp_path,'campaign');store.publish(fake_payload(1))
+    def fault(label):
+        if label==point:raise RuntimeError('power loss')
+    store.event=fault
+    with pytest.raises(RuntimeError,match='power loss'):store.publish(fake_payload(2))
+    store.event=lambda _:None
+    expected=2 if point in ('after_pointer','after_reclaim') else 1
+    assert store.load()['state']['step']==expected
+    store.reclaim();store.publish(fake_payload(3))
+    assert store.load()['state']['step']==3
+    assert len(list((tmp_path/'restart').glob('*.pt')))<=2
+
+def test_selected_references_are_retained_for_both_generations(tmp_path):
+    store=CheckpointStore(tmp_path,'campaign')
+    def selected(step,check):
+        (tmp_path/'selected').mkdir(exist_ok=True);(tmp_path/'validation').mkdir(exist_ok=True)
+        file=f'selected/check_{check:02d}.pt';torch.save({'value':step},tmp_path/file)
+        for i in range(1,check+1):
+            path=tmp_path/f'validation/check_{i:02d}.json'
+            if not path.exists():P.write(path,{'check':i})
+        payload=fake_payload(step,check);payload['state'].update(best_file=file,best_checkpoint_sha256=P.sha(tmp_path/file),
+            checks=[dict(file=f'validation/check_{i:02d}.json',sha256=P.sha(tmp_path/f'validation/check_{i:02d}.json')) for i in range(1,check+1)])
+        return payload
+    store.publish(selected(1,1));store.publish(selected(2,2))
+    assert (tmp_path/'selected/check_01.pt').exists()
+    store.publish(selected(3,3));assert not (tmp_path/'selected/check_01.pt').exists()
+    assert (tmp_path/'selected/check_02.pt').exists()
+    assert (tmp_path/'selected/check_03.pt').exists()
+
+def test_corrupt_latest_requires_explicit_previous_fallback(tmp_path):
+    store=CheckpointStore(tmp_path,'campaign');store.publish(fake_payload(1));store.publish(fake_payload(2))
+    latest=tmp_path/store.index()['latest']['file'];latest.write_bytes(b'corrupt')
+    with pytest.raises(ValueError,match='explicit audited'):store.load()
+    with pytest.raises(ValueError,match='Reviewed'):store.select_previous()
+    assert store.select_previous(reviewed=True)['state']['step']==1
+    assert store.load()['state']['step']==1
+
+
+def test_missing_latest_selection_does_not_hide_explicit_valid_previous(tmp_path):
+    store=CheckpointStore(tmp_path,'campaign');store.publish(fake_payload(1))
+    (tmp_path/'selected').mkdir();selected=tmp_path/'selected/check_01.pt';torch.save({},selected)
+    row=fake_payload(2);row['state'].update(best_file='selected/check_01.pt',best_checkpoint_sha256=P.sha(selected))
+    store.publish(row);selected.unlink()
+    with pytest.raises(FileNotFoundError):store.load()
+    assert store.select_previous(reviewed=True)['state']['step']==1
