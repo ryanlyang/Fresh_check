@@ -1,5 +1,9 @@
 # Four independent SPORC frontier candidates
 
+For the phase-boundary allocator correction and fresh retry commands, see
+[MEMORY_LIFECYCLE.md](MEMORY_LIFECYCLE.md). Old frozen campaigns/evidence are
+unchanged; the 90% memory ceiling and scientific recipe are not relaxed.
+
 This adds SPORC duplicates of the **full, noncompact, all-eight LW State-EV**
 candidates: shower grammar, distributional class-template matching, factorized
 many-particle interactions, and state-adaptive physical frames. It does not

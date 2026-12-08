@@ -10,6 +10,7 @@ import time
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from part_ev_frontier_sporc.context import Context
 from part_ev_frontier_sporc.config import REGISTRY
+from part_ev_frontier_sporc.memory_policy import POLICY as MEMORY_POLICY
 
 
 def parse(argv=None):
@@ -59,7 +60,8 @@ def main(a):
         else:
             expected=spec['runtime']
             observed=dict(platform='sporc',resources=ctx.config.RESOURCES,world_size=2,gpu=gpu,global_batch=512,
-                tf32=False,cudnn_benchmark=False,nccl_environment={k:v for k,v in os.environ.items() if k.startswith(('NCCL_','TORCH_NCCL_'))})
+                tf32=False,cudnn_benchmark=False,memory_lifecycle=MEMORY_POLICY,
+                nccl_environment={k:v for k,v in os.environ.items() if k.startswith(('NCCL_','TORCH_NCCL_'))})
             if observed!=expected:raise ValueError('GPU/driver/precision/DDP environment differs from admission')
             P.check_storage(launch,production=True)
             if a.phase=='train':return ctx.engine.train(a.output,spec,device,rank,world)

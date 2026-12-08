@@ -14,7 +14,7 @@ SOURCE_PACKAGES=('part_ev_frontier_sporc','part_ev_ideas_sporc','part_ev_shower_
     'part_ev_screen','part_ev_gpu_scaling','part_ev_state_fullscale')
 SOURCE_FILES=('scripts/run_part_ev_frontier_sporc.py','scripts/submit_part_ev_frontier_sporc.py',
     'sbatch/run_part_ev_frontier_sporc.sh','sbatch/submit_part_ev_frontier_sporc.sh',
-    'particle_transformer/data/JetClass/JetClass_full.yaml')
+    'particle_transformer/data/JetClass/JetClass_full.yaml','part_ev_frontier_sporc/MEMORY_LIFECYCLE.md')
 
 def source_allowed(name):
     p=Path(name)

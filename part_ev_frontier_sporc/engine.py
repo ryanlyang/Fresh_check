@@ -18,6 +18,7 @@ from part_ev_screen.data import finite_validation_loader
 from part_ev_screen.precision import model_precision
 from part_ev_reference_frames.observations import collect,count_scope,counts_from,empty_counts,add_counts,supported
 from .retention import CheckpointStore
+from .memory_lifecycle import Phase
 
 
 def create(ctx):
@@ -39,7 +40,7 @@ def create(ctx):
             return store.publish(payload)
         return R.root_call(publish,rank,world)
 
-    def validate(base,iterator,device,rank,world,events,*,audit=False):
+    def _validation_work(base,iterator,device,rank,world,events,*,audit=False):
         if events<=0 or events%512:raise ValueError('Complete global validation batches required')
         base.eval();scores=[];labels=[];precision=None;physical=empty_counts();diagnostics={};start=time.monotonic()
         for offset in range(0,events//512,20):
@@ -67,6 +68,17 @@ def create(ctx):
             if audit:metric['precision']=precision
             return metric
         return R.root_call(finish,rank,world)
+
+    def validate(base,iterator,device,rank,world,events,*,audit=False):
+        # Benchmark and production use this exact lifecycle. Include entry and
+        # exit cleanup/coordination in the validation walltime projection.
+        start=time.monotonic()
+        with Phase('validation',base,device,coordinate=lambda action:R.all_call(action,world)) as mem:
+            result=_validation_work(base,iterator,device,rank,world,events,audit=audit)
+        records=R.gather(dict(rank=rank,**mem),world)
+        seconds=max(R.gather(time.monotonic()-start,world))
+        if result is not None:result.update(seconds=seconds,memory_phase=records)
+        return result
 
     def audit_resume(output,spec,row):
         model=torch.nn.SyncBatchNorm.convert_sync_batchnorm(ctx.model.build_model('candidate'))
@@ -165,6 +177,10 @@ def create(ctx):
                             incomplete_exit=75,complete_checkpoint_saved=True,requires_reviewed_resume=True)
                         raise SystemExit(75)
                     if state['validated_checks']<state['step']//20000:
+                        # Do not keep the previous rank's input tensors alive
+                        # through the root-only validation phase (also safe on
+                        # a resume directly at a validation boundary).
+                        values=y=None
                         state['phase']='validation_pending';save(store,base,opt,scaler,state,spec,loaders,rank,world)
                         R.root_call(lambda:enforce_health(run,state),rank,world)
                         metric=validate(base,val_iter,device,rank,world,1280000)
@@ -346,19 +362,21 @@ def create(ctx):
                         if saved['contract']!=dict(contract,file=record) or saved['sha256']!=P.sha(path):
                             raise ValueError('Cached evaluation chunk changed')
                     else:
-                        scores=[];labels=[];physical=empty_counts()
-                        for batch in finite_validation_loader(spec['inventory'],record):
-                            if R.stopped():raise SystemExit(75)
-                            xs,y=R.tensors(batch,device);R.input_health(xs,device,1)
-                            with count_scope() as counters:pred=model(*xs).float()
-                            physical=add_counts(physical,counts_from(counters,len(y),candidate=cfg.method=='frames'))
-                            if not bool(pred.isfinite().all()):raise ValueError('Nonfinite evaluation')
-                            scores.append(pred.cpu().numpy());labels.append(y.cpu().numpy())
-                        a,y=np.concatenate(scores),np.concatenate(labels)
-                        if len(y)!=record['num_entries']:raise ValueError('Incomplete finite validation file')
-                        P.check_storage(P.load_launch(output),production=True)
-                        atomic_predictions(path,a,y)
-                        P.write(side,P.hashed(dict(contract=dict(contract,file=record),sha256=P.sha(path),physical_counts=physical)))
+                        with Phase('evaluation_file',model,device,scope='root_only') as mem:
+                            scores=[];labels=[];physical=empty_counts()
+                            for batch in finite_validation_loader(spec['inventory'],record):
+                                if R.stopped():raise SystemExit(75)
+                                xs,y=R.tensors(batch,device);R.input_health(xs,device,1)
+                                with count_scope() as counters:pred=model(*xs).float()
+                                physical=add_counts(physical,counts_from(counters,len(y),candidate=cfg.method=='frames'))
+                                if not bool(pred.isfinite().all()):raise ValueError('Nonfinite evaluation')
+                                scores.append(pred.cpu().numpy());labels.append(y.cpu().numpy())
+                                del xs,y,pred
+                            a,y=np.concatenate(scores),np.concatenate(labels)
+                            if len(y)!=record['num_entries']:raise ValueError('Incomplete finite validation file')
+                            P.check_storage(P.load_launch(output),production=True)
+                            atomic_predictions(path,a,y)
+                        P.write(side,P.hashed(dict(contract=dict(contract,file=record),sha256=P.sha(path),physical_counts=physical,memory_phase=mem)))
                     R.log('full_validation_file',completed=i+1,total=50)
             metrics=evaluation_metrics(directory,records,contract)
             P.write(directory/'metrics.json',P.hashed(dict(contract=contract,metrics=metrics,
