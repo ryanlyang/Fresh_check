@@ -17,7 +17,7 @@ ROOT=Path(__file__).resolve().parents[1]
 
 def parse(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--mode',required=True,choices=('plan','benchmark','pipeline','review','dispatch','resume','status','reconcile'))
+    p.add_argument('--mode',required=True,choices=('plan','benchmark','pipeline','review','dispatch','resume','status','reconcile','memory'))
     p.add_argument('--model',choices=tuple(REGISTRY))
     p.add_argument('--output',required=True,type=Path)
     p.add_argument('--data',type=Path,default=Path('/home/ryreu/atlas/datasets/JetClass'))
@@ -32,6 +32,8 @@ def parse(argv=None):
     if a.mode=='reconcile' and not all((a.journal,a.phase,a.job)):p.error('Reconcile requires --journal --phase --job')
     if a.mode!='reconcile' and any((a.journal,a.phase,a.job)):p.error('Reconcile arguments only for reconcile')
     if a.use_previous and a.mode!='resume':p.error('--use-previous only for reviewed resume')
+    if a.mode=='memory' and (a.model not in (None,'manybody') or a.reviewed):
+        p.error('--mode memory is a read-only manybody inspection; no --reviewed authority')
     if not 1<=a.max_evaluate_hours<=24:p.error('Evaluation ceiling must be within 1..24 hours')
     if not re.fullmatch(r'[A-Za-z0-9_.-]+',a.account):p.error('Invalid account name')
     a.output=a.output.resolve();return a
@@ -51,6 +53,9 @@ def proposal(a,ctx,*,inspect_environment=True):
 
 
 def launch(a):
+    if a.mode=='memory':
+        from part_ev_frontier_sporc.memory_review import inspect
+        print(json.dumps(inspect(a.output),indent=2));return
     if a.mode in ('review','dispatch','resume','status','reconcile'):
         from part_ev_frontier_sporc.artifacts import checked
         saved=checked(a.output/'launch.json');method=saved['method']

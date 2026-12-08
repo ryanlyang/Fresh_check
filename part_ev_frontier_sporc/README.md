@@ -4,6 +4,10 @@ For the phase-boundary allocator correction and fresh retry commands, see
 [MEMORY_LIFECYCLE.md](MEMORY_LIFECYCLE.md). Old frozen campaigns/evidence are
 unchanged; the 90% memory ceiling and scientific recipe are not relaxed.
 
+For the manybody-specific read-only memory report and fresh retry sequence, see
+[MANYBODY_MEMORY_RECOVERY.md](MANYBODY_MEMORY_RECOVERY.md). Inspect the historical
+records before assuming the headroom rejection was allocator-cache pressure.
+
 The SPORC frames counter-selection correction is described in the
 "Frames control/candidate counter selection" section below. Use a fresh snapshot;
 pulling changes does not patch already queued campaigns.
