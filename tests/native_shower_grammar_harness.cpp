@@ -16,6 +16,8 @@ int main(){
         }
         assert(shower_tree_batch_v1(1,sizeof(ShowerTree),B,n,v.data(),m.data(),a.data(),sizeof(ShowerTree)*B,1,&st)==0);
         assert(shower_tree_batch_v1(1,sizeof(ShowerTree),B,n,v.data(),m.data(),b.data(),sizeof(ShowerTree)*B,4,&st)==0);
+        assert(shower_tree_validate_batch_v1(1,sizeof(ShowerTree),B,a.data(),sizeof(ShowerTree)*B,&st)==0);
+        assert(shower_tree_validate_batch_v1(1,sizeof(ShowerTree),B,b.data(),sizeof(ShowerTree)*B,&st)==0);
         for(int j=0;j<B;++j){
             assert(a[j].root==b[j].root&&a[j].internals==b[j].internals&&a[j].events==b[j].events);
             assert(a[j].distance_calls<=2u*n*n);int leaves=0;for(int i=0;i<n;++i)leaves+=m[j*n+i]!=0;
@@ -27,6 +29,13 @@ int main(){
             }
         }
         assert(shower_tree_batch_v1(1,sizeof(ShowerTree),B,n,v.data(),m.data(),a.data(),1,4,&st)==1);
+        assert(shower_tree_validate_batch_v1(1,sizeof(ShowerTree),B,a.data(),1,&st)==1);
+        auto damaged=a;
+        damaged[0].n=2147483647;
+        assert(shower_tree_validate_batch_v1(1,sizeof(ShowerTree),B,damaged.data(),sizeof(ShowerTree)*B,&st)!=0);
+        damaged=a;
+        if(damaged[0].events){damaged[0].schedule[0].round=2147483647;
+            assert(shower_tree_validate_batch_v1(1,sizeof(ShowerTree),B,damaged.data(),sizeof(ShowerTree)*B,&st)!=0);}
     }
     std::cout<<"Native ABI random/mask/tie/thread/capacity sanitizer harness passed\n";
 }

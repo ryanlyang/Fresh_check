@@ -108,6 +108,18 @@ def validate_checks(checks,spec):
     require(native['abi_bytes']==53000 and 0<native['max_distance_calls']<=2*128**2
             and all(native[k] is True for k in ('heap_oracle_parity','thread_repeatability','capacity_errors')),
             'Native ABI/capacity/thread and heap operation witnesses')
+    from .native_packing_contract import PACKING_VERSION
+    require(native.get('native_validation') is True and type(native.get('corruption_cases')) is int
+            and native['corruption_cases']>=12,'Compiled structural validation/corruption rejection')
+    packing=geometry['packing']
+    require(packing['version']==PACKING_VERSION and packing['cases']==[1,2,3,17,63,64,65,97,128]
+            and packing['full_batch']==512 and all(packing[k] is True for k in
+                ('passed','exact_metadata','legacy_decoder_oracle','stable_reduction_order','unique_owners',
+                 'three_bulk_banks','lazy_diagnostics')),'Exact native-array/legacy packing semantics and lifetimes')
+    require((packing['full_batch_timing']['events'],packing['full_batch_timing']['particles'])==(512,128)
+            and all(finite(packing['full_batch_timing'][k]) and packing['full_batch_timing'][k]>=0 for k in
+                ('native_call_seconds','native_validation_seconds','vectorized_packing_seconds','legacy_decode_seconds','legacy_packing_seconds')),
+            'Actual full-capacity CPU packing diagnostic timings')
     overlap=checks['overlap']
     require(all(overlap[k] is True for k in ('same_compiled_backend','two_forward_backward','scaffold_exact'))
             and overlap['backend_sha256']==spec['backend_sha256']

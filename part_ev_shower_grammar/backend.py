@@ -8,7 +8,7 @@ import shutil
 import subprocess
 from part_ev_fullscale.protocol import file_sha256 as sha,digest,read_json,write_json
 from .config import BUILD_FLAGS
-from .abi import Library,decode
+from .abi import Library
 from .packing import pack
 
 ACTIVE_BACKEND=ContextVar('admitted_shower_backend',default=None)
@@ -39,8 +39,12 @@ class Backend:
         self.library=Library(path);self.identity=identity
 
     def build(self,vectors,mask):
+        import time
+        from .native_packing import pack_native
+        start=time.monotonic()
         output=self.library.arrays(vectors,mask,4)
-        result=pack([decode(t,numpy=True) for t in output]);result.owner=output
+        built=time.monotonic();result=pack_native(output,self.library)
+        result.host_stats['native_call_seconds']=built-start
         return result
 
     def activate(self):ACTIVE_BACKEND.set(self);return self
@@ -55,6 +59,7 @@ class OracleBackend:
 
 
 def prepare(output):
+    from .native_packing import VERSION
     output=Path(output);root=Path(__file__).parent;directory=output/'backend'
     directory.mkdir(parents=True,exist_ok=False)
     source=root/'csrc/shower_tree_v1.cpp';header=root/'csrc/shower_tree_v1.h';binary=directory/'libshower_tree_v1.so'
@@ -62,23 +67,26 @@ def prepare(output):
     if not compiler:raise ValueError('Preparation needs an existing C++17 compiler; do not install in workers')
     compiler=str(Path(compiler).resolve(strict=True));command=[compiler,*BUILD_FLAGS,'-shared','-fPIC',str(source),'-o',str(binary)]
     subprocess.run(command,check=True,timeout=300)
-    record=dict(abi=1,machine=platform.machine(),source_sha256=sha(source),header_sha256=sha(header),
+    record=dict(abi=1,packing=VERSION,machine=platform.machine(),source_sha256=sha(source),header_sha256=sha(header),
         binary_sha256=sha(binary),dependencies=dependencies(binary),flags=BUILD_FLAGS,
         compiler=dict(path=compiler,sha256=sha(compiler),banner=subprocess.check_output([compiler,'--version'],text=True).splitlines()[0]),command=command,
         binary='backend/libshower_tree_v1.so')
     write_json(directory/'manifest.json',dict(record,content_hash=digest(record)))
     backend=verify(output)
     from .native_smoke import run
-    evidence=run(binary);write_json(directory/'smoke.json',evidence)
+    from .packing_verification import run as packing_probe
+    evidence=run(binary);evidence['packing']=packing_probe(backend.library)
+    write_json(directory/'smoke.json',evidence)
     return backend,evidence
 
 
 def verify(output,expected=None):
+    from .native_packing import VERSION
     output=Path(output);manifest=read_json(output/'backend/manifest.json');root=Path(__file__).parent
     if manifest.get('content_hash')!=digest({k:v for k,v in manifest.items() if k!='content_hash'}):raise ValueError('Backend manifest changed')
     if expected is not None and manifest['content_hash']!=expected:raise ValueError('Backend admission identity changed')
     binary=output/'backend/libshower_tree_v1.so'
-    if (manifest['abi']!=1 or manifest['machine']!=platform.machine() or manifest['flags']!=BUILD_FLAGS
+    if (manifest['abi']!=1 or manifest.get('packing')!=VERSION or manifest['machine']!=platform.machine() or manifest['flags']!=BUILD_FLAGS
             or manifest['source_sha256']!=sha(root/'csrc/shower_tree_v1.cpp')
             or manifest['header_sha256']!=sha(root/'csrc/shower_tree_v1.h') or manifest['binary_sha256']!=sha(binary)
             or manifest['dependencies']!=dependencies(binary)):

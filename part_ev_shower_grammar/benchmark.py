@@ -44,7 +44,7 @@ def stream_replay(spec):
 
 def timed_training(model,opt,scaler,iterator,device,*,warmup,steps,windows,audit=True,full128=False,stress_kind='real'):
     if sum(windows)!=steps:raise ValueError('Complete timing windows required')
-    rows=[];history=[];warm=[];window_start=None;window_index=0;count=0
+    rows=[];history=[];warm=[];geometry_samples=[];window_start=None;window_index=0;count=0
     initial_scale=scaler.get_scale();initial_lookahead=opt.step_counter;precision=None;first_fetch=0.;first_hash=None
     for i in range(warmup+steps):
         if R.stopped():raise TimeoutError('Benchmark internal deadline/stop before complete evidence')
@@ -60,6 +60,8 @@ def timed_training(model,opt,scaler,iterator,device,*,warmup,steps,windows,audit
         values,y=R.tensors(raw,device)
         if len(y)!=512:raise ValueError('Timing requires global batch 512')
         result=R.step(model,opt,scaler,values,y,i,audit=audit and i==0)
+        geometry=result.get('diagnostics',{}).get('geometry')
+        if geometry is not None:geometry_samples.append(dict(attempt=i+1,**geometry))
         record={k:v for k,v in result.items() if k not in ('precision','diagnostics')}
         record['attempt']=i+1
         if i==0:precision=result['precision']
@@ -82,7 +84,7 @@ def timed_training(model,opt,scaler,iterator,device,*,warmup,steps,windows,audit
         final_scale=scaler.get_scale(),final_lookahead=opt.step_counter,
         seconds=sum(r['seconds'] for r in rows),elapsed_seconds=time.monotonic()-measured_start,
         skips=sum(r['skipped'] for r in history),global_batch=512,precision=precision,
-        first_fetch_seconds=first_fetch,first_batch_sha256=first_hash)
+        first_fetch_seconds=first_fetch,first_batch_sha256=first_hash,geometry_samples=geometry_samples)
 
 def inference(model,device):
     model.eval();result={}

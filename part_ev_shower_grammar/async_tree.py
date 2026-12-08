@@ -90,16 +90,21 @@ class GeometryExecutor:
             try:cpu=self.backend.build(host.numpy(),hm.numpy())
             finally:self.completed+=1
             stats=dict(cpu_total_seconds=time.monotonic()-begin,
-                build_nanoseconds=sum(s.counters.get('build_nanoseconds',0) for s in cpu.scaffolds if hasattr(s,'counters')),
-                schedule_nanoseconds=sum(s.counters.get('schedule_nanoseconds',0) for s in cpu.scaffolds if hasattr(s,'counters')),
                 native_threads=4,python_thread=threading.get_ident(),events=B,particles=N)
-            internal=sum(s.schedule.vertices for s in cpu.scaffolds)
-            stats.update(internal_nodes=internal,
-                multiway_fraction=sum(len(c)>2 for s in cpu.scaffolds for c in s.children)/max(1,internal),
-                maximum_height=max(s.height[s.root] for s in cpu.scaffolds),
-                maximum_contraction_rounds=max((max((p['round']+1 for p in s.schedule.phases),default=0) for s in cpu.scaffolds),default=0),
-                zero_energy_jets=sum(float(s.vectors[s.root][3])==0 for s in cpu.scaffolds),
-                zero_energy_internal=sum(float(s.vectors[i][3])==0 for s in cpu.scaffolds for i,c in enumerate(s.children) if c))
+            if hasattr(cpu,'host_stats'):
+                # Reading production telemetry must not materialize the lazy
+                # Python scaffolds and accidentally undo the packing speedup.
+                stats.update(cpu.host_stats)
+            else:
+                stats.update(build_nanoseconds=sum(s.counters.get('build_nanoseconds',0) for s in cpu.scaffolds if hasattr(s,'counters')),
+                    schedule_nanoseconds=sum(s.counters.get('schedule_nanoseconds',0) for s in cpu.scaffolds if hasattr(s,'counters')))
+                internal=sum(s.schedule.vertices for s in cpu.scaffolds)
+                stats.update(internal_nodes=internal,
+                    multiway_fraction=sum(len(c)>2 for s in cpu.scaffolds for c in s.children)/max(1,internal),
+                    maximum_height=max(s.height[s.root] for s in cpu.scaffolds),
+                    maximum_contraction_rounds=max((max((p['round']+1 for p in s.schedule.phases),default=0) for s in cpu.scaffolds),default=0),
+                    zero_energy_jets=sum(float(s.vectors[s.root][3])==0 for s in cpu.scaffolds),
+                    zero_energy_internal=sum(float(s.vectors[i][3])==0 for s in cpu.scaffolds for i,c in enumerate(s.children) if c))
             if self.audit_fingerprint:
                 from part_ev_fullscale.protocol import digest
                 import hashlib

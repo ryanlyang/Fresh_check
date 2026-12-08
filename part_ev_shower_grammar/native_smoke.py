@@ -46,23 +46,57 @@ def run(path):
             j=right[key];close(base.physical[i],other.physical[j]);close(base.vectors[i],other.vectors[j])
             assert {tuple(sorted(base.members[c])) for c in base.children[i]}=={tuple(sorted(order[k] for k in other.members[c])) for c in other.children[j]}
     saved=[list(v) for v in a[0].vectors];lib.lists([near],[[1]*4]);assert a[0].vectors==saved
+    # Exercise the compiled per-batch invariant checker independently of the
+    # fast packer; corruption must be rejected before any tensor indexing.
+    n=17;raw=[[rng.uniform(-2,2) for _ in range(3)]+[5.] for _ in range(n)]
+    vf=[x for v in raw for x in v];v=(C.c_double*len(vf))(*vf);m=(C.c_uint8*n)(*[1]*n)
+    valid=(Tree*1)();status=Status()
+    assert lib.call(1,C.sizeof(Tree),1,n,v,m,valid,C.sizeof(valid),4,C.byref(status))==0
+    lib.validate(valid)
+    corruption_cases=0
+    for kind in ('abi','length','used','root','csr','membership','partition','parent','unary','orientation','round','shortcut'):
+        bad=(Tree*1).from_buffer_copy(bytes(valid));t=bad[0]
+        if kind=='abi':t.size=0
+        elif kind=='length':t.n=2147483647
+        elif kind=='used':t.used=0
+        elif kind=='root':t.root=-1
+        elif kind=='csr':t.child_offsets[1]=-1
+        elif kind=='membership':t.membership[0][1]=1
+        elif kind=='partition':t.membership[t.root][0]=0
+        elif kind=='parent':t.parent[0]=-1
+        elif kind=='unary':t.schedule[0].ub=-1
+        elif kind=='orientation':t.schedule[0].o1=1-t.schedule[0].o1
+        elif kind=='round':t.schedule[0].round=16
+        else:t.mode_endpoints[0][0]=-1
+        try:lib.validate(bad)
+        except ValueError:corruption_cases+=1
+        else:raise AssertionError('Native validation accepted corruption: '+kind)
     for raw,mask in [([[float('nan'),0,0,1]],[1]),([[0,0,0,-1]],[1]),([[0,0,0,0]],[0])]:
         try:lib.lists([raw],[mask]);raise AssertionError('Invalid input accepted')
         except ValueError:pass
     status=Status();out=Tree();v=(C.c_double*4)(0,0,0,1);m=(C.c_uint8*1)(1)
     assert lib.call(1,C.sizeof(Tree),1,1,v,m,C.pointer(out),1,1,C.byref(status))==1
     return dict(passed=True,cases=len(cases),abi_bytes=C.sizeof(Tree),max_distance_calls=max_calls,
+                native_validation=True,corruption_cases=corruption_cases,
                 heap_oracle_parity=True,thread_repeatability=True,capacity_errors=True,permutation=True,
                 child_exchange=True,near_ties=True,duplicates=True,holes=True,immutable_outputs=True)
 
 if __name__=='__main__':
-    a=argparse.ArgumentParser();a.add_argument('library');a.add_argument('--emit-fixture',action='store_true');args=a.parse_args()
-    if args.emit_fixture:
+    a=argparse.ArgumentParser();a.add_argument('library')
+    modes=a.add_mutually_exclusive_group();modes.add_argument('--emit-fixture',action='store_true')
+    modes.add_argument('--validate-fixture',action='store_true');args=a.parse_args()
+    if args.validate_fixture:
+        import sys,base64
+        data=base64.b64decode(sys.stdin.read(),validate=True)
+        if not data or len(data)%C.sizeof(Tree):raise ValueError('Invalid native fixture bytes')
+        trees=(Tree*(len(data)//C.sizeof(Tree))).from_buffer_copy(data);Library(args.library).validate(trees)
+        print(json.dumps(dict(passed=True,events=len(trees))))
+    elif args.emit_fixture:
         import sys,base64
         row=json.load(sys.stdin);vectors=row['vectors'];masks=row['mask'];B=len(vectors);N=len(vectors[0]);lib=Library(args.library)
         vf=[x for jet in vectors for v in jet for x in v];mf=[int(x) for jet in masks for x in jet]
         v=(C.c_double*len(vf))(*vf);m=(C.c_uint8*len(mf))(*mf);out=(Tree*B)();status=Status()
         code=lib.call(1,C.sizeof(Tree),B,N,v,m,out,C.sizeof(out),4,C.byref(status))
         if code:raise ValueError(status.message.decode())
-        print(base64.b64encode(bytes(out)).decode())
+        lib.validate(out);print(base64.b64encode(bytes(out)).decode())
     else:print(json.dumps(run(args.library),sort_keys=True))

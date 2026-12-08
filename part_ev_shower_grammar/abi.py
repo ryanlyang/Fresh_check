@@ -28,6 +28,16 @@ class Library:
         self.call=self.lib.shower_tree_batch_v1
         self.call.argtypes=[C.c_uint32,C.c_uint32,C.c_int32,C.c_int32,C.POINTER(C.c_double),C.POINTER(C.c_uint8),
             C.POINTER(Tree),C.c_uint64,C.c_int32,C.POINTER(Status)];self.call.restype=C.c_int32
+        self.validate_call=self.lib.shower_tree_validate_batch_v1
+        self.validate_call.argtypes=[C.c_uint32,C.c_uint32,C.c_int32,C.POINTER(Tree),C.c_uint64,C.POINTER(Status)]
+        self.validate_call.restype=C.c_int32
+
+    def validate(self,trees):
+        if not isinstance(trees,C.Array) or trees._type_ is not Tree or not 1<=len(trees)<=512:
+            raise ValueError('Caller-owned native tree array required')
+        status=Status()
+        code=self.validate_call(1,C.sizeof(Tree),len(trees),trees,C.sizeof(trees),C.byref(status))
+        if code:raise ValueError(f'Native packing validation {code} / jet {status.jet}: {status.message.decode()}')
 
     def arrays(self,vectors,mask,workers=4):
         import numpy as np
@@ -47,6 +57,7 @@ class Library:
         v=(C.c_double*len(flat))(*flat);m=(C.c_uint8*len(mask))(*mask);out=(Tree*B)();status=Status()
         code=self.call(1,C.sizeof(Tree),B,N,v,m,out,C.sizeof(out),workers,C.byref(status))
         if code:raise ValueError(f'Scaffold ABI error {code} / jet {status.jet}: {status.message.decode()}')
+        self.validate(out)
         return [decode(t) for t in out]
 
 

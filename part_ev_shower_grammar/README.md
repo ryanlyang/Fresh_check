@@ -56,8 +56,29 @@ The ABI uses a fixed-width, caller-owned 53,000-byte record per jet, explicit
 version/size, batch/length/capacity and error status. Capacities correspond to
 N<=128. Used slots, CSR, membership partitions, orientations, immutable version
 references and contraction completeness are checked before device gathers.
-The decoder expands the two 64-bit membership words vectorially; it does not
-perform a Python per-member neural calculation.
+The production path reads caller-owned native records as structured arrays and
+constructs packed metadata with vectorized NumPy operations. It does not rebuild
+a Python object, dictionary or adjacency set for each node/event. Membership
+expansion is chunked in groups of at most 32 jets to bound temporary host memory.
+Stable grouping, sentinel indices, power-of-two padding and phase ordering are
+**identical** to the old decoder/packer, including empty reductions. No
+floating-point aggregation or neural arithmetic is changed.
+
+`shower_tree_validate_batch_v1` checks physical CSR/parent/member partitions,
+mode-edge binding, rake/compress selection, immutable versions, orientations,
+aliasing and contraction completeness **on every batch before packing**. These
+checks have moved to compiled code; they have not been disabled or sampled.
+`abi.decode` + `packing.pack` remain independent diagnostic oracles. Lazy scaffold
+views materialize Python trees only for explicit diagnostics/fingerprinting or
+manual-comb fixtures; normal per-batch telemetry reads vectorized native stats.
+
+Preparation and benchmark geometry gates both execute exact all-field parity
+against that legacy path at lengths 1/2/3/17/63/64/65/97/128, plus B=512/N=128,
+three-bank transfer and live-buffer ownership checks. The compiled smoke probe
+also rejects 12 corrupt-record cases. Existing active FP32/AMP whole-model and
+gradient oracles, restart, memory and runtime gates remain mandatory. Independent
+admission rejects missing/failed packing proofs; a green saved summary is still
+not sufficient for dispatch.
 
 Preparation compiles the **frozen** C++ source once into
 `backend/libshower_tree_v1.so`, outside `source/`, with the plan's conservative
@@ -65,6 +86,13 @@ FP flags. Source/header/binary, resolved compiler and banner are recorded.
 Workers do not rebuild or compare an unused current compiler banner. They
 verify the admitted binary, actual dependency closure/hashes, loaded objects,
 machine, ABI and smoke outputs. Library/binary drift fails closed.
+
+The packing execution version is recorded in the backend manifest and raw
+geometry evidence. This correction requires a **fresh prepare -> benchmark ->
+summary -> dispatch pipeline**, new output and newly frozen binary/source; do
+not patch or re-admit the previous campaign using its old runtime evidence.
+Existing frozen Tigris/SPORC campaigns and jobs are unchanged. Keep the same
+queue commands below, selecting a new tag such as `grammar_packfix_<UTC>`.
 
 After native trimming, a dedicated CUDA stream copies retained geometry into
 one of two pinned host slots. A single background future waits on the event
@@ -167,6 +195,16 @@ The benchmark requires:
   profiles; allocated/reserved GPU memory <=90%, process-tree host memory
   <=80% of 128 GiB, finite attempts and <=5% measured scaler skips. Thread
   counts, CPU time/utilization, RSS and cgroup OOM counters are recorded.
+
+`checks.geometry.packing.full_batch_timing` separately reports compiled call,
+compiled validation, vectorized packing and legacy decode/packing CPU times on
+the same synthetic batch. This is not end-to-end training evidence. Real timing
+windows retain compact `geometry_samples` at the existing 1000-attempt diagnostic
+cadence; validation's first-batch geometry includes `native_call_seconds`,
+`native_validation_seconds` and `packing_seconds`. The geometry worker's total
+wall time and exposed join wait remain separately recorded. Summed native
+worker times, overlapping CPU/GPU work and resident-scaffold evaluation must not
+be subtracted as if they were exclusive training-stage timings.
 
 Runtime projection uses the slowest measured training window, all 50 full
 validation checks, worst-of-three restart/selected-weight writes and 30% margin. It does

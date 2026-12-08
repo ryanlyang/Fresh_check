@@ -104,8 +104,15 @@ def admitted():
     checks['math']['independent_readout']=dict(passed=True,explicit_node_edge_pools=True,brute_marginal_readout=True,
         inside_outside_readout=True,maximum_output_ratio=.1,maximum_gradient_ratio=.1)
     checks['geometry']=dict(passed=True,backend_sha256=spec['backend_sha256'],native=dict(passed=True,cases=29,abi_bytes=53000,
-        max_distance_calls=16129,heap_oracle_parity=True,thread_repeatability=True,capacity_errors=True),
+        max_distance_calls=16129,heap_oracle_parity=True,thread_repeatability=True,capacity_errors=True,
+        native_validation=True,corruption_cases=12),
         **{k:True for k in ('permutation','child_exchange','near_ties','duplicates','holes','immutable_outputs')})
+    from part_ev_shower_grammar.native_packing_contract import PACKING_VERSION
+    checks['geometry']['packing']=dict(passed=True,version=PACKING_VERSION,cases=[1,2,3,17,63,64,65,97,128],
+        full_batch=512,exact_metadata=True,legacy_decoder_oracle=True,stable_reduction_order=True,
+        unique_owners=True,three_bulk_banks=True,lazy_diagnostics=True,
+        full_batch_timing=dict(native_call_seconds=.1,native_validation_seconds=.01,vectorized_packing_seconds=.05,
+            legacy_decode_seconds=.2,legacy_packing_seconds=1.,events=512,particles=128))
     checks['overlap']=dict(passed=True,same_compiled_backend=True,backend_sha256=spec['backend_sha256'],
         two_forward_backward=True,scaffold_exact=True,output_ratio=.1,gradient_ratio=.1)
     for suffix,amp in [('fp32',False),('amp',True)]:
@@ -168,7 +175,7 @@ def test_complete_synthetic_admission_and_runtime_arithmetic(admitted):
 @pytest.mark.parametrize('case',['checksum','missing_gate','false_gate','math_case','geometry','overlap','head_gradient',
     'native_bn','precision','fp32_output','stream','restart','scaffold','counter','skip','warmup','window','nan',
     'gpu_oom','host_oom','metric_oom','io_size','finite_reader','profile','missing_pathology','same_input',
-    'walltime','extra_arm','learning'])
+    'walltime','extra_arm','learning','packing','packing_version','packing_timing','native_validation'])
 def test_bad_evidence_cannot_authorize_production(case,admitted):
     row,spec,launch=deepcopy(admitted);m=row['models']['grammar'];c=row['checks']
     if case=='checksum':row['seconds']+=1
@@ -176,6 +183,10 @@ def test_bad_evidence_cannot_authorize_production(case,admitted):
     elif case=='false_gate':c['learning']['passed']=False
     elif case=='math_case':c['math']['cases'].pop()
     elif case=='geometry':c['geometry']['near_ties']=False
+    elif case=='packing':c['geometry']['packing']['exact_metadata']=False
+    elif case=='packing_version':c['geometry']['packing']['version']='unchecked'
+    elif case=='packing_timing':c['geometry']['packing']['full_batch_timing']['vectorized_packing_seconds']=-1.
+    elif case=='native_validation':c['geometry']['native']['native_validation']=False
     elif case=='overlap':c['overlap']['scaffold_exact']=False
     elif case=='head_gradient':c['active_fp32']['maximum_gradient_ratio']=1.1
     elif case=='native_bn':c['identity_fp32']['post_forward_state']['batchnorm_errors'].popitem()

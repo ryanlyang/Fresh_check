@@ -113,7 +113,9 @@ def geometry_checks():
     backend=ACTIVE_BACKEND.get()
     if backend is None or 'content_hash' not in backend.identity:raise ValueError('Real admitted C++ backend required')
     result=run(backend.library.path)
+    from .packing_verification import run as packing_probe
     return dict(passed=True,backend_sha256=backend.identity['content_hash'],native=result,
+        packing=packing_probe(backend.library),
         **{k:result[k] for k in ('permutation','child_exchange','near_ties','duplicates','holes','immutable_outputs')})
 
 def activate_native(model):

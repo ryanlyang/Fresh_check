@@ -1,4 +1,5 @@
 #include "shower_tree_v1.h"
+#include <bitset>
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -175,4 +176,153 @@ extern "C" int32_t shower_tree_batch_v1(uint32_t abi,uint32_t input_size,int32_t
         for(auto&t:threads)t.join();}
     catch(const std::exception&e){return fail(4,-1,e.what());}
     return first;
+}
+
+namespace {
+// The checks previously performed by abi.decode + validate_schedule remain on
+// every production batch. Fixed-size integer/bitset state avoids Python node,
+// event, adjacency-set and version-table reconstruction. This never changes a
+// tree, event order, floating descriptor or reduction plan.
+void validate_tree(const ShowerTree &t) {
+    auto require=[](bool ok,const char *message){if(!ok)throw std::runtime_error(message);};
+    const int n=t.n,I=t.internals;
+    require(t.abi==SHOWER_ABI&&t.size==sizeof(ShowerTree)&&n>=1&&n<=128,
+            "Invalid native output ABI/dimensions");
+    const int T=2*n-1;
+    require(t.used>=n&&t.used<=T&&I==t.used-n&&t.root>=0&&t.root<t.used&&
+            t.edges>=0&&t.edges<=2*n-2&&t.events==std::max(0,I-1)&&
+            t.mode_edges>=0&&t.mode_edges<=std::max(0,2*I-2),"Invalid native output header");
+    require(t.child_offsets[0]==0&&t.child_offsets[T]==t.edges,"Invalid native CSR offsets");
+    bool present[255]={};int referenced[255]={};int leaves=0;
+    for(int v=0;v<T;++v){
+        const uint64_t lo=t.membership[v][0],hi=t.membership[v][1];present[v]=(lo||hi);
+        require((n>=64||!(lo>>n))&&(n>64? (n==128||!(hi>>(n-64))):!hi),
+                "Native membership exceeds particle capacity");
+        if(v<n){
+            const uint64_t expected_lo=v<64?(uint64_t(1)<<v):0;
+            const uint64_t expected_hi=v>=64?(uint64_t(1)<<(v-64)):0;
+            require(!present[v]||(lo==expected_lo&&hi==expected_hi),"Invalid leaf membership");
+            leaves+=present[v];
+        }
+        require(v<t.used||!present[v],"Native padding membership");
+        if(v>=n&&v<t.used)require(present[v],"Unused internal node inside used range");
+        const int begin=t.child_offsets[v],end=t.child_offsets[v+1];
+        require(begin>=0&&begin<=end&&end<=t.edges,"Invalid native CSR bounds");
+        if(v<n)require(begin==end,"Leaf cannot have children");
+        else if(v<t.used)require(end-begin>=2,"Unary/empty physical internal node");
+        else require(begin==end,"Padding cannot have children");
+        if(begin!=end){
+            uint64_t combined_lo=0,combined_hi=0;
+            for(int e=begin;e<end;++e){
+                const int c=t.children[e];
+                require(c>=0&&c<v&&present[c]&&t.parent[c]==v,"Native child/parent bounds");
+                require(!(combined_lo&t.membership[c][0])&&!(combined_hi&t.membership[c][1]),
+                        "Overlapping native children");
+                combined_lo|=t.membership[c][0];combined_hi|=t.membership[c][1];++referenced[c];
+            }
+            require(combined_lo==lo&&combined_hi==hi,"Native membership partition differs");
+        }
+        if(present[v]&&v!=t.root)require(t.parent[v]>=n&&t.parent[v]<t.used,"Native parent outside used range");
+        else require(t.parent[v]==-1,"Root/padding parent sentinel differs");
+    }
+    require(present[t.root]&&leaves>=1&&t.edges==leaves+I-1,"Invalid connected physical tree");
+    for(int v=0;v<T;++v)require(referenced[v]==int(present[v]&&v!=t.root),"Unreferenced/duplicate physical child");
+    if(I==0){
+        require(t.mode_edges==0&&t.events==0&&t.unary_versions==0&&t.final_root_unary==-1,
+                "Malformed empty schedule");return;
+    }
+    const int root=t.root-n;
+    require(root>=0&&root<I&&t.mode_edges>=I-1&&t.unary_versions>=I&&t.unary_versions<=2*I-1,
+            "Invalid schedule capacity/root");
+    std::bitset<128> adj[128],active,removed;
+    std::bitset<256> available,used_edges,used_unary;
+    int unary[128]={};
+    int edge=0;
+    for(int p=n;p<t.used;++p)for(int e=t.child_offsets[p];e<t.child_offsets[p+1];++e){
+        int c=t.children[e];if(c<n)continue;
+        require(edge<I-1&&t.mode_endpoints[edge][0]==p-n&&t.mode_endpoints[edge][1]==c-n,
+                "Initial mode edges differ from physical tree");++edge;
+    }
+    require(edge==I-1,"Missing initial mode edges");
+    for(int v=0;v<I;++v){active.set(v);used_unary.set(v);unary[v]=v;}
+    for(int e=0;e<I-1;++e){
+        int a=t.mode_endpoints[e][0],b=t.mode_endpoints[e][1];
+        require(a>=0&&a<I&&b>=0&&b<I&&a!=b&&!adj[a][b],"Invalid initial mode edge");
+        adj[a].set(b);adj[b].set(a);available.set(e);used_edges.set(e);
+    }
+    int last_order=-1,phases=0;
+    for(int start=0;start<t.events;){
+        int end=start+1;const auto &first=t.schedule[start];
+        require(first.kind==0||first.kind==1,"Unknown contraction phase");
+        while(end<t.events&&t.schedule[end].round==first.round&&t.schedule[end].kind==first.kind)++end;
+        require(first.round>=0&&first.round<16,"Invalid phase round");
+        const int order=2*first.round+first.kind;
+        require(order>last_order&&++phases<=32,"Invalid phase ordering");last_order=order;
+        std::bitset<128> chosen,candidates;
+        for(int k=start;k<end;++k){int b=t.schedule[k].b;
+            require(b>=0&&b<I&&active[b]&&b!=root&&!chosen[b],"Invalid removed vertices");chosen.set(b);}
+        for(int b=0;b<I;++b)if(active[b]&&b!=root&&adj[b].count()==size_t(first.kind?2:1))candidates.set(b);
+        if(first.kind==0)require(chosen==candidates,"Incomplete rake");
+        else{
+            require((chosen&~candidates).none(),"Invalid compression candidates");
+            for(int b=0;b<I;++b){
+                if(chosen[b])require((adj[b]&chosen).none(),"Adjacent compressions");
+                else if(candidates[b])require((adj[b]&chosen).any(),"Nonmaximal compression set");
+            }
+        }
+        int parent_out[128],output_owner[256];std::fill(parent_out,parent_out+128,-1);std::fill(output_owner,output_owner+256,-1);
+        std::bitset<256> new_edges;
+        for(int k=start;k<end;++k){const auto &e=t.schedule[k];int b=e.b,a=e.a,c=e.c;
+            require(a>=0&&a<I&&active[a]&&adj[b][a]&&e.ub==unary[b]&&e.e1>=0&&e.e1<t.mode_edges&&available[e.e1],
+                    "Invalid version/edge reference");
+            require((e.o1==0||e.o1==1)&&(e.o2==0||e.o2==1)&&
+                    t.mode_endpoints[e.e1][0]==(e.o1?b:a)&&t.mode_endpoints[e.e1][1]==(e.o1?a:b),
+                    "First edge orientation");
+            if(first.kind==1){
+                require(c>=0&&c<I&&c!=a&&active[c]&&adj[b][c]&&e.ua==-1&&e.uo==-1&&
+                        e.e2>=0&&e.e2<t.mode_edges&&available[e.e2]&&e.e2!=e.e1,
+                        "Second edge/version reference");
+                require(t.mode_endpoints[e.e2][0]==(e.o2?c:b)&&t.mode_endpoints[e.e2][1]==(e.o2?b:c),"Second edge orientation");
+                require(e.enew>=0&&e.enew<t.mode_edges&&!used_edges[e.enew]&&!new_edges[e.enew]&&
+                        t.mode_endpoints[e.enew][0]==a&&t.mode_endpoints[e.enew][1]==c,
+                        "Overwritten/invalid shortcut version");new_edges.set(e.enew);
+            }else{
+                require(c==-1&&e.e2==-1&&e.enew==-1&&e.ua==unary[a]&&e.uo>=0&&e.uo<t.unary_versions&&!used_unary[e.uo],
+                        "Rake parent/output unary version");
+                require((parent_out[a]<0||parent_out[a]==e.uo)&&(output_owner[e.uo]<0||output_owner[e.uo]==a),
+                        "Aliased rake outputs");parent_out[a]=e.uo;output_owner[e.uo]=a;
+            }
+        }
+        for(int k=start;k<end;++k){const auto &e=t.schedule[k];
+            adj[e.a].reset(e.b);available.reset(e.e1);
+            if(first.kind){adj[e.c].reset(e.b);available.reset(e.e2);used_edges.set(e.enew);}
+            else used_unary.set(e.uo);
+            adj[e.b].reset();active.reset(e.b);removed.set(e.b);
+        }
+        for(int k=start;k<end;++k){const auto &e=t.schedule[k];
+            if(first.kind){require(!adj[e.a][e.c],"Duplicate compression shortcut");adj[e.a].set(e.c);adj[e.c].set(e.a);available.set(e.enew);}
+            else unary[e.a]=e.uo;
+        }
+        start=end;
+    }
+    require(active.count()==1&&active[root]&&removed.count()==size_t(I-1)&&available.none()&&
+            unary[root]==t.final_root_unary&&used_unary.count()==size_t(t.unary_versions)&&
+            used_edges.count()==size_t(t.mode_edges),"Incomplete contraction/version schedule");
+}
+}
+
+extern "C" int32_t shower_tree_validate_batch_v1(uint32_t abi,uint32_t input_size,int32_t batch,
+        const ShowerTree *trees,uint64_t bytes,ShowerStatus *status){
+    if(!status)return 1;
+    *status=ShowerStatus{SHOWER_ABI,sizeof(ShowerStatus),0,-1,{0}};
+    auto fail=[&](int code,int jet,const std::string &message){status->code=code;status->jet=jet;
+        std::strncpy(status->message,message.c_str(),511);return code;};
+    if(abi!=SHOWER_ABI||input_size!=sizeof(ShowerTree)||batch<1||batch>512||!trees||bytes<uint64_t(batch)*sizeof(ShowerTree))
+        return fail(1,-1,"Invalid validation ABI, dimensions, pointers or capacity");
+    for(int j=0;j<batch;++j){try{
+        if(j&&trees[j].n!=trees[0].n)throw std::runtime_error("One trimmed length per batch required");
+        validate_tree(trees[j]);
+    }catch(const std::exception &e){return fail(2,j,e.what());}
+     catch(...){return fail(3,j,"Unknown native validation exception");}}
+    return 0;
 }

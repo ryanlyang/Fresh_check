@@ -24,6 +24,9 @@ uint64_t shower_tree_size_v1(void);
 int32_t shower_tree_batch_v1(uint32_t abi,uint32_t input_size,int32_t batch,int32_t n,
     const double *vectors,const uint8_t *mask,ShowerTree *output,uint64_t output_bytes,
     int32_t workers,ShowerStatus *status);
+/* Validate immutable native output before vectorized packing. No neural arithmetic. */
+int32_t shower_tree_validate_batch_v1(uint32_t abi,uint32_t input_size,int32_t batch,
+    const ShowerTree *trees,uint64_t tree_bytes,ShowerStatus *status);
 #ifdef __cplusplus
 }
 #endif

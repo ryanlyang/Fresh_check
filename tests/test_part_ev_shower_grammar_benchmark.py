@@ -17,11 +17,12 @@ def test_measured_windows_include_fetch_transfer_and_updates(monkeypatch):
     def step(*a,**kw):
         clock[0]+=2.;opt.step_counter=(opt.step_counter+1)%6
         return dict(loss=2.,skipped=0,scale=128.,learning_rate=.001,lookahead=opt.step_counter,
-            gradient_norm=1.,precision={'observed':True},diagnostics=[])
+            gradient_norm=1.,precision={'observed':True},diagnostics={'geometry':{'packing_seconds':.01}})
     monkeypatch.setattr(R,'step',step)
     row=B.timed_training(None,opt,scaler,Stream(),torch.device('cpu'),warmup=1,steps=3,windows=[2,1])
     assert row['seconds']==9. and [w['seconds'] for w in row['windows']]==[6.,3.]
     assert row['first_fetch_seconds']==1. and len(row['attempts'])==3 and len(row['warmup_history'])==1
+    assert row['geometry_samples']==[dict(attempt=i,packing_seconds=.01) for i in range(1,5)]
 
 
 def test_deadline_does_not_publish_complete_evidence(monkeypatch,tmp_path):
