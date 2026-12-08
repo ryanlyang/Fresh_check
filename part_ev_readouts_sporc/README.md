@@ -22,6 +22,11 @@ explicit platform adaptation, not an architecture-isolated comparison.
 
 ## Queue all three on SPORC
 
+For the 2026-12-08 radiation arithmetic correction, use the **single-model fresh
+retry** in [radiation proxy recovery](RADIATION_PROXY_RECOVERY.md). The readouts
+phase-memory port requires new raw traces; it does not retroactively admit old
+benchmarks or fix covariance's separate continuation-counter discrepancy.
+
 First commit/push these changes locally, then pull them on `sporcsubmit`.
 The freezer intentionally rejects uncommitted relevant source. Do not create
 or update the existing RC Python environments.

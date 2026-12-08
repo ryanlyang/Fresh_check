@@ -23,6 +23,14 @@ def input_fixture():
         scope='two 1% ranges from one file per class; bounded sample, not a census or colour/parton inference')
     return row,inventory,contents,yaml
 
+def proxy_fixture():
+    """Synthetic shaped records, not collected physical/GPU evidence."""
+    from part_ev_radiation.proxy_evidence import SCHEMA,CASES
+    return dict(schema=SCHEMA,passed=True,device="synthetic",mass_roundoff_units=0.,gradient_tolerance_ratio=0.,
+        invalid_inputs_rejected=True,independent_value_gradient=True,cases=[dict(batch=b,n=n,layout=l,kind=k,composite=c,
+        finite_gradient=True,nonnegative_mass=True) for b,n,l,k,c in sorted(CASES)])
+
+
 def math_fixture(small=True):
     from part_ev_radiation.verification import collision
     col=collision()
@@ -32,7 +40,7 @@ def math_fixture(small=True):
         independent_scalar_program=True,physical_identities=True,finite_program_gradients=True,gradcheck=True,
         equal_additive_collision=col,normalization_amplitude=dict(passed=True,normalized_patterns_identical=True,
             relative=col['relative'],fixed_axes_single_observed_radiator=True),
-        maximum_value_error=1e-12,maximum_gradient_error=1e-12)
+        maximum_value_error=1e-12,maximum_gradient_error=1e-12,proxy_consistency=proxy_fixture())
 
 def prepared_fixture():
     q,inventory,contents,yaml=input_fixture()

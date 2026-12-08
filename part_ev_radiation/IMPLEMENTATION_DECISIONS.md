@@ -104,3 +104,17 @@ actual production admission, or accuracy/rejection improvements. Independent
 test data remains sealed. Candidate: 202 passed, 1 CUDA-only skip. Neighboring
 class-template/common-origin: 346 passed, 2 CUDA-only skips. Both shell wrappers
 pass syntax checks. See README for the exact queue/review/status commands.
+
+## Causal-proxy arithmetic correction (2026-12-08)
+
+The causal lift and factored mass square now reuse one spatial norm. Previously
+the mass calculation reduced the repacked proxy again, permitting layout-related
+roundoff disagreement at a lightlike boundary. This is a coherent arithmetic
+correction, not a mass clamp or a relaxation of either causality tolerance.
+The shared source changes only future snapshots; frozen campaigns stay intact.
+
+CPU preparation and native mathematical admission now require independent
+proxy/layout/boundary evidence, including gradients and a full 256-by-128 local
+batch. SPORC additionally runs this proof on both CUDA ranks before actual ROOT
+continuation. See [radiation recovery](../part_ev_readouts_sporc/RADIATION_PROXY_RECOVERY.md)
+for the evidence limitations, phase-memory port and fresh pipeline commands.

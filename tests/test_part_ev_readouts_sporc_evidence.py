@@ -7,6 +7,8 @@ from part_ev_readouts_sporc.context import Context
 from part_ev_readouts_sporc.config import REGISTRY,SCHEMA
 from part_ev_readouts_sporc.artifacts import hashed,digest
 from part_ev_readouts_sporc.population import empty_counts
+from part_ev_frontier_sporc.memory_policy import POLICY as MEMORY_POLICY
+from tests._sporc_memory_fixture import attach as attach_memory
 
 
 def population(n):return dict(empty_counts(),jets=n)
@@ -44,7 +46,7 @@ def admitted(request):
     row=deepcopy(native)
     row.update(prepared_evidence_sha256=spec['prepared_evidence_sha256'],schema=SCHEMA,method=method,science_sha256=cfg.science_hash(),parameters=cfg.COUNTS)
     row['runtime']=dict(platform='sporc',resources=cfg.RESOURCES,world_size=2,global_batch=512,tf32=False,cudnn_benchmark=False,
-        nccl_environment={'TORCH_NCCL_ASYNC_ERROR_HANDLING':'1'},gpu=dict(name='NVIDIA A100-PCIE-40GB',driver='fixture',capability=[8,0],
+        memory_lifecycle=deepcopy(MEMORY_POLICY),nccl_environment={'TORCH_NCCL_ASYNC_ERROR_HANDLING':'1'},gpu=dict(name='NVIDIA A100-PCIE-40GB',driver='fixture',capability=[8,0],
             cuda_rng_state_bytes=16,total_memory=40*2**30))
     host=dict(process_tree_hwm_sum=2**30,process_tree_rss=2**30,**{'memory.events':{'oom':0,'oom_kill':0}})
     row['verification_memory']=[dict(rank=i,allocated=2**30,reserved=2*2**30,host=deepcopy(host)) for i in range(2)]
@@ -65,6 +67,7 @@ def admitted(request):
         if arm=='candidate':
             io=m['io'];io.update(restart_write_samples=[.9,1.,.8],weight_write_samples=[.9,1.,.8],restart_seconds=1.,weights_seconds=1.)
             m['finite_file'].update(sidecar_authenticated=True,sidecar_sha256='7'*64,physical_counts=population(100000))
+        attach_memory(m,method,arm)
         row['models'][arm]=m
     names=[r['name'] for r in spec['model_inventories']['candidate']]
     heads=[n for n in names if ctx.model.head_key(n)]
@@ -89,7 +92,7 @@ def admitted(request):
         dict(attempt=i+1,loss=2.,skipped=0,lookahead=i%6,scale=128.,input_sha256='e'*64,validated_checks=int(i>=3)) for i in range(7)])
         for t in ('uninterrupted','repeat','disk','resumed')]
     c['restart']=[dict(passed=True,rank=i,world_size=2,updates=7,full_state=True,validation_transaction=True,
-        diagnostic_validation_interval=4,production_interval_unchanged=20000,trials=deepcopy(trials)) for i in range(2)]
+        diagnostic_validation_interval=4,production_interval_unchanged=20000,trials=deepcopy(trials),memory_lifecycle=deepcopy(MEMORY_POLICY)) for i in range(2)]
     c['stream_replay']=[dict(passed=True,rank=i,world_size=2,real_root_stream=True,splits={s:dict(passed=True,replayed=2,
         private_generator_exact=True,next_input_sha256='e'*64,reference_input_sha256='e'*64,batch=256 if s=='train' else 512,
         workers=1 if s=='train' else 2) for s in ('train','val')}) for i in range(2)]
@@ -97,6 +100,9 @@ def admitted(request):
         exact_restore=True,private_generator_exact=True,first_input_sha256='e'*64,reference_input_sha256='e'*64,max_error=0.,max_tolerance_ratio=0.) for i in range(2)]
     c['profile']=[dict(passed=True,rank=i,world_size=2,backward=True,stages={n:dict(calls=1,cpu_us=1.,device_us=1.)
         for n in ('sporc.forward','sporc.backward','sporc.optimizer')},visible_forward_backward_flops=1,excluded_operations=['fixture']) for i in range(2)]
+    if method=='radiation':
+        from tests._radiation_fixture import proxy_fixture
+        c['proxy_preflight']=[dict(proxy_fixture(),rank=i,device='cuda:'+str(i)) for i in range(2)]
     row['checks']=c
     return ctx,hashed({k:v for k,v in row.items() if k!='content_hash'}),spec,launch
 
@@ -113,6 +119,7 @@ def test_honest_total_can_exceed_eight_and_twenty_days_without_shortening_schedu
     for rank in row['models']['candidate']['training']:
         for w in rank['windows']:w['seconds']*=30
         rank['seconds']*=30;rank['elapsed_seconds']*=30
+    attach_memory(row['models']['candidate'],ctx.config.method,'candidate')
     row=hashed({k:v for k,v in row.items() if k!='content_hash'})
     result=ctx.evidence.summarize(row,spec,launch)
     assert result['passed'],result

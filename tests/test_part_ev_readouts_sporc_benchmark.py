@@ -48,6 +48,33 @@ def test_failed_benchmark_publishes_incomplete_and_can_never_auto_train(tmp_path
     assert not ctx.evidence.summarize(saved,spec,{})['passed']
 
 
+@pytest.mark.parametrize('preflight_passes',(False,True))
+def test_radiation_proxy_preflight_executes_before_root_stream_work(tmp_path,monkeypatch,preflight_passes):
+    from tests._radiation_fixture import proxy_fixture
+    from part_ev_radiation import proxy_checks
+    ctx=Context('radiation');R=ctx.runtime;calls=[]
+    monkeypatch.setattr(R,'root_call',lambda fn,*a:fn())
+    monkeypatch.setattr(R,'all_call',lambda fn,*a:fn())
+    monkeypatch.setattr(R,'gather',lambda value,*a:[value])
+    def preflight(device):
+        calls.append('proxy')
+        if not preflight_passes:raise FloatingPointError('synthetic proxy failure')
+        return proxy_fixture()
+    def metrics():
+        calls.append('metrics')
+        raise RuntimeError('intentional stop before accessing stream')
+    monkeypatch.setattr(proxy_checks,'check',preflight)
+    monkeypatch.setattr(ctx.source('benchmark'),'metric_probe',metrics)
+    spec=dict(content_hash='a'*64,source_sha256='b'*64,data_contents_sha256='c'*64,environment={},prepared_evidence_sha256='e'*64)
+    with pytest.raises((FloatingPointError,RuntimeError)):
+        ctx.benchmark.run(tmp_path,spec,{'content_hash':'d'*64},torch.device('cpu'),0,1,{})
+    saved=ctx.protocol.checked(tmp_path/'benchmark.json')
+    assert calls==(['proxy','metrics'] if preflight_passes else ['proxy'])
+    assert saved['complete'] is False and saved['models']=={}
+    if preflight_passes:assert saved['checks']['proxy_preflight'][0]['rank']==0
+    assert not ctx.evidence.summarize(saved,spec,{})['passed']
+
+
 @pytest.mark.parametrize('method',REGISTRY)
 def test_full_state_contains_both_visible_cuda_generators_without_claiming_gpu_execution(method):
     ctx=Context(method)

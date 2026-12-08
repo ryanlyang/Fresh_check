@@ -14,6 +14,8 @@ from part_ev_screen.precision import model_precision
 from .population import count_scope,counts_from,empty_counts,add_counts,supported
 from .retention import CheckpointStore
 from .diagnostics import memory
+from part_ev_frontier_sporc.memory_lifecycle import Trace,Phase
+from part_ev_frontier_sporc.memory_policy import POLICY as MEMORY_POLICY
 
 
 def create(ctx):
@@ -138,9 +140,24 @@ def create(ctx):
         return R.split_batch(raw,rank,world)
 
     def inference(base,device):
-        # Identical full-model standard-input timings, but no native package's
-        # launch/setup or full-batch training is invoked on one A100.
-        return ctx.source('benchmark').inference(base,device)
+        # Same native fixtures, precision, batches, warmups and timed steps as
+        # the original source. Distinct batch cases no longer share idle cache.
+        native=ctx.source('runtime');base.eval();result={}
+        with torch.no_grad(),model_precision(base,device,training=False):
+            for name,batch,warm,steps in (('throughput',256,10,20),('latency',1,10,100),('full_validation',512,1,3)):
+                with Phase('inference.'+name,base,device,scope='root_only') as mem:
+                    values,truth=native.tensors(native.fixed_batch(batch,128),device)
+                    for _ in range(warm):base(*values)
+                    R.synchronize(device);start=time.monotonic()
+                    with ctx.precision.audit_precision(base,expected_dtype=torch.float32) as trace:
+                        for _ in range(steps):
+                            if R.stopped():raise TimeoutError('Incomplete inference evidence')
+                            if not bool(base(*values).isfinite().all()):raise ValueError('Nonfinite inference')
+                    R.synchronize(device);seconds=time.monotonic()-start
+                    del values,truth
+                result[name]=dict(batch=batch,particles=128,warmup=warm,steps=steps,seconds=seconds,
+                                  precision=trace,memory_phase=mem)
+        return result
 
     def io_probe(base,opt,scaler,state,loaders,output,device,rank,world):
         directory=Path(output)/'probes/io';store=CheckpointStore(directory,'actual_ddp_io');auth=dict(probe='actual_ddp_io')
@@ -222,18 +239,26 @@ def create(ctx):
             def val_iterator():holders['val']=iter(loaders['val'])
             R.root_call(val_iterator,rank,world)
             R.seed_everything(101+rank);cold_seconds=max(R.gather(time.monotonic()-cold,world));torch.cuda.reset_peak_memory_stats(device)
-            timing=measure(base,model,opt,scaler,lambda i:R.all_call(lambda:next(iterator),world),device,rank,world,
-                warmup=20,steps=4200,windows=cfg.POLICY['windows'])
+            trace=Trace(base,device,coordinate=lambda action:R.all_call(action,world))
+            with trace.phase('training'):
+                timing=measure(base,model,opt,scaler,lambda i:R.all_call(lambda:next(iterator),world),device,rank,world,
+                    warmup=20,steps=4200,windows=cfg.POLICY['windows'])
             state=E.initial_state();history=timing['warmup_history']+timing['attempts']
             state.update(step=len(history),train_batches_consumed=len(history),amp_skipped_steps=sum(r['skipped'] for r in history))
             state['successful_updates']=state['step']-state['amp_skipped_steps']
             for update in history:state['physical_train']=add_counts(state['physical_train'],update['physical_counts'])
-            io=io_probe(base,opt,scaler,state,loaders,output,device,rank,world) if arm=='candidate' else None
-            validation=E.validate(base,holders.get('val'),device,rank,world,128000,audit=True)
-            if validation is None:raise TimeoutError('Incomplete streaming validation timing')
+            io=None
+            if arm=='candidate':
+                with trace.phase('checkpoint_io'):
+                    io=io_probe(base,opt,scaler,state,loaders,output,device,rank,world)
+            # validate owns the same entry/exit cleanup used in production.
+            with trace.phase('validation',cleanup=False):
+                validation=E.validate(base,holders.get('val'),device,rank,world,128000,audit=True)
+                if validation is None:raise TimeoutError('Incomplete streaming validation timing')
             if arm=='candidate':ctx.source('verification').activate(base)
             trim=base.mod.trimmer.enabled;base.mod.trimmer.enabled=False
-            stress=measure(base,model,opt,scaler,lambda i:fixed('real',rank,world),device,rank,world,warmup=10,steps=40,windows=[40])
+            with trace.phase('stress'):
+                stress=measure(base,model,opt,scaler,lambda i:fixed('real',rank,world),device,rank,world,warmup=10,steps=40,windows=[40])
             pathological={}
             if arm=='candidate' and cfg.method in ('grammar','frames'):
                 kinds=('tie','comb','mixed') if cfg.method=='grammar' else ('highboost','transition','collinear_low','mixed')
@@ -257,12 +282,18 @@ def create(ctx):
                         pathological[kind]['fp32_validation']=R.root_call(validation_stress,rank,world)
                 finally:
                     if cfg.method=='grammar':base.mod.geometry_executor.backend=backend
-            inf=R.root_call(lambda:inference(base,device),rank,world);base.mod.trimmer.enabled=trim
-            finite=R.root_call(lambda:finite_file(base,spec,output,device),rank,world) if arm=='candidate' else None
-            peak=dict(rank=rank,allocated=torch.cuda.max_memory_allocated(device),reserved=torch.cuda.max_memory_reserved(device),host=memory())
+            with trace.phase('inference'):
+                inf=R.root_call(lambda:inference(base,device),rank,world)
+            base.mod.trimmer.enabled=trim;finite=None
+            if arm=='candidate':
+                with trace.phase('finite_file'):
+                    finite=R.root_call(lambda:finite_file(base,spec,output,device),rank,world)
+            observed=dict(rank=rank,**trace.finish())
+            peak=dict(rank=rank,allocated=observed['final']['peak_allocated'],reserved=observed['final']['peak_reserved'],host=memory())
             return dict(arm=arm,parameters=cfg.COUNTS[arm],initial_parameter_sha256=initial,cold_start_seconds=cold_seconds+max(R.gather(timing['first_fetch_seconds'],world)),
                 training=R.gather(timing,world),stress=R.gather(stress,world),validation=validation,inference=inf,
-                io=io,finite_file=finite,pathological=R.gather(pathological,world),memory=R.gather(peak,world))
+                io=io,finite_file=finite,pathological=R.gather(pathological,world),memory=R.gather(peak,world),
+                memory_trace=R.gather(observed,world))
         finally:
             for loader in loaders.values():shutdown_loader(loader)
             if base is not None:ctx.model.close(base)
@@ -276,8 +307,12 @@ def create(ctx):
             environment_sha256=P.digest(spec['environment']),parameters=cfg.COUNTS,models={},checks={},
             scheduler=dict(benchmark_job=__import__('os').environ.get('SLURM_JOB_ID')),prepared_evidence_sha256=spec['prepared_evidence_sha256'],
             runtime=dict(platform='sporc',resources=cfg.RESOURCES,world_size=world,gpu=gpu,global_batch=512,tf32=False,cudnn_benchmark=False,
+                memory_lifecycle=MEMORY_POLICY,
                 nccl_environment={k:v for k,v in __import__('os').environ.items() if k.startswith(('NCCL_','TORCH_NCCL_'))}))
         try:
+            if cfg.method=='radiation':
+                from part_ev_radiation.proxy_checks import check as proxy_check
+                raw['checks']['proxy_preflight']=R.gather(dict(rank=rank,**R.all_call(lambda:proxy_check(device),world)),world)
             metrics=R.root_call(lambda:ctx.source('benchmark').metric_probe(),rank,world)
             raw_replay=R.root_call(lambda:__import__('part_ev_manybody.benchmark',fromlist=['stream_replay']).stream_replay(spec),rank,world)
             real_cont=real_model_continuation(spec,output,device,rank,world)

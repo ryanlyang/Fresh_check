@@ -26,13 +26,19 @@ def coordinates(vectors,valid,*,composite=False):
     if bool((valid&((norm-energy)>tol*scale)).any()):
         raise FloatingPointError('Spacelike radiation '+('composite' if composite else 'input'))
     lifted=valid&(energy<norm)
-    proxy=torch.cat((p[...,:3],torch.maximum(energy,norm)[...,None]),-1)
+    proxy_energy=torch.maximum(energy,norm)
+    proxy=torch.cat((p[...,:3],proxy_energy[...,None]),-1)
     pt=torch.linalg.vector_norm(p[...,:2],dim=-1)
     finite(proxy,'causal proxy');finite(pt,'transverse momentum')
     usable=valid&(pt>=C['minimum_pt'])
     safe=torch.where(usable[...,None],proxy,dummy)
-    mass2=(safe[...,3]-torch.linalg.vector_norm(safe[...,:3],dim=-1))*(
-           safe[...,3]+torch.linalg.vector_norm(safe[...,:3],dim=-1))
+    # Reuse the norm that defined the causal lift. Repacking changes strides;
+    # a second reduction may round one ULP higher at a lightlike boundary.
+    # Using the original norm also keeps lift and mass derivatives coherent.
+    # This is not a mass clamp: materially spacelike inputs were rejected above.
+    safe_energy=torch.where(usable,proxy_energy,torch.ones_like(energy))
+    safe_norm=torch.where(usable,norm,torch.ones_like(norm))
+    mass2=(safe_energy-safe_norm)*(safe_energy+safe_norm)
     if bool((mass2<0).any()):raise FloatingPointError('Negative proxy mass square')
     finite(mass2,'mass square')
     transverse2=safe[...,0].square()+safe[...,1].square()+mass2

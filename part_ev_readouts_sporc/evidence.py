@@ -5,6 +5,8 @@ from part_ev_fullscale.protocol import digest
 from part_ev_state_compare.identity import validate_post_forward_state
 from .population import empty_counts,add_counts,supported
 from .config import SCHEMA,ALLOCATION,head_key
+from part_ev_frontier_sporc.memory_policy import POLICY as MEMORY_POLICY
+from part_ev_frontier_sporc.memory_evidence import validate as validate_memory
 
 
 def require(value,message):
@@ -36,6 +38,7 @@ def create(ctx):
 
     def checks(row,spec):
         expected={'native','stream_replay','actual_model_continuation','identity_fp32','identity_amp','distributed','failures','learning','restart','profile'}
+        if cfg.method=='radiation':expected.add('proxy_preflight')
         require(set(row)==expected,'Complete native plus distributed gate inventory')
         names={p['name'] for p in spec['model_inventories']['candidate']}
         heads={n for n in names if head_key(cfg.method,n)}
@@ -80,7 +83,8 @@ def create(ctx):
         for proof in row['restart']:
             require(proof['passed'] is True and proof['world_size']==2 and proof['updates']==7 and proof['full_state'] is True
                 and proof['validation_transaction'] is True and proof['diagnostic_validation_interval']==4
-                and proof['production_interval_unchanged']==20000,'Complete DDP state and isolated validation commit')
+                and proof['production_interval_unchanged']==20000 and proof.get('memory_lifecycle')==MEMORY_POLICY,
+                'Complete DDP state and isolated validation commit with production memory lifecycle')
             trials=proof['trials'];require([r['trial'] for r in trials]==['uninterrupted','repeat','disk','resumed'],'All immediate/disk/rolling trials')
             reference=trials[0]['updates']
             for trial in trials:
@@ -148,12 +152,18 @@ def create(ctx):
         runtime=row['runtime'];gpu=runtime['gpu']
         require(runtime['platform']=='sporc' and runtime['resources']==cfg.RESOURCES and runtime['world_size']==2
             and runtime['global_batch']==512 and runtime['tf32'] is False and runtime['cudnn_benchmark'] is False
-            and runtime['nccl_environment']=={'TORCH_NCCL_ASYNC_ERROR_HANDLING':'1'}
+            and runtime['nccl_environment']=={'TORCH_NCCL_ASYNC_ERROR_HANDLING':'1'} and runtime.get('memory_lifecycle')==MEMORY_POLICY
             and 'A100' in gpu['name'] and gpu['capability']==[8,0] and positive(gpu['total_memory'])
             and type(gpu['cuda_rng_state_bytes']) is int and gpu['cuda_rng_state_bytes']>0,'Actual same-node two-A100 execution identity')
         require(row.get('prepared_evidence_sha256')==spec['prepared_evidence_sha256'],'Prepared input/audit evidence binding')
         from .preparation import validate as validate_prepared
         validate_prepared(ctx,spec)
+        if cfg.method=='radiation':
+            from part_ev_radiation.proxy_evidence import validate as validate_proxy
+            proofs=row['checks']['proxy_preflight'];ranks(proofs)
+            for proof in proofs:
+                require(str(proof.get('device','')).startswith('cuda'),'Actual CUDA proxy preflight required')
+                validate_proxy(proof)
         checks(row['checks'],spec)
         require(set(row['models'])=={'control','candidate'},'Disposable native plus candidate timing required')
         for arm,m in row['models'].items():
@@ -172,6 +182,7 @@ def create(ctx):
             ranks(m['memory']);host([r['host'] for r in m['memory']])
             for record in m['memory']:
                 require(0<record['allocated']<=record['reserved']<=.9*gpu['total_memory'],'Actual allocated/reserved GPU headroom')
+            validate_memory(m,cfg.method,arm,gpu['total_memory'])
             for t in m['training']:
                 require(all(w['reserved_after']<=.9*gpu['total_memory'] for w in t['windows']),'Reserved per-window GPU ceiling')
         ranks(row['verification_memory']);host([r['host'] for r in row['verification_memory']])
@@ -218,12 +229,16 @@ def create(ctx):
             metric=max(r['checks']['metrics']['seconds'] for r in row['checks']['native'])
             evaluation=max(5000000/128000*(v['seconds']-v['metric_seconds']),50*f['processing_seconds'])
             evaluation+=50*(f['write_seconds']+f['read_seconds'])+io['weights_load_seconds']+metric
+            file_phase=max(p['seconds'] for r in m['memory_trace'] for p in r['phases'] if p['name']=='finite_file')
+            file_overhead=max(0.,file_phase-f['processing_seconds']-f['write_seconds']-f['read_seconds'])
+            evaluation+=50*file_overhead
             evaluate_hours=math.ceil(1.30*evaluation/3600)
             require(evaluate_hours<=launch['max_evaluate_hours'],'Measured full evaluation exceeds reviewed ceiling')
             result.update(passed=True,recommendation=dict(arm='candidate',parameters=cfg.COUNTS['candidate'],train_hours=192,
                 estimated_total_train_hours=hours,estimated_allocations_no_replay=max(1,math.ceil(total/(191*3600))),
                 evaluate_hours=evaluate_hours,train_compute_seconds=compute,validation_seconds=validation,write_seconds=writes,
-                cold_start_seconds=m['cold_start_seconds'],seconds_per_attempt=step,evaluation_seconds=evaluation,margin=1.30,
+                cold_start_seconds=m['cold_start_seconds'],seconds_per_attempt=step,evaluation_seconds=evaluation,
+                evaluation_phase_overhead_seconds=50*file_overhead,margin=1.30,
                 total_estimate_includes_replay=False,requires_continuation_expected=hours>191,
                 note='192h is an allocation cap, not total-runtime prediction. Planned stop 1h early. Full schedule unchanged; queue, stalls and future replay excluded.'))
         except (KeyError,TypeError,ValueError,OverflowError,ZeroDivisionError,AssertionError) as exc:

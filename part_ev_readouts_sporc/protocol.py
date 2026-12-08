@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from . import artifacts as A
 from .config import SCHEMA,ALLOCATION,REGISTRY
 
-SOURCE_PACKAGES=('part_ev_readouts_sporc','part_ev_origin_tracking','part_ev_radiation','part_ev_covariance','part_ev_ideas_sporc','part_ev_shower_grammar',
+SOURCE_PACKAGES=('part_ev_frontier_sporc','part_ev_readouts_sporc','part_ev_origin_tracking','part_ev_radiation','part_ev_covariance','part_ev_ideas_sporc','part_ev_shower_grammar',
     'part_ev_class_template','part_ev_manybody','part_ev_reference_frames','part_ev_fullscale',
     'part_ev_state_compare','part_ev_state_speed','part_ev_message_study','part_layerwise_screen',
     'part_ev_screen','part_ev_gpu_scaling','part_ev_state_fullscale')

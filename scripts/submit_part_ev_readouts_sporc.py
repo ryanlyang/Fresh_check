@@ -10,6 +10,7 @@ import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from part_ev_readouts_sporc.context import Context
 from part_ev_readouts_sporc.config import ALLOCATION,MINUTES,REGISTRY,SUBMISSION_ORDER
+from part_ev_frontier_sporc.memory_policy import POLICY as MEMORY_POLICY
 
 ROOT=Path(__file__).resolve().parents[1]
 
@@ -64,6 +65,7 @@ def launch(a):
     print(json.dumps(dict(model=cfg.method,title=cfg.title,parameters=cfg.COUNTS['candidate'],resources=cfg.RESOURCES,
         output=str(a.output),data=intended['data'],tasks=[cfg.TASK],allocation=ALLOCATION,phases_minutes=MINUTES,
         automatic_production=a.mode=='pipeline',full_trainings=1,reverse_submission_order=SUBMISSION_ORDER,
+        memory_lifecycle=MEMORY_POLICY,
         prospective_required_gib=(cfg.budget()+cfg.POLICY['reserve_bytes'])/2**30,
         currently_available_gib=shutil.disk_usage(ROOT).free/2**30,
         dirty_relevant_source=S.dirty_relevant(ROOT),environment_checked=intended['environment'] is not None,

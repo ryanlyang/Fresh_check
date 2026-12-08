@@ -17,6 +17,7 @@ from .antenna import tile,PAIRS
 from .oracle import core,scalar_kernels
 from .model import build_model,head_key
 from . import runtime as R
+from .proxy_checks import check as proxy_check
 
 KINDS=('ordinary','coincident','duplicate','masked','soft','null_pt','roundoff')
 
@@ -106,7 +107,8 @@ def math_checks(device,*,small=False):
         if abs(dot-actual)>1e-12:raise ValueError('Null Minkowski/cylinder identity')
     return dict(passed=True,cases=cases,independent_scalar_program=True,physical_identities=True,
         finite_program_gradients=True,gradcheck=True,equal_additive_collision=col,
-        normalization_amplitude=amplitude_probe(device),maximum_value_error=worst,maximum_gradient_error=gworst)
+        normalization_amplitude=amplitude_probe(device),maximum_value_error=worst,maximum_gradient_error=gworst,
+        proxy_consistency=proxy_check(device))
 
 def activate(model):
     with torch.no_grad():

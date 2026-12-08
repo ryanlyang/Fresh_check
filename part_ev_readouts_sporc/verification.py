@@ -11,6 +11,8 @@ from part_ev_screen.data import batch_fingerprint
 from part_ev_screen.precision import model_precision
 from part_ev_state_compare.identity import state_inventory,exact_state,post_forward_state
 from .retention import CheckpointStore
+from part_ev_frontier_sporc.memory_lifecycle import Phase
+from part_ev_frontier_sporc.memory_policy import POLICY as MEMORY_POLICY
 
 
 def create(ctx):
@@ -228,7 +230,8 @@ def create(ctx):
                         selected=store.root/'selected/check_01.pt';atomic_torch_save(dict(model=S.cpu_copy(base.state_dict())),selected)
                         check=store.root/'validation/check_01.json';P.write(check,P.hashed(dict(check=1,accuracy=accuracy,fixture='isolated_ddp')))
                         return dict(file='selected/check_01.pt',sha256=P.sha(selected),check_sha256=P.sha(check),accuracy=accuracy)
-                    selected=R.root_call(validate_root,rank,world)
+                    with Phase('validation_probe',base,device,coordinate=lambda action:R.all_call(action,world)):
+                        selected=R.root_call(validate_root,rank,world)
                     state.update(validated_checks=1,validation_batches_consumed=1,phase='train',best_check=1,best_accuracy=selected['accuracy'],
                         best_file=selected['file'],best_checkpoint_sha256=selected['sha256'],
                         physical_validation=dict(empty_population(),jets=8//world),checks=[dict(file='validation/check_01.json',sha256=selected['check_sha256'])])
@@ -247,7 +250,7 @@ def create(ctx):
                     input_sha256=batch_fingerprint(raw),validated_checks=state['validated_checks']))
             trials.append(dict(trial=trial,exact_restore=True,validation_transaction=True,updates=rows,**errors))
         return dict(passed=True,rank=rank,world_size=world,updates=7,full_state=True,validation_transaction=True,
-            diagnostic_validation_interval=4,production_interval_unchanged=20000,trials=trials)
+            diagnostic_validation_interval=4,production_interval_unchanged=20000,trials=trials,memory_lifecycle=MEMORY_POLICY)
 
     def native_proofs(spec,output,device,rank,world,raw_replay,real_continuation,metrics):
         V=ctx.source('verification');B=ctx.source('benchmark');local_s=ctx.source('restart');checks={}

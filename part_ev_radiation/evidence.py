@@ -1,5 +1,6 @@
 """Torch-free, independent admission arithmetic over authenticated raw evidence."""
 import math
+from .proxy_evidence import validate as validate_proxy
 from .config import SCHEMA,COUNTS,POLICY,PARITY,PLATFORM,IDENTITY_POLICY
 from part_ev_fullscale.protocol import digest
 from part_ev_state_compare.identity import validate_post_forward_state
@@ -44,6 +45,7 @@ def physics(row,events,*,supported=False):
 
 
 def validate_cpu_math(row):
+    validate_proxy(row.get('proxy_consistency',{}))
     expected={(n,k) for n in (1,3) for k in
               ('ordinary','coincident','duplicate','masked','soft','null_pt','roundoff')}
     require(row.get('passed') is True and len(row.get('cases',[]))==len(expected)
@@ -115,6 +117,7 @@ def validate_checks(checks,spec):
     require(set(checks)==CHECKS and all(r.get('passed') is True for r in checks.values()),
             'Complete mandatory correctness/restart/health coverage')
     math_row=checks['math']
+    validate_proxy(math_row.get('proxy_consistency',{}))
     require({(r['n'],r['kind']) for r in math_row['cases']}==
             {(n,k) for n in (1,2,3,7,17,128) for k in
              ('ordinary','coincident','duplicate','masked','soft','null_pt','roundoff')},
