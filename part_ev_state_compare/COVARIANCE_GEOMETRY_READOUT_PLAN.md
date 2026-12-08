@@ -4,6 +4,13 @@ Recorded: 2026-12-07. **Implementation specification only.**
 This document implements no model, submits no jobs, changes no environment or
 campaign and opens no independent test data.
 
+Implementation status (2026-12-07): the independent `part_ev_covariance` model,
+benchmark/admission and initially queued automatic candidate dispatcher are
+implemented. See [queue instructions and verification](../part_ev_covariance/README.md)
+and [documented decisions](../part_ev_covariance/IMPLEMENTATION_DECISIONS.md).
+This specification is not GPU admission or a demonstrated classification gain.
+No jobs were submitted during implementation.
+
 Starting hypothesis:
 [the four-candidate overview](CONFIGURATION_TRACKING_RADIATION_COVARIANCE_OVERVIEW.md).
 Target: one independent candidate on one Tigris GH200 with the unchanged full
