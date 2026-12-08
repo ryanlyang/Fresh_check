@@ -4,6 +4,10 @@ For the phase-boundary allocator correction and fresh retry commands, see
 [MEMORY_LIFECYCLE.md](MEMORY_LIFECYCLE.md). Old frozen campaigns/evidence are
 unchanged; the 90% memory ceiling and scientific recipe are not relaxed.
 
+The SPORC frames counter-selection correction is described in the
+"Frames control/candidate counter selection" section below. Use a fresh snapshot;
+pulling changes does not patch already queued campaigns.
+
 This adds SPORC duplicates of the **full, noncompact, all-eight LW State-EV**
 candidates: shower grammar, distributional class-template matching, factorized
 many-particle interactions, and state-adaptive physical frames. It does not
@@ -219,3 +223,60 @@ Local CPU tests can verify model math, state/transaction logic, real Gloo
 coordination and rejection gates. They **cannot** establish CUDA AMP/SyncBN,
 A100 memory, x86_64 native backend or Slurm feasibility. Those remain the
 remote preparation/benchmark admission checks. No job is submitted by tests.
+
+## Frames control/candidate counter selection
+
+The original frames benchmark `22218687` failed in validation of the disposable
+native control with `Missing physical forward counters`. Validation selected the
+counter requirement from the campaign's `frames` label, even though that model
+was the native `control` arm and had no physical-frame pathway.
+
+Streaming validation, finite-file benchmarking and final evaluation now use
+the same actual-arm predicate that training already used:
+
+```python
+cfg.method == 'frames' and model.study_architecture == 'frames'
+```
+
+The native control records its exact jet population without requiring nonexistent
+frame observations. The real frame candidate still requires every physical
+counter, correct event totals, and the unchanged physical-support admission
+rules. Missing/partial counters and incorrect populations remain fatal. Neither
+the physical model nor numerical tolerances, full backbone, recipe, batch sizes,
+eight-day allocation policy or other method implementations are changed.
+
+Focused CPU regression tests execute the actual full native control and frame
+candidate on a 512-jet validation batch, prove the candidate still rejects lost
+instrumentation, and test both streaming/finite-file paths with missing, partial
+and incorrect counter fixtures. No external dataset or independent test data
+is opened. Actual A100/SyncBatchNorm admission remains a remote benchmark check.
+
+Local verification for this correction: **234 frontier tests passed, 2 skipped**
+(including all 13 focused counter regressions); **44 adjacent native frame-model
+and evidence tests passed**. The skips are unavailable real CUDA allocator and
+CPU/Gloo transport checks, not successful GPU/DDP evidence. Bash syntax and diff
+checks passed. No jobs, RC environments or existing campaign artifacts changed.
+
+After committing/pushing locally, preview a fresh pipeline on **sporcsubmit**:
+
+```bash
+cd /home/ryreu/atlas/Fresh_check
+git pull --ff-only
+FRAMES_COUNTERFIX="${PWD}/checkpoints/part_ev_frontier_sporc/frames_counterfix_$(date -u +%Y%m%dT%H%M%SZ)"
+bash sbatch/submit_part_ev_frontier_sporc.sh \
+  --mode plan --model frames --output "${FRAMES_COUNTERFIX}"
+```
+
+Then, in the same terminal, submit when the preview is correct:
+
+```bash
+bash sbatch/submit_part_ev_frontier_sporc.sh \
+  --mode pipeline --model frames --output "${FRAMES_COUNTERFIX}" --reviewed
+squeue --me -o '%.18i %.44j %.12T %.12l %R'
+```
+
+The fresh snapshot includes the existing phase-boundary memory correction as
+well as this counter fix. It queues prepare -> benchmark -> summary -> dispatch;
+production is submitted only after fresh admission passes. Old evidence and
+currently queued/running snapshots remain untouched. Do not rerun only the old
+summary: the original benchmark stopped before completing its required work.

@@ -195,7 +195,8 @@ def create(ctx):
                 if R.stopped():raise TimeoutError('Incomplete finite-file evidence')
                 xs,y=R.tensors(batch,device);R.input_health(xs,device,1)
                 with count_scope() as counts:pred=base(*xs).float()
-                physical=add_counts(physical,counts_from(counts,len(y),candidate=cfg.method=='frames'))
+                physical=add_counts(physical,counts_from(counts,len(y),
+                    candidate=cfg.method=='frames' and base.study_architecture=='frames'))
                 if not bool(pred.isfinite().all()):raise ValueError('Nonfinite finite-file predictions')
                 scores.append(pred.cpu().numpy());labels.append(y.cpu().numpy())
         processing=time.monotonic()-start;a,y=np.concatenate(scores),np.concatenate(labels)

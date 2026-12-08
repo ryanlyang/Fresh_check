@@ -54,7 +54,8 @@ def create(ctx):
                         with count_scope() as counters,ctx.observations.collect(i==0) as observed,(
                             audit_precision(base,expected_dtype=torch.float32) if audit and i==0 else nullcontext()) as trace:
                             pred=base(*xs).float()
-                        physical=add_counts(physical,counts_from(counters,len(y),candidate=cfg.method=='frames'))
+                        physical=add_counts(physical,counts_from(counters,len(y),
+                            candidate=cfg.method=='frames' and base.study_architecture=='frames'))
                         if len(y)!=512 or not bool(pred.isfinite().all()):raise ValueError('Invalid FP32 global validation')
                         if i==0:diagnostics=observed;precision=trace
                         scores.append(pred.cpu().numpy());labels.append(y.cpu().numpy())
@@ -368,7 +369,8 @@ def create(ctx):
                                 if R.stopped():raise SystemExit(75)
                                 xs,y=R.tensors(batch,device);R.input_health(xs,device,1)
                                 with count_scope() as counters:pred=model(*xs).float()
-                                physical=add_counts(physical,counts_from(counters,len(y),candidate=cfg.method=='frames'))
+                                physical=add_counts(physical,counts_from(counters,len(y),
+                                    candidate=cfg.method=='frames' and model.study_architecture=='frames'))
                                 if not bool(pred.isfinite().all()):raise ValueError('Nonfinite evaluation')
                                 scores.append(pred.cpu().numpy());labels.append(y.cpu().numpy())
                                 del xs,y,pred
