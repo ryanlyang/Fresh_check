@@ -3,7 +3,7 @@ from pathlib import Path
 from part_ev_depth_identity.protocol import canonical,checked,digest,read,sha,verify_inventory,write_new
 
 SCHEMA='covariance_sporc_continuation_diagnostic_v1'
-POLICY=dict(default_partition='tier3',allowed_partitions=['tier3','debug'],walltime_seconds=3600,
+POLICY=dict(default_partition='tier3',allowed_partitions=['tier3','debug'],walltime_seconds=7200,
     shutdown_margin_seconds=300,gpus=2,gpu_type='a100',cpus=8,host_memory_gib=128,threads=2,
     local_batch=256,global_batch=512,workers=1,seed=101,prefix_updates=3,continuation_updates=3,
     maximum_optimizer_attempts_per_rank=54,
@@ -11,6 +11,7 @@ POLICY=dict(default_partition='tier3',allowed_partitions=['tier3','debug'],wallt
     trials=['uninterrupted','same_model_memory','rebuilt_memory','rebuilt_disk','fresh_uninterrupted'],
     retained_probe='optional_read_only_supplemental_reference_and_repeat_not_original_uninterrupted',
     retained_traced_followup='bounded_two_trials_only_if_any_low_retained_comparison_fails_original_rules',
+    durable_core_report='authenticated_low_and_traced_before_optional_retained',
     threshold=.99,threshold_dtype='torch.float64',max_threshold_examples=32,
     checkpoint_budget_bytes=128*2**20,json_file_budget_bytes=32*2**20,
     output_budget_bytes=512*2**20,maximum_files=96,
@@ -131,4 +132,37 @@ def review(output):
                 raise ValueError('Conditional retained tracing coverage changed')
             if row['retained'].get('traced_followup'):
                 for trial in row['retained']['traced_followup']['trials']:verify(trial)
+    return report
+
+
+def review_core(output):
+    """Authenticate finished mandatory phases without blessing optional work."""
+    plan=load_plan(output);output=canonical(output);report=checked(output/'core_report.json')
+    if (report.get('schema')!=SCHEMA or report.get('campaign_sha256')!=plan['campaign_sha256']
+        or report.get('policy')!=POLICY or report.get('complete') is not False or report.get('core_complete') is not True
+        or any(report.get(k) is not False for k in ('authorizes_training','authorizes_benchmark_retry','changes_tolerances','changes_comparison_rules'))
+        or [r.get('rank') for r in report.get('ranks',[])]!=[0,1]):
+        raise ValueError('Incomplete/mismatched core diagnostic report')
+    def verify(ref):
+        name=ref['file']
+        if Path(name).name!=name or not name.endswith('.json') or sha(output/name)!=ref['sha256']:
+            raise ValueError('Core evidence file/hash changed')
+        row=checked(output/name)
+        if any(row.get(k) is not False for k in ('authorizes_training','authorizes_benchmark_retry','changes_tolerances','changes_comparison_rules')):
+            raise ValueError('Core evidence must never grant admission')
+        return row
+    for rank in report['ranks']:
+        row=verify(rank)
+        if (row.get('rank')!=rank['rank'] or row.get('world_size')!=2 or row.get('complete') is not False
+            or row.get('core_complete') is not True or 'A100' not in row.get('runtime',{}).get('gpu',{}).get('name','')
+            or row.get('runtime',{}).get('gpu',{}).get('capability')!=[8,0]
+            or [p.get('phase') for p in row.get('phases',[])]!=['low','traced']):
+            raise ValueError('Incomplete actual two-A100 core diagnostic')
+        for phase in row['phases']:
+            if [t.get('trial') for t in phase.get('trials',[])]!=POLICY['trials']:
+                raise ValueError('Incomplete core continuation trial inventory')
+            for trial in phase['trials']:
+                leaf=verify(trial)
+                if leaf.get('rank')!=rank['rank'] or leaf.get('phase')!=phase['phase'] or leaf.get('trial')!=trial['trial']:
+                    raise ValueError('Core trial identity changed')
     return report

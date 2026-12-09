@@ -1,5 +1,42 @@
 # Radiation proxy arithmetic and SPORC phase-memory retry
 
+## Subsequent full-capacity AMP stress correction (2026-12-09)
+
+The proxy-fix retry `radiation_proxyfix_20261208T155257Z` passed mathematics,
+FP32/AMP identity, active gradients, boundaries and failure-detection gates.
+Benchmark **22219141** then failed in adversarial stress. Its old error combined
+an AMP skip and physical direction failures into one message, so the saved log
+does not identify which condition triggered. Summary 22219142 correctly refused
+incomplete evidence and dispatch 22219143 was cancelled.
+
+The stress helper previously called a fresh GradScaler once per case and called
+even one initial overflow "did not settle", without any actual calibration.
+Fresh source now uses at most 32 full-capacity pilots per case. Before each
+pilot and before the measured update it restores model parameters/buffers,
+Ranger/RAdam/Lookahead, native modes/trimmer counters and Python/NumPy/CPU/CUDA
+RNG exactly. Successful pilot updates are discarded. Only a calibrated lower
+loss scale is retained; this cannot train an unstable case into a passing one.
+
+Every pilot is logged and authenticated by independent admission. Skipped pilots
+must leave parameters and optimizer exactly unchanged and halve the scale in
+the normal way. The measured update is separate and still must have **zero
+skips**, finite loss/gradients and valid physical health. Direction failures,
+invalid forwards, collapsed-axis violations, persistent overflow and measured
+skips remain hard failures, now with the case and reason in the log. Peak memory
+includes calibration. Production initialization/AMP behavior and the real-stream
+timing skip ceiling are unchanged; no retry samples are filtered from timing.
+
+This shared scientific probe applies to new Tigris and SPORC radiation snapshots.
+It does not change either platform's queued/running frozen jobs or covariance's
+separate stress/comparison logic. It is an engineering correction for an
+unsettled-scaler test, not evidence that the observed GPU failure was necessarily
+an overflow or that remote admission will now pass.
+
+Use the fresh pipeline command below with a **new tag**, such as
+`radiation_ampstress_$(date -u +%Y%m%dT%H%M%SZ)`. Do not re-summary or patch the
+old proxy-fix output. The dependent dispatch remains gated on all new raw
+evidence. No jobs are submitted during local implementation.
+
 This is a fresh benchmark/pipeline retry, not a re-summary of the failed run.
 Do not edit or reuse `radiation_20261208T041126Z` or its frozen source. Its
 benchmark 22218894 failed during actual-model ROOT continuation with
@@ -88,8 +125,11 @@ submitting exactly one candidate train/evaluate/report chain. Benchmark Slurm
 completion or a saved green summary alone is insufficient. The disposable
 native control is benchmark-only, not an extra full training.
 
-Production requests two same-node A100s for an **8-day allocation**, not a claim
-that the full run fits in eight days. The full seed-101/batch-512/Ranger
+Fresh radiation production requests two same-node A100s for a **156-hour
+allocation (6 days 12 hours)**, not a claim that the full run fits within it.
+The same limit applies to reviewed resumes of this new campaign. The one-hour
+shutdown margin remains, giving a planned compute window of about 155 hours.
+The full seed-101/batch-512/Ranger
 1,000,000-attempt/50-check schedule is unchanged. A planned stop exits 75 with a
 complete restart; use the existing reviewed full-state resume procedure. No
 automatic shortened training, evaluation of incomplete training, or weights-only

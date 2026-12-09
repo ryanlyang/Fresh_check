@@ -22,7 +22,7 @@ the actual FP64 comparison, not an approximate FP32 stand-in.
 ## What runs
 
 One **tier3** allocation, **two same-node A100s**, 8 CPUs, 128 GiB host RAM,
-**one-hour walltime** with a five-minute stop margin. `--partition debug` is an
+**two-hour walltime** with a five-minute stop margin. `--partition debug` is an
 explicit optional alternative; there is no automatic partition fallback.
 The benchmark's exact frozen SPORC source and recorded interpreter supply the
 full all-eight noncompact candidate, SyncBatchNorm, Ranger/Lookahead/RAdam,
@@ -31,7 +31,7 @@ batch 256, with one loader worker and two CPU threads per rank. No data inputs
 or labels are changed; validation/test payloads are not opened.
 The entire job has a hard maximum of **54 optimizer attempts per rank**, including
 the optional retained follow-up. These are disposable probe updates, not a new
-full training or control run. The hour is an allocation cap, not a measured runtime promise. Slow ROOT I/O or
+full training or control run. Two hours is an allocation cap, not a measured runtime promise. Slow ROOT I/O or
 a deadline can leave partial trial reports; no phase is silently dropped to
 claim completion.
 
@@ -110,6 +110,30 @@ means evidence collection finished, **not** that comparisons passed. Its review
 authenticates referenced files. Inspect input equality, exact restore results,
 all changed categories, first differences and threshold details before deciding
 whether the issue is an engineering bug, ordinary CUDA variability, or both.
+
+### Deadline retry and durable mandatory evidence (2026-12-09)
+
+Diagnostic **22219241** hit its safe deadline during the optional retained donor
+anchor trials, after completing the low and traced phases. This is a diagnostic
+time-budget failure, not a demonstrated new model or restoration failure.
+Its existing trial JSONs remain untouched and potentially useful; its error
+records still correctly say incomplete/no admission.
+
+New diagnostic snapshots request **02:00:00** and publish authenticated
+`core_rank_0.json`, `core_rank_1.json` and `core_report.json` immediately after
+the mandatory low/traced phases, before optional old-anchor work. Review checks
+both rank files and every referenced trial hash/identity. A core report explicitly
+declares `core_complete=true`, **`complete=false`**, and all four authority/change
+flags false. If optional work later fails, review displays the durable core plus
+the error; it does not manufacture an overall completed or passing diagnostic.
+The final report still requires the original complete trial inventory, including
+any required retained traced follow-up. No numerical comparison, saturation
+counter, exact restore check, attempt/storage cap or tolerance is weakened.
+
+Use a fresh output such as `continuation_deadlinefix_<UTC>` with the same frozen
+donor, not a new covariance benchmark/production run. The command below discovers
+that donor from benchmark 22218902. The requested partition must permit the full
+two-hour diagnostic; no shorter debug request or automatic fallback is hidden.
 
 Instrumentation adds synchronization and CPU copies. Neither mode recreates
 the original allocator/kernel/prefetch history. A clean small diagnostic cannot

@@ -12,6 +12,21 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from part_ev_covariance_continuation import protocol as P
 
 
+def publish_core(output,plan,R,rank,world,phases,runtime,attempts,elapsed):
+    """Durable evidence before optional old-anchor repeats; never admission."""
+    authority=dict(authorizes_training=False,authorizes_benchmark_retry=False,changes_tolerances=False,changes_comparison_rules=False)
+    name=f'core_rank_{rank}.json'
+    R.all_call(lambda:P.write_result(output,name,dict(complete=False,core_complete=True,rank=rank,world_size=world,
+        phases=phases,runtime=runtime,optimizer_attempts=attempts,elapsed_seconds=elapsed,**authority)),world)
+    rows=R.gather(dict(rank=rank,file=name,sha256=P.sha(output/name)),world)
+    report=dict(schema=P.SCHEMA,complete=False,core_complete=True,campaign=plan['campaign'],
+        campaign_sha256=plan['campaign_sha256'],policy=P.POLICY,ranks=rows,**authority,
+        note='Mandatory low/traced trials collected; optional retained work and overall diagnostic are not yet complete. '
+             'Numerical mismatches are findings, not permission to change restart rules or submit production.')
+    R.root_call(lambda:P.write_result(output,'core_report.json',report),rank,world)
+    if rank==0:print(json.dumps(dict(stage='covariance_core_published',complete=False,core_complete=True)),flush=True)
+
+
 def diagnostic(output):
     output=P.canonical(output);started=time.monotonic();plan=P.load_plan(output);campaign=Path(plan['campaign'])
     if Path(P.__file__).resolve()!=output/'source/part_ev_covariance_continuation/protocol.py':
@@ -53,6 +68,11 @@ def diagnostic(output):
         for traced in (False,True):
             stop();print(json.dumps(dict(stage='covariance_continuation',rank=rank,traced=traced)),flush=True)
             phases.append(experiment.phase(traced))
+        runtime=dict(gpu=gpu,torch=torch.__version__,cuda=torch.version.cuda,tf32=torch.backends.cuda.matmul.allow_tf32,
+            cudnn_benchmark=torch.backends.cudnn.benchmark,cudnn_deterministic=torch.backends.cudnn.deterministic,
+            deterministic_algorithms=torch.are_deterministic_algorithms_enabled(),
+            nccl_environment={k:v for k,v in os.environ.items() if k.startswith(('NCCL_','TORCH_NCCL_'))})
+        publish_core(output,plan,R,rank,world,phases,runtime,experiment.attempts,time.monotonic()-started)
         retained=None;key='probes/actual_root_resume.pt'
         if key in plan['artifacts']:
             retained=experiment.retained(campaign/key,plan['artifacts'][key])
@@ -60,10 +80,6 @@ def diagnostic(output):
             retained['traced_followup_required']=needs_trace
             retained['traced_followup']=experiment.retained(campaign/key,plan['artifacts'][key],traced=True) if needs_trace else None
         R.all_call(lambda:P.load_plan(output),world)  # Recheck immutable donor + diagnostic source.
-        runtime=dict(gpu=gpu,torch=torch.__version__,cuda=torch.version.cuda,tf32=torch.backends.cuda.matmul.allow_tf32,
-            cudnn_benchmark=torch.backends.cudnn.benchmark,cudnn_deterministic=torch.backends.cudnn.deterministic,
-            deterministic_algorithms=torch.are_deterministic_algorithms_enabled(),
-            nccl_environment={k:v for k,v in os.environ.items() if k.startswith(('NCCL_','TORCH_NCCL_'))})
         old=P.checked(campaign/'benchmark.json').get('runtime',{}) if (campaign/'benchmark.json').exists() else {}
         rank_result=dict(complete=True,rank=rank,world_size=world,phases=phases,retained=retained,runtime=runtime,
             optimizer_attempts=experiment.attempts,
@@ -97,6 +113,8 @@ def review(output):
     if (output/'report.json').exists():print(json.dumps(P.review(output),indent=2))
     else:
         print('No complete report. Inspect partial trial JSONs and logs; no admission.')
+        if (output/'core_report.json').exists():
+            print(json.dumps(P.review_core(output),indent=2))
         for error in sorted(output.glob('error_rank_*.json')):print(json.dumps(P.checked(error),indent=2))
 
 

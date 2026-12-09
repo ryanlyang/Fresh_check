@@ -4,7 +4,7 @@ from types import SimpleNamespace
 from part_ev_fullscale.protocol import digest
 from part_ev_state_compare.identity import validate_post_forward_state
 from .population import empty_counts,add_counts,supported
-from .config import SCHEMA,ALLOCATION,head_key
+from .config import SCHEMA,head_key
 from part_ev_frontier_sporc.memory_policy import POLICY as MEMORY_POLICY
 from part_ev_frontier_sporc.memory_evidence import validate as validate_memory
 
@@ -17,6 +17,7 @@ def hash_string(value):return isinstance(value,str) and len(value)==64 and all(c
 
 
 def create(ctx):
+    ALLOCATION=ctx.config.ALLOCATION
     cfg=ctx.config;native=ctx.native_evidence
     def population(row,events):
         value=add_counts(empty_counts(),row)
@@ -234,13 +235,14 @@ def create(ctx):
             evaluation+=50*file_overhead
             evaluate_hours=math.ceil(1.30*evaluation/3600)
             require(evaluate_hours<=launch['max_evaluate_hours'],'Measured full evaluation exceeds reviewed ceiling')
-            result.update(passed=True,recommendation=dict(arm='candidate',parameters=cfg.COUNTS['candidate'],train_hours=192,
-                estimated_total_train_hours=hours,estimated_allocations_no_replay=max(1,math.ceil(total/(191*3600))),
+            train_hours=ALLOCATION['train_hours'];usable_hours=train_hours-ALLOCATION['shutdown_margin_seconds']/3600
+            result.update(passed=True,recommendation=dict(arm='candidate',parameters=cfg.COUNTS['candidate'],train_hours=train_hours,
+                estimated_total_train_hours=hours,estimated_allocations_no_replay=max(1,math.ceil(total/(usable_hours*3600))),
                 evaluate_hours=evaluate_hours,train_compute_seconds=compute,validation_seconds=validation,write_seconds=writes,
                 cold_start_seconds=m['cold_start_seconds'],seconds_per_attempt=step,evaluation_seconds=evaluation,
                 evaluation_phase_overhead_seconds=50*file_overhead,margin=1.30,
-                total_estimate_includes_replay=False,requires_continuation_expected=hours>191,
-                note='192h is an allocation cap, not total-runtime prediction. Planned stop 1h early. Full schedule unchanged; queue, stalls and future replay excluded.'))
+                total_estimate_includes_replay=False,requires_continuation_expected=hours>usable_hours,
+                note=f'{train_hours}h is an allocation cap, not total-runtime prediction. Planned stop 1h early. Full schedule unchanged; queue, stalls and future replay excluded.'))
         except (KeyError,TypeError,ValueError,OverflowError,ZeroDivisionError,AssertionError) as exc:
             result['failures'].append(f'{type(exc).__name__}: {exc}')
         return result

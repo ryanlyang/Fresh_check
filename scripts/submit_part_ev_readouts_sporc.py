@@ -9,7 +9,7 @@ import shutil
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from part_ev_readouts_sporc.context import Context
-from part_ev_readouts_sporc.config import ALLOCATION,MINUTES,REGISTRY,SUBMISSION_ORDER
+from part_ev_readouts_sporc.config import MINUTES,REGISTRY,SUBMISSION_ORDER
 from part_ev_frontier_sporc.memory_policy import POLICY as MEMORY_POLICY
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -45,17 +45,36 @@ def proposal(a,ctx,*,inspect_environment=True):
         env=json.loads(S.command([python,'-B',ROOT/'scripts/run_part_ev_readouts_sporc.py',
             '--phase','inspect','--model',cfg.method],env=S.environment(python,ROOT)))
     return dict(schema=cfg.SCHEMA,method=cfg.method,science_sha256=cfg.science_hash(),repo=str(ROOT),output=str(a.output),
-        platform='sporc',resources=cfg.RESOURCES,policy=cfg.POLICY,tasks=[cfg.TASK],allocation=ALLOCATION,
+        platform='sporc',resources=cfg.RESOURCES,policy=cfg.POLICY,tasks=[cfg.TASK],allocation=cfg.ALLOCATION,
         python=python,environment=env,data=str(a.data.resolve()),account=a.account,auto_production=a.mode=='pipeline',
         max_evaluate_hours=a.max_evaluate_hours,storage_policy='owned_remaining_no_foreign_reservations_v1',reservation_bytes=cfg.budget())
 
 
+def frozen_controller(output):
+    """Authenticate old snapshots, then let THEIR worker enforce their policy.
+
+    A new live allocation default must not reinterpret an existing campaign or
+    make its original reviewed resume/status commands unusable.
+    """
+    from part_ev_readouts_sporc import artifacts as A
+    output=Path(output).resolve(strict=True);saved=A.checked(output/'launch.json')
+    method=saved.get('method')
+    if method not in REGISTRY:raise ValueError('Unknown frozen SPORC method')
+    cfg=Context(method).config
+    if (saved.get('schema')!=cfg.SCHEMA or saved.get('platform')!='sporc' or saved.get('output')!=str(output)
+        or output.parent!=Path(saved['repo']).resolve()/'checkpoints/part_ev_readouts_sporc'
+        or saved.get('source_sha256')!=A.verify_snapshot(output)
+        or Path(saved['python']).resolve()!=Path(cfg.RESOURCES['python']).resolve()
+        or not (output/'source/scripts/run_part_ev_readouts_sporc.py').is_file()):
+        raise ValueError('Frozen SPORC controller source/location/interpreter changed')
+    return saved
+
+
 def launch(a):
     if a.mode in ('review','dispatch','resume','status','reconcile'):
-        from part_ev_readouts_sporc.artifacts import checked
-        saved=checked(a.output/'launch.json');method=saved['method']
+        saved=frozen_controller(a.output);method=saved['method']
         if a.model is not None and a.model!=method:raise ValueError('Do not replace frozen model identity')
-        ctx=Context(method);P=ctx.protocol;S=ctx.submission;saved=P.load_launch(a.output)
+        ctx=Context(method);S=ctx.submission
         argv=[saved['python'],'-B',a.output/'source/scripts/run_part_ev_readouts_sporc.py','--phase',a.mode,'--output',a.output]
         if a.reviewed:argv.append('--reviewed')
         if a.use_previous:argv.append('--use-previous')
@@ -63,13 +82,13 @@ def launch(a):
         print(S.command(argv,env=S.environment(saved['python'],a.output/'source')));return
     ctx=Context(a.model);cfg=ctx.config;P=ctx.protocol;S=ctx.submission;intended=proposal(a,ctx)
     print(json.dumps(dict(model=cfg.method,title=cfg.title,parameters=cfg.COUNTS['candidate'],resources=cfg.RESOURCES,
-        output=str(a.output),data=intended['data'],tasks=[cfg.TASK],allocation=ALLOCATION,phases_minutes=MINUTES,
+        output=str(a.output),data=intended['data'],tasks=[cfg.TASK],allocation=cfg.ALLOCATION,phases_minutes=MINUTES,
         automatic_production=a.mode=='pipeline',full_trainings=1,reverse_submission_order=SUBMISSION_ORDER,
         memory_lifecycle=MEMORY_POLICY,
         prospective_required_gib=(cfg.budget()+cfg.POLICY['reserve_bytes'])/2**30,
         currently_available_gib=shutil.disk_usage(ROOT).free/2**30,
         dirty_relevant_source=S.dirty_relevant(ROOT),environment_checked=intended['environment'] is not None,
-        note='Fixed 192h allocation; honest measured total estimate retained. Incomplete exit 75 requires reviewed resume, not weights-only restart.'),indent=2))
+        note=f'Fixed {cfg.ALLOCATION["train_hours"]}h allocation; honest measured total estimate retained. Incomplete exit 75 requires reviewed resume, not weights-only restart.'),indent=2))
     if a.mode=='plan':print('Read-only. No files/jobs changed. Existing Tigris pipelines untouched.');return
     if intended['environment'] is None:raise ValueError('Queue on x86_64 Linux SPORC with its existing interpreter')
     phases=['prepare','benchmark','summary']+(['dispatch'] if a.mode=='pipeline' else [])

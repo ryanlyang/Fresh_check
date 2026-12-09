@@ -64,7 +64,7 @@ def test_retained_probe_binding_detects_donor_mutation(tmp_path,campaign):
 @pytest.mark.parametrize('partition',('tier3','debug'))
 def test_one_short_two_a100_request_no_dispatch_or_production(partition,tmp_path):
     command=S.request(tmp_path,'reu-aisocial',partition)
-    for item in ('--partition='+partition,'--gres=gpu:a100:2','--time=01:00:00','--mem=128G','--cpus-per-task=8','--no-requeue'):
+    for item in ('--partition='+partition,'--gres=gpu:a100:2','--time=02:00:00','--mem=128G','--cpus-per-task=8','--no-requeue'):
         assert item in command
     assert not any(v.startswith(('--array','--dependency')) for v in command)
     assert all(P.POLICY[k] is False for k in ('authorizes_training','authorizes_benchmark_retry','changes_tolerances','changes_comparison_rules'))

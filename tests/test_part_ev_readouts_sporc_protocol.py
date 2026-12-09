@@ -22,7 +22,7 @@ def launch_fixture(tmp_path,method='origin'):
     (output/'source').mkdir(parents=True);(output/'source/fixture.py').write_text('# synthetic authority test only\n')
     manifest=A.inventory(output/'source');A.write(output/'source_manifest.json',manifest)
     row=A.hashed(dict(schema=cfg.SCHEMA,method=method,science_sha256=cfg.science_hash(),output=str(output.resolve()),repo=str(tmp_path.resolve()),
-        platform='sporc',resources=cfg.RESOURCES,policy=cfg.POLICY,tasks=[cfg.TASK],allocation=ALLOCATION,source_sha256=A.digest(manifest),
+        platform='sporc',resources=cfg.RESOURCES,policy=cfg.POLICY,tasks=[cfg.TASK],allocation=cfg.ALLOCATION,source_sha256=A.digest(manifest),
         storage_policy='owned_remaining_no_foreign_reservations_v1',auto_production=True,max_evaluate_hours=24,
         python=cfg.RESOURCES['python'],environment={},data=str(tmp_path/'data'),account='reu-aisocial'))
     A.write(output/'launch.json',row);return ctx,output,row
@@ -68,7 +68,7 @@ def test_prepare_keeps_native_seed_capacity_and_sealed_inventory(monkeypatch,tmp
     row=P.prepare(output)
     assert calls==[dict(include_test=False,check_entries=True)]
     assert row['parameters']==ctx.config.COUNTS and row['recipes']['ranger_full_v1']['total_steps']==1000000
-    assert row['allocation']['train_hours']==192 and row['authorizes_training'] is False
+    assert row['allocation']['train_hours']==ctx.config.ALLOCATION['train_hours'] and row['authorizes_training'] is False
     assert len(row['model_inventories']['candidate'])>len(row['model_inventories']['control'])
     assert set(row['initial_parameter_sha256'])=={'control','candidate'}
 
@@ -115,9 +115,10 @@ def test_submitting_ambiguous_ack_records_unknown_and_never_blindly_retries(tmp_
     assert len(calls)==1 and A.read(output/'pipeline_submissions.json')[0]['status']=='unknown'
 
 
-def terminal_fixture(tmp_path,monkeypatch):
-    ctx,output,launch=launch_fixture(tmp_path);P=ctx.protocol;S=ctx.submission
-    plan=A.hashed(dict(authorizes_training=True,tasks=[ctx.config.TASK],allocation=ALLOCATION,recommendation=dict(train_hours=192,evaluate_hours=4)))
+def terminal_fixture(tmp_path,monkeypatch,method='origin'):
+    ctx,output,launch=launch_fixture(tmp_path,method);P=ctx.protocol;S=ctx.submission
+    plan=A.hashed(dict(authorizes_training=True,tasks=[ctx.config.TASK],allocation=ctx.config.ALLOCATION,
+        recommendation=dict(train_hours=ctx.config.ALLOCATION['train_hours'],evaluate_hours=4)))
     monkeypatch.setattr(P,'load_launch',lambda *a,**kw:launch)
     monkeypatch.setattr(P,'load_production',lambda *a,**kw:plan)
     monkeypatch.setattr(P,'check_storage',lambda *a,**kw:None)
@@ -135,11 +136,13 @@ def terminal_fixture(tmp_path,monkeypatch):
     return ctx,output,plan,calls
 
 
-def test_reviewed_continuation_submits_only_one_new_192h_chain(monkeypatch,tmp_path):
-    ctx,output,plan,calls=terminal_fixture(tmp_path,monkeypatch)
+@pytest.mark.parametrize('method',REGISTRY)
+def test_reviewed_continuation_submits_one_chain_with_frozen_allocation(monkeypatch,tmp_path,method):
+    ctx,output,plan,calls=terminal_fixture(tmp_path,monkeypatch,method)
     row=ctx.submission.resume(output)
-    assert row['train_allocation_hours']==192 and len(calls)==3
-    assert '--time=11520' in calls[0] and '--gres=gpu:a100:2' in calls[0]
+    hours=156 if method=='radiation' else 192
+    assert row['train_allocation_hours']==hours and len(calls)==3
+    assert '--time='+str(hours*60) in calls[0] and '--gres=gpu:a100:2' in calls[0]
     assert any(x.startswith('--dependency=afterok:') for x in calls[1])
 
 

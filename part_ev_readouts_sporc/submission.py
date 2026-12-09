@@ -9,13 +9,14 @@ import shutil
 import subprocess
 import tarfile
 from types import SimpleNamespace
-from .config import MINUTES,ALLOCATION
+from .config import MINUTES
 
 
 
 
 def create(ctx):
     cfg=ctx.config;P=ctx.protocol;POLICY=cfg.POLICY;PLATFORM=cfg.RESOURCES;SCHEMA=cfg.SCHEMA;TASK=cfg.TASK
+    ALLOCATION=cfg.ALLOCATION
     science_hash=cfg.science_hash;budget=cfg.budget
     JOB_ID=r'[1-9][0-9]*'
     TERMINAL={'COMPLETED','FAILED','CANCELLED','TIMEOUT','OUT_OF_MEMORY','NODE_FAIL','PREEMPTED','BOOT_FAIL','DEADLINE','REVOKED'}
@@ -47,8 +48,10 @@ def create(ctx):
         if phase in ('train','evaluate'):
             if plan is None or plan.get('authorizes_training') is not True or plan.get('tasks')!=[TASK]:
                 raise ValueError('Unadmitted production request')
-            minutes=60*(192 if phase=='train' else plan['recommendation']['evaluate_hours'])
-            if plan.get('allocation')!=ALLOCATION:raise ValueError('Eight-day allocation authority changed')
+            minutes=60*(ALLOCATION['train_hours'] if phase=='train' else plan['recommendation']['evaluate_hours'])
+            if plan.get('allocation')!=ALLOCATION:raise ValueError('Frozen allocation authority changed')
+            if phase=='train' and plan['recommendation']['train_hours']!=ALLOCATION['train_hours']:
+                raise ValueError('Recommendation differs from frozen train allocation')
         else:
             if phase not in MINUTES:raise ValueError('Unknown phase')
             minutes=MINUTES[phase]
@@ -277,7 +280,7 @@ def create(ctx):
                 previous=submit_one(output,launch,phase,prefix=f'resume_{number:03d}',plan=plan,
                     dependency=None if previous is None else 'afterok:'+previous)
                 jobs[phase]=previous
-            return dict(status='resume_submitted',jobs=jobs,train_allocation_hours=192,use_previous=use_previous)
+            return dict(status='resume_submitted',jobs=jobs,train_allocation_hours=ALLOCATION['train_hours'],use_previous=use_previous)
     
     def scheduler_user():
         import pwd

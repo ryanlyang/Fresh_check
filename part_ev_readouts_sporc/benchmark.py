@@ -1,4 +1,4 @@
-"""Two-A100 evidence; estimates are not truncated to the eight-day allocation."""
+"""Two-A100 evidence; total estimates are never truncated to allocation limits."""
 from copy import deepcopy
 from contextlib import nullcontext
 import gc

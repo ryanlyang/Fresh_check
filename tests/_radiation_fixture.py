@@ -115,6 +115,13 @@ def complete_admission_fixture():
                     memory=dict(allocated=2*2**30,reserved=3*2**30,
                         host=dict(process_tree_hwm_sum=256*2**20,process_tree_rss=128*2**20)))
                for k in ('duplicate','coincident','soft','null_pt','roundoff')])
+    from part_ev_radiation.stress_policy import VERSION,MAX_ATTEMPTS
+    for case in checks['adversarial_stress']['cases']:
+        case['calibration']=dict(version=VERSION,enabled=True,maximum_attempts=MAX_ATTEMPTS,
+            initial_scale=128.,measured_scale=128.,exact_case_restoration=True,only_scale_changed=True,
+            retained_pilot_updates=0,history=[dict(attempt=1,loss=2.,skipped=0,scale_before=128.,scale_after=128.,
+                gradient_norm=1.,direction_failures=0,lookahead_before=0,lookahead_after=1,exact_restore=True,
+                optimizer_unchanged_on_skip=False)])
     checks['retention'].update(two_generations=True,atomic_pointer=True,orphan_reconciled=True,
         validation_selection_transaction=True,completion_idempotent=True,
         validation_crash_points=['before_payload','after_payload','before_pointer','after_pointer','after_reclaim'])

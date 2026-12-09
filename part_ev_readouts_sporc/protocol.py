@@ -6,7 +6,7 @@ import shutil
 import sys
 from types import SimpleNamespace
 from . import artifacts as A
-from .config import SCHEMA,ALLOCATION,REGISTRY
+from .config import SCHEMA,REGISTRY
 
 SOURCE_PACKAGES=('part_ev_frontier_sporc','part_ev_readouts_sporc','part_ev_origin_tracking','part_ev_radiation','part_ev_covariance','part_ev_ideas_sporc','part_ev_shower_grammar',
     'part_ev_class_template','part_ev_manybody','part_ev_reference_frames','part_ev_fullscale',
@@ -26,7 +26,7 @@ def source_allowed(name):
 
 
 def create(ctx):
-    cfg=ctx.config
+    cfg=ctx.config;ALLOCATION=cfg.ALLOCATION
     def load_launch(output,*,worker=False):
         output=Path(output).resolve(strict=True);row=A.checked(output/'launch.json')
         fixed=dict(schema=SCHEMA,method=cfg.method,science_sha256=cfg.science_hash(),output=str(output),

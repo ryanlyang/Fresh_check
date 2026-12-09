@@ -16,13 +16,14 @@ def script(name):
 
 @pytest.mark.parametrize('method',REGISTRY)
 @pytest.mark.parametrize('estimate',(12,192,600))
-def test_192_hour_train_not_a_falsified_total_estimate(method,estimate):
+def test_frozen_train_allocation_not_a_falsified_total_estimate(method,estimate):
     ctx=Context(method);P=ctx.protocol;S=ctx.submission
-    plan=dict(authorizes_training=True,tasks=[ctx.config.TASK],allocation=deepcopy(ALLOCATION),
-        recommendation=dict(train_hours=192,estimated_total_train_hours=estimate,evaluate_hours=4))
+    hours=156 if method=='radiation' else 192
+    plan=dict(authorizes_training=True,tasks=[ctx.config.TASK],allocation=deepcopy(ctx.config.ALLOCATION),
+        recommendation=dict(train_hours=hours,estimated_total_train_hours=estimate,evaluate_hours=4))
     launch={'account':'reu-aisocial'}
     argv=S.request(Path('/owned'),launch,'train',plan=plan)
-    assert '--time=11520' in argv and '--gres=gpu:a100:2' in argv and '--signal=B:TERM@3600' in argv
+    assert '--time='+str(hours*60) in argv and '--gres=gpu:a100:2' in argv and '--signal=B:TERM@3600' in argv
     assert '--partition=tier3' in argv and '--mem=128G' in argv and '--no-requeue' in argv
     assert '--cpus-per-task='+str(16 if method=='grammar' else 8) in argv
     evaluate=S.request(Path('/owned'),launch,'evaluate',plan=plan,dependency='afterok:123')
@@ -56,7 +57,7 @@ def test_preview_proposal_is_read_only_and_no_controls(method,tmp_path,monkeypat
     args=cli.parse(['--mode','plan','--model',method,'--output',str(output)])
     ctx=Context(method);proposal=cli.proposal(args,ctx,inspect_environment=False)
     assert not output.exists() and proposal['environment'] is None
-    assert proposal['tasks']==[ctx.config.TASK] and proposal['allocation']==ALLOCATION
+    assert proposal['tasks']==[ctx.config.TASK] and proposal['allocation']==ctx.config.ALLOCATION
     assert proposal['platform']=='sporc' and proposal['resources']['gpus']==2
     assert SUBMISSION_ORDER==('origin','radiation','covariance')
 
@@ -98,3 +99,43 @@ def test_dispatch_requires_substantive_admission_not_summary_completion(monkeypa
     monkeypatch.setattr(P,'production_spec',lambda *a:(_ for _ in ()).throw(ValueError('Benchmark not admitted')))
     with pytest.raises(ValueError,match='not admitted'):ctx.submission.dispatch(tmp_path)
     assert not list(tmp_path.glob('*submissions.json'))
+
+
+def test_radiation_allocation_is_156_hours_without_mutating_other_defaults():
+    from part_ev_readouts_sporc.config import allocation_for
+    radiation=Context('radiation').config
+    assert radiation.ALLOCATION['train_hours']==156 and radiation.POLICY['train_allocation_hours']==156
+    assert radiation.SCIENCE['allocation']==radiation.ALLOCATION
+    assert radiation.recipe()['total_steps']==1000000 and radiation.recipe()['global_batch_size']==512
+    for method in ('origin','covariance'):
+        assert Context(method).config.ALLOCATION['train_hours']==192
+    assert ALLOCATION['train_hours']==192
+    changed=allocation_for('radiation');changed['train_hours']=1
+    assert allocation_for('radiation')['train_hours']==156
+
+
+def test_radiation_train_rejects_mismatched_allocation_recommendation():
+    ctx=Context('radiation');plan=dict(authorizes_training=True,tasks=[ctx.config.TASK],
+        allocation=ctx.config.ALLOCATION,recommendation=dict(train_hours=192,evaluate_hours=4))
+    with pytest.raises(ValueError,match='Recommendation'):
+        ctx.submission.request(Path('/owned'),{'account':'a'},'train',plan=plan)
+
+
+@pytest.mark.parametrize('mode',['review','status','dispatch','resume'])
+def test_live_controller_delegates_old_192_hour_radiation_to_authenticated_frozen_worker(tmp_path,monkeypatch,mode):
+    from part_ev_readouts_sporc import artifacts as A
+    cli=script('submit_part_ev_readouts_sporc');ctx=Context('radiation');output=tmp_path/'checkpoints/part_ev_readouts_sporc/old'
+    worker=output/'source/scripts/run_part_ev_readouts_sporc.py';worker.parent.mkdir(parents=True)
+    worker.write_text('# old immutable worker enforces its own 192h policy\n')
+    manifest=A.inventory(output/'source');A.write(output/'source_manifest.json',manifest)
+    saved=A.hashed(dict(schema=ctx.config.SCHEMA,method='radiation',platform='sporc',repo=str(tmp_path),
+        output=str(output),source_sha256=A.digest(manifest),python=ctx.config.RESOURCES['python'],allocation=ALLOCATION))
+    A.write(output/'launch.json',saved);calls=[]
+    monkeypatch.setattr(cli,'Context',lambda method:ctx)
+    monkeypatch.setattr(ctx.protocol,'load_launch',lambda *a,**kw:(_ for _ in ()).throw(AssertionError('Must not reinterpret old science')))
+    monkeypatch.setattr(ctx.submission,'command',lambda argv,**kw:calls.append(argv) or 'FROZEN_OK')
+    args=['--mode',mode,'--output',str(output)]+(['--reviewed'] if mode in ('dispatch','resume') else [])
+    cli.launch(cli.parse(args));assert worker in calls[0] and mode in calls[0]
+    assert A.checked(output/'launch.json')['allocation']['train_hours']==192
+    worker.write_text('# changed')
+    with pytest.raises(ValueError,match='Frozen source'):cli.launch(cli.parse(args))

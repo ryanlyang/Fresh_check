@@ -46,7 +46,7 @@ def parse(argv=None):
 def request(output, account, partition='tier3'):
     return ['sbatch', '--parsable', '--job-name=evcov_continue', '--partition='+partition,
             '--account='+account, '--nodes=1', '--ntasks=1', '--cpus-per-task=8',
-            '--mem=128G', '--gres=gpu:a100:2', '--time=01:00:00',
+            '--mem=128G', '--gres=gpu:a100:2', '--time=02:00:00',
             '--signal=B:USR1@300', '--no-requeue', '--export=ALL',
             '--output='+str(output/'logs/%x_%j.out'), '--error='+str(output/'logs/%x_%j.err'),
             str(output/'source/sbatch/run_part_ev_covariance_continuation.sh'), str(output)]
@@ -65,7 +65,7 @@ def check_partition(partition='tier3'):
         raise ValueError('Cannot parse requested MaxTime')
     d, h, m, s = (int(v or 0) for v in match.groups())
     if d*86400+h*3600+m*60+s < P.POLICY['walltime_seconds']:
-        raise ValueError('Partition does not allow the one-hour diagnostic')
+        raise ValueError('Partition does not allow the two-hour diagnostic')
 
 
 def launch(args):
@@ -82,7 +82,7 @@ def launch(args):
     if args.output.exists():
         raise FileExistsError('Output already exists; inspect its ledger before retrying')
     spec, settings, artifacts = P.donor(args.campaign)
-    print('One '+args.partition+' diagnostic: 2 same-node A100s, 8 CPUs, 128 GiB RAM, 01:00:00 walltime.')
+    print('One '+args.partition+' diagnostic: 2 same-node A100s, 8 CPUs, 128 GiB RAM, 02:00:00 walltime.')
     print('Real train ROOT stream, full Ranger/AMP, six-update reference plus bounded repeat/restoration trials; low and traced modes.')
     print('No production/admission, no tolerance changes; optional retained donor probe is read-only.')
     if args.mode == 'plan':

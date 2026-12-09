@@ -190,6 +190,7 @@ def failures(device):
 
 def adversarial_stress(device,*,events=512,particles=128):
     from .diagnostics import memory
+    from .stress_calibration import measured_step
     model,opt,scaler=R.fresh('radiation',device,trim=False);activate(model);rows=[]
     for index,kind in enumerate(('duplicate','coincident','soft','null_pt','roundoff')):
         if R.stopped():raise TimeoutError('Incomplete adversarial physical stress')
@@ -197,16 +198,14 @@ def adversarial_stress(device,*,events=512,particles=128):
         values,y=R.tensors(R.fixed_batch(events,particles),device)
         physical=fixture(particles,kind,device)[2]
         values[2]=physical.expand(events,-1,-1).contiguous()
-        result=R.step(model,opt,scaler,values,y,index,amp=device.type=='cuda')
-        if result['skipped'] or result['physics']['direction_failures']:
-            raise ValueError('Adversarial full-capacity stress did not settle')
+        result,calibration=measured_step(model,opt,scaler,values,y,index,kind,amp=device.type=='cuda')
         if kind=='coincident' and result['physics']['supported_pairs']:
             raise ValueError('Degenerate full-capacity correction not zero')
         R.synchronize(device)
         observed_memory=(dict(allocated=torch.cuda.max_memory_allocated(device),
             reserved=torch.cuda.max_memory_reserved(device),host=memory()) if device.type=='cuda' else None)
         rows.append(dict(kind=kind,physics=result['physics'],loss=result['loss'],skipped=result['skipped'],
-                         memory=observed_memory))
+                         memory=observed_memory,calibration=calibration))
     return dict(passed=True,events=events,particles=particles,cases=rows)
 
 def identity(device,*,amp=False):

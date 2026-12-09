@@ -82,12 +82,19 @@ chains require explicit reconciliation; it never blindly resubmits a training.
 Use `--mode benchmark` instead of `pipeline` only if automatic production is
 not wanted. That queues three jobs and requires a later reviewed dispatch.
 
-## Eight-day allocations and continuation
+## Allocation limits and continuation
 
-Every initial/resumed training requests **192 hours (8 days)** and two A100s.
+New radiation pipelines request **156 hours (6 days 12 hours)** for initial and
+reviewed resumed training. Origin/covariance retain **192 hours (8 days)**.
+All request two A100s. These method-specific limits are frozen in launch,
+prepared science, admission recommendations and production authority; a saved
+recommendation cannot silently replace the allocation. Existing frozen jobs and
+campaigns retain their original policy, and control/review/resume commands
+authenticate and delegate to their own frozen worker rather than reinterpreting
+them under the live allocation defaults.
 It plans a coordinated stop one hour early (also observes the batch TERM
 warning). The benchmark still reports the honest measured **total** runtime,
-including a 30% margin: 192h is an allocation cap, not a claim training finishes
+including a 30% margin: the requested walltime is an allocation cap, not a claim training finishes
 within it. Runtime projections exclude queueing, future replay and unpredictable
 stalls. Evaluation walltime comes from measurements, within a reviewed ceiling
 (default 24h), and live partition limits are checked before submission.
@@ -108,7 +115,8 @@ bash sbatch/submit_part_ev_readouts_sporc.sh \
   --mode resume --output "${SPORC_RUN}" --reviewed
 ```
 
-This audits the complete latest state and queues another 192h train with new
+This audits the complete latest state and queues another train at that campaign's
+frozen limit (156h for new radiation, otherwise its original policy), with new
 completion-dependent evaluation/report jobs. Maximum eight reviewed resumptions;
 no automatic segmented training or automatic retries. Corrupt latest state
 requires separate inspection and explicit `--use-previous`, never silent fallback.

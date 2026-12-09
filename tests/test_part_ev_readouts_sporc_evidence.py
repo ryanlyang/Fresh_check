@@ -110,7 +110,7 @@ def admitted(request):
 def test_full_synthetic_evidence_is_admitted_but_not_training_authority(admitted):
     ctx,row,spec,launch=admitted;result=ctx.evidence.summarize(row,spec,launch)
     assert result['passed'],result
-    assert result['authorizes_training'] is False and result['recommendation']['train_hours']==192
+    assert result['authorizes_training'] is False and result['recommendation']['train_hours']==ctx.config.ALLOCATION['train_hours']
     assert result['recommendation']['estimated_total_train_hours']>0
 
 
@@ -123,8 +123,13 @@ def test_honest_total_can_exceed_eight_and_twenty_days_without_shortening_schedu
     row=hashed({k:v for k,v in row.items() if k!='content_hash'})
     result=ctx.evidence.summarize(row,spec,launch)
     assert result['passed'],result
-    rec=result['recommendation'];assert rec['train_hours']==192 and rec['estimated_total_train_hours']>480
+    rec=result['recommendation'];assert rec['train_hours']==ctx.config.ALLOCATION['train_hours'] and rec['estimated_total_train_hours']>480
     assert rec['estimated_allocations_no_replay']>=3 and rec['total_estimate_includes_replay'] is False
+    import math
+    total=rec['margin']*(rec['train_compute_seconds']+rec['validation_seconds']+rec['write_seconds']+rec['cold_start_seconds'])
+    usable=ctx.config.ALLOCATION['train_hours']*3600-ctx.config.ALLOCATION['shutdown_margin_seconds']
+    assert rec['estimated_allocations_no_replay']==max(1,math.ceil(total/usable))
+    assert rec['requires_continuation_expected'] is True
 
 
 @pytest.mark.parametrize('case',('checksum','rank','dtype','native','world','gradient','restart','rng','cursor','stream','root_model',

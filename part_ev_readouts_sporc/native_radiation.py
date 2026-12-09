@@ -174,6 +174,8 @@ def validate_checks(checks,spec):
             and [r['kind'] for r in stress['cases']]==['duplicate','coincident','soft','null_pt','roundoff'],
             'Full-capacity adversarial physical stress coverage')
     for case in stress['cases']:
+        from part_ev_radiation.stress_policy import validate as validate_calibration
+        validate_calibration(case['calibration'])
         physics(case['physics'],256)
         require(case['skipped']==0 and finite(case['loss']),'Adversarial forward/backward health')
         if case['kind']=='coincident':require(case['physics']['supported_pairs']==0,'Collapsed axes did not gate the full head')

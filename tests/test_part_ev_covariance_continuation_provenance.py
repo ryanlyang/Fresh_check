@@ -73,6 +73,52 @@ def test_cli_review_uses_frozen_reader_even_if_live_policy_changes(submission,mo
     assert '"complete": true' in capsys.readouterr().out
 
 
+def publish_fake_core(output,plan):
+    from scripts.diagnose_part_ev_covariance_continuation import publish_core
+    class Runtime:
+        @staticmethod
+        def all_call(fn,world):return fn()
+        @staticmethod
+        def root_call(fn,rank,world):return fn() if rank==0 else None
+        @staticmethod
+        def gather(row,world):
+            if row['rank']==1:return []
+            return [row,dict(rank=1,file='core_rank_1.json',sha256=P.sha(output/'core_rank_1.json'))]
+    for rank in (1,0):
+        old=P.checked(output/f'rank_{rank}.json')
+        publish_core(output,plan,Runtime,rank,2,old['phases'],old['runtime'],42,60.)
+
+
+@pytest.mark.parametrize('fault',('none','trial_hash','authority','rank_world','trial_identity','coverage'))
+def test_durable_core_survives_optional_failure_without_claiming_full_completion(fault,submission):
+    args,_=submission;S.launch(args);plan=P.load_plan(args.output);fake_report(args.output,plan)
+    publish_fake_core(args.output,plan)
+    P.write_result(args.output,'error_rank_0.json',dict(error='optional deadline',complete=False,**authorities()))
+    report=P.review_core(args.output)
+    assert report['core_complete'] and report['complete'] is False and report['authorizes_training'] is False
+    if fault=='none':return
+    root=args.output
+    if fault=='trial_hash':(root/'low_uninterrupted_rank_0.json').write_text('{}')
+    elif fault=='authority':
+        report['authorizes_training']=True;rewrite(root/'core_report.json',report)
+    else:
+        row=P.read(root/'core_rank_0.json')
+        if fault=='rank_world':row['world_size']=1
+        elif fault=='coverage':row['phases'][0]['trials'].pop()
+        else:row['phases'][0]['trials'][0]['trial']='wrong'
+        rewrite(root/'core_rank_0.json',row);report['ranks'][0]['sha256']=P.sha(root/'core_rank_0.json');rewrite(root/'core_report.json',report)
+    with pytest.raises(ValueError):P.review_core(root)
+
+
+def test_review_reports_authenticated_core_and_optional_error_if_final_report_missing(submission,capsys):
+    args,_=submission;S.launch(args);plan=P.load_plan(args.output);fake_report(args.output,plan)
+    publish_fake_core(args.output,plan);(args.output/'report.json').unlink()
+    P.write_result(args.output,'error_rank_0.json',dict(error='optional deadline',complete=False,**authorities()))
+    args.mode='review';S.launch(args)
+    text=capsys.readouterr().out
+    assert '"core_complete": true' in text and 'optional deadline' in text and 'No complete report' in text
+
+
 def test_own_diagnostic_plus_frozen_real_science_import_and_backward(tmp_path):
     from part_ev_readouts_sporc.protocol import SOURCE_PACKAGES,SOURCE_FILES,source_allowed
     donor=tmp_path/'donor/source';own=tmp_path/'diag/source';root=S.ROOT
