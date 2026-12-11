@@ -98,6 +98,14 @@ def admitted(request):
         workers=1 if s=='train' else 2) for s in ('train','val')}) for i in range(2)]
     c['actual_model_continuation']=[dict(passed=True,rank=i,world_size=2,updates=3,replayed=3,full_state=True,
         exact_restore=True,private_generator_exact=True,first_input_sha256='e'*64,reference_input_sha256='e'*64,max_error=0.,max_tolerance_ratio=0.) for i in range(2)]
+    if method=='covariance':
+        from part_ev_readouts_sporc.covariance_continuation import POLICY as continuation_policy,population_pair
+        for proof in c['actual_model_continuation']:
+            populations=dict(physical_train=population_pair(population(3072),population(3072)),
+                             physical_validation=population_pair(empty_counts(),empty_counts()))
+            proof['trajectory_health']=dict(policy=deepcopy(continuation_policy),world_size=2,
+                attempted_updates=6,validation_checks=0,populations=populations)
+            c['native'][proof['rank']]['checks']['stream_replay']['model_continuation']=deepcopy(proof)
     c['profile']=[dict(passed=True,rank=i,world_size=2,backward=True,stages={n:dict(calls=1,cpu_us=1.,device_us=1.)
         for n in ('sporc.forward','sporc.backward','sporc.optimizer')},visible_forward_backward_flops=1,excluded_operations=['fixture']) for i in range(2)]
     if method=='radiation':
@@ -161,3 +169,25 @@ def test_bad_raw_evidence_cannot_dispatch(case,admitted):
     elif case=='unsupported':m['validation']['physical_counts']['jets']-=1
     if case!='checksum':row=hashed({k:v for k,v in row.items() if k!='content_hash'})
     assert not ctx.evidence.summarize(row,spec,launch)['passed'],case
+
+
+@pytest.mark.parametrize('fault',('missing','policy','population','invalid_health','event_counter','unrecorded_change','nested','optimizer'))
+def test_covariance_new_health_evidence_is_mandatory_and_reconstructed(fault,admitted):
+    ctx,row,spec,launch=admitted
+    if ctx.config.method!='covariance':pytest.skip('Covariance-only comparison policy')
+    row=deepcopy(row);proof=row['checks']['actual_model_continuation'][0]
+    if fault=='missing':del proof['trajectory_health']
+    elif fault=='policy':proof['trajectory_health']['policy']['version']='old_or_invented'
+    elif fault=='population':
+        for key in ('actual','reference'):
+            p=proof['trajectory_health']['populations']['physical_train'][key];p['jets']-=1;p['health']['events']-=1
+    elif fault=='invalid_health':proof['trajectory_health']['populations']['physical_train']['actual']['health']['root_residual_max']=1e-8
+    elif fault=='event_counter':proof['trajectory_health']['populations']['physical_train']['actual']['health']['singletons']+=1
+    elif fault=='unrecorded_change':proof['trajectory_health']['populations']['physical_train']['actual']['health']['projection_saturated']+=1
+    elif fault=='nested':proof['trajectory_health']['populations']['physical_train']['actual']['health']['correction_max']=.1
+    elif fault=='optimizer':proof['max_tolerance_ratio']=1.3368
+    # Bind both copies except when intentionally testing disagreement. The raw
+    # health validator must still reject, rather than only relying on this copy.
+    if fault!='nested':row['checks']['native'][0]['checks']['stream_replay']['model_continuation']=deepcopy(proof)
+    row=hashed({k:v for k,v in row.items() if k!='content_hash'})
+    assert not ctx.evidence.summarize(row,spec,launch)['passed']

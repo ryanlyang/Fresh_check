@@ -122,14 +122,17 @@ def test_radiation_train_rejects_mismatched_allocation_recommendation():
 
 
 @pytest.mark.parametrize('mode',['review','status','dispatch','resume'])
-def test_live_controller_delegates_old_192_hour_radiation_to_authenticated_frozen_worker(tmp_path,monkeypatch,mode):
+@pytest.mark.parametrize('method',['radiation','covariance'])
+def test_live_controller_delegates_old_policy_to_authenticated_frozen_worker(tmp_path,monkeypatch,mode,method):
     from part_ev_readouts_sporc import artifacts as A
-    cli=script('submit_part_ev_readouts_sporc');ctx=Context('radiation');output=tmp_path/'checkpoints/part_ev_readouts_sporc/old'
+    cli=script('submit_part_ev_readouts_sporc');ctx=Context(method);output=tmp_path/'checkpoints/part_ev_readouts_sporc/old'
     worker=output/'source/scripts/run_part_ev_readouts_sporc.py';worker.parent.mkdir(parents=True)
     worker.write_text('# old immutable worker enforces its own 192h policy\n')
     manifest=A.inventory(output/'source');A.write(output/'source_manifest.json',manifest)
-    saved=A.hashed(dict(schema=ctx.config.SCHEMA,method='radiation',platform='sporc',repo=str(tmp_path),
-        output=str(output),source_sha256=A.digest(manifest),python=ctx.config.RESOURCES['python'],allocation=ALLOCATION))
+    old_policy=deepcopy(ctx.config.POLICY);old_policy.pop('continuation_comparison',None)
+    saved=A.hashed(dict(schema=ctx.config.SCHEMA,method=method,platform='sporc',repo=str(tmp_path),
+        output=str(output),source_sha256=A.digest(manifest),python=ctx.config.RESOURCES['python'],allocation=ALLOCATION,
+        policy=old_policy))
     A.write(output/'launch.json',saved);calls=[]
     monkeypatch.setattr(cli,'Context',lambda method:ctx)
     monkeypatch.setattr(ctx.protocol,'load_launch',lambda *a,**kw:(_ for _ in ()).throw(AssertionError('Must not reinterpret old science')))

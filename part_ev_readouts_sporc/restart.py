@@ -88,5 +88,11 @@ def create(ctx):
         current=snapshot(base,opt,scaler,state,authority,loader_generators=loader_generators,world=world)
         native.compare(current,row,exact=True)
 
-    return SimpleNamespace(snapshot=snapshot,rank_row=rank_row,validate_payload=validate_payload,restore=restore,
+    result=SimpleNamespace(snapshot=snapshot,rank_row=rank_row,validate_payload=validate_payload,restore=restore,
         restore_rank=restore_rank,exact_loaded=exact_loaded,cpu_copy=native.cpu_copy,compare=native.compare)
+    if cfg.method=='covariance':
+        from .covariance_continuation import compare_trajectory
+        def trajectory(actual,reference,*,errors=None):
+            return compare_trajectory(actual,reference,original_compare=native.compare,errors=errors)
+        result.compare_trajectory=trajectory
+    return result

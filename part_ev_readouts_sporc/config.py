@@ -55,6 +55,10 @@ def configuration(method):
         execution='two_A100_SyncBatchNorm_full_ranger_v1',allocation=deepcopy(allocation),
         distributed_head_failures='coordinated_before_later_SyncBatchNorm',
         candidate_only=True,control='disposable_benchmark_only',cross_platform_checkpoint_transfer=False)
+    if method=='covariance':
+        from .covariance_continuation import POLICY as continuation_policy
+        policy['continuation_comparison']=deepcopy(continuation_policy)
+        science['continuation_comparison']=deepcopy(continuation_policy)
     task=deepcopy(source.TASK)
     return SimpleNamespace(method=method,source_package=package,source_arm=arm,title=title,source=source,
         SCHEMA=SCHEMA,SCIENCE=science,TASK=task,COUNTS=dict(control=2327462,candidate=source.COUNTS[arm]),

@@ -993,6 +993,19 @@ exact. Losses additionally require absolute difference <=2e-4 and
 first repeat/resume divergence.
 
 These are short consistency checks, not a million-step bitwise CUDA guarantee.
+
+SPORC-only reviewed clarification (2026-12-10): new two-A100 covariance campaigns
+use `covariance_recomputed_health_v1` for actual ROOT checkpoint continuation.
+Immediate restoration remains exact for every field, and all model/optimizer
+bounds above remain unchanged. Data/training counters remain exact; separately
+recomputed activation-threshold counts and floating health extrema are validated
+against the original physical limits and recorded with their raw differences,
+not required to be identical across bounded numerical trajectories. This is an
+explicit verification-policy amendment, bound into the new SPORC science hash;
+it does not reinterpret old snapshots or change Tigris behavior. See
+`part_ev_readouts_sporc/COVARIANCE_CONTINUATION_POLICY.md` for exact scope,
+independent admission and regression requirements. The extra fresh-from-seed
+GPU optimizer discrepancy remains recorded and unresolved, not a passing proof.
 Uninterrupted repeat variation helps diagnose kernel effects; it does not
 exonerate restoration-specific drift or justify a post-failure relaxed gate.
 

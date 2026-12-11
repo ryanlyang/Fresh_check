@@ -114,6 +114,11 @@ def create(ctx):
                 and hash_string(proof['first_input_sha256']) and proof['first_input_sha256']==proof['reference_input_sha256']
                 and finite(proof.get('max_error',0)) and 0<=proof.get('max_error',0)<=cfg.PARITY['restart_absolute']
                 and finite(proof.get('max_tolerance_ratio',0)) and 0<=proof.get('max_tolerance_ratio',0)<=1,'Actual ROOT model/Ranger continuation')
+            if cfg.method=='covariance':
+                from .covariance_continuation import validate_proof
+                validate_proof(proof.get('trajectory_health'))
+                nested=row['native'][proof['rank']]['checks']['stream_replay']['model_continuation']
+                require(nested==proof,'Native/distributed actual continuation evidence binding')
         ranks(row['profile'])
         for proof in row['profile']:
             require(proof['passed'] is True and proof['world_size']==2 and proof['backward'] is True

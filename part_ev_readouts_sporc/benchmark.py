@@ -121,15 +121,23 @@ def create(ctx):
             current_updates=advance(base,model,opt,scaler,iterator,state,3)
             current_private=dict(private,train=loader.generator.get_state().clone())
             current=S.snapshot(base,opt,scaler,state,auth,loader_generators=current_private,world=world)
-            errors={};S.compare(current,expected,errors=errors)
+            errors={};health_evidence=None
+            if cfg.method=='covariance':
+                health_evidence=S.compare_trajectory(current,expected,errors=errors)
+                if world==2:
+                    from .covariance_continuation import validate_proof
+                    validate_proof(health_evidence)
+            else:S.compare(current,expected,errors=errors)
             for actual,reference in zip(current_updates,expected_updates):
                 if any(actual[k]!=reference[k] for k in ('input_sha256','skipped','scale','lookahead','learning_rate')):
                     raise ValueError('Actual rank ROOT/discrete continuation changed')
                 if abs(actual['loss']-reference['loss'])>min(cfg.PARITY['loss_absolute'],cfg.PARITY['loss_atol']+cfg.PARITY['loss_rtol']*abs(reference['loss'])):
                     raise ValueError('Actual ROOT continuation loss bound')
-            return dict(passed=True,rank=rank,world_size=world,updates=3,replayed=3,full_state=True,exact_restore=True,
+            result=dict(passed=True,rank=rank,world_size=world,updates=3,replayed=3,full_state=True,exact_restore=True,
                 private_generator_exact=True,first_input_sha256=current_updates[0]['input_sha256'],
                 reference_input_sha256=expected_updates[0]['input_sha256'],**errors)
+            if health_evidence is not None:result['trajectory_health']=health_evidence
+            return result
         finally:
             for loader in loaders:shutdown_loader(loader)
             if base is not None:ctx.model.close(base)

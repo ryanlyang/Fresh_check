@@ -27,6 +27,14 @@ retry** in [radiation proxy recovery](RADIATION_PROXY_RECOVERY.md). The readouts
 phase-memory port requires new raw traces; it does not retroactively admit old
 benchmarks or fix covariance's separate continuation-counter discrepancy.
 
+For the reviewed 2026-12-10 covariance continuation-policy clarification, use
+the **single-model fresh pipeline** in
+[covariance continuation policy](COVARIANCE_CONTINUATION_POLICY.md). It preserves
+exact restoration and model/optimizer bounds, independently validates and
+records recomputed health statistics, and does not reclassify old diagnostics.
+No additional standalone diagnostic or rerun of origin/radiation is needed for
+that correction. A fresh full benchmark must still pass before production.
+
 First commit/push these changes locally, then pull them on `sporcsubmit`.
 The freezer intentionally rejects uncommitted relevant source. Do not create
 or update the existing RC Python environments.

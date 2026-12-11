@@ -124,3 +124,48 @@ def test_executed_cpu_model_continuation_uses_recreated_stream_and_exact_disk_st
     assert proof['passed'] and proof['exact_restore'] and proof['private_generator_exact']
     assert proof['world_size']==1  # Synthetic stream/CPU: cannot pass two-A100 admission.
     assert len(starts)==len(stopped)==2 and proof['first_input_sha256']==proof['reference_input_sha256']
+    if method=='covariance':
+        assert proof['trajectory_health']['policy']['version']=='covariance_recomputed_health_v1'
+        assert proof['trajectory_health']['populations']['physical_train']['actual']['jets']==24
+
+
+@pytest.mark.parametrize('fault',('observations','optimizer','rng','restore_health'))
+def test_covariance_real_continuation_routes_health_without_waiving_training_state(fault,tmp_path,monkeypatch):
+    import math
+    import part_ev_readouts_sporc.benchmark as module
+    ctx=Context('covariance');R=ctx.runtime;S=ctx.restart;generation=[0];calls=[]
+    class Loader:
+        def __init__(self):self.generator=torch.Generator().manual_seed(101)
+        def __iter__(self):
+            torch.randint(0,100,(1,),generator=self.generator)
+            return (R.fixed_batch(4,7+i%3) for i in range(20))
+    monkeypatch.setattr(module,'build_loader',lambda *a,**kw:(Loader(),None))
+    monkeypatch.setattr(module,'shutdown_loader',lambda loader:None)
+    fresh,step,restore=R.fresh,R.step,S.restore
+    def construct(*args,**kw):generation[0]+=1;return fresh(*args,**kw)
+    def advance(*args,**kw):
+        row=step(*args,**kw);calls.append(generation[0])
+        if generation[0]==2:
+            if fault=='observations':
+                # Synthetic observation drift only; no data or neural arithmetic change.
+                health=row['physical_counts']['health']
+                health['projection_saturated']+=1
+                health['trace_min']=math.nextafter(health['trace_min'],0.)
+            elif fault=='optimizer':
+                with torch.no_grad():next(iter(args[2].inner.state.values()))['exp_avg'].view(-1)[0]+=.1
+            elif fault=='rng':torch.rand(1)
+        return row
+    def load(*args,**kw):
+        state=restore(*args,**kw)
+        if fault=='restore_health':state['physical_train']['health']['projection_saturated']+=1
+        return state
+    monkeypatch.setattr(R,'fresh',construct);monkeypatch.setattr(R,'step',advance);monkeypatch.setattr(S,'restore',load)
+    if fault=='observations':
+        proof=ctx.benchmark.real_model_continuation({'inventory':{}},tmp_path,torch.device('cpu'),0,1)
+        observed=proof['trajectory_health']['populations']['physical_train']
+        assert proof['exact_restore'] and proof['max_tolerance_ratio']<=1
+        assert observed['differences']['projection_saturated']['actual']-observed['differences']['projection_saturated']['reference']==3
+        assert calls==[1]*6+[2]*3
+    else:
+        with pytest.raises(ValueError):ctx.benchmark.real_model_continuation({'inventory':{}},tmp_path,torch.device('cpu'),0,1)
+        if fault=='restore_health':assert calls==[1]*6  # Reject before any resumed step.
