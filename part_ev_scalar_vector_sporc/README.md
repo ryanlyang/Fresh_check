@@ -1,0 +1,119 @@
+# Coupled scalar/four-vector candidate on SPORC
+
+This is an independent, fresh seed-101 execution of the same 2,472,074-parameter
+replacement model on **two same-node A100 GPUs**, launched from `sporcsubmit`.
+It uses a separate source snapshot, checkpoint namespace and submission journal.
+The Tigris implementation and existing campaigns are unchanged. No checkpoint
+may move between the one-GH200 and two-A100 runs.
+
+The architecture, inputs, preprocessing, CE-only objective, Ranger arithmetic,
+learning-rate schedule, global batch 512, 1,000,000 attempted updates and fifty
+1,280,000-event validation checks are retained. Each rank trains on 256 events,
+with native disjoint file shards, one loader worker and independent native
+trimming. Root alone uses the continuous validation stream at batch 512 with
+two workers. Candidate RMS normalization is unchanged; only the disposable
+State-EV reference timing arm converts BatchNorm to SyncBatchNorm.
+
+Two-A100 execution is an explicitly requested platform adaptation. Rank-specific
+streams, trimming, dropout and reduction arithmetic differ from one-GH200
+execution. It is not a bitwise reproduction or a matched-hardware demonstration
+of an architectural gain. Do not select the better platform score as a scientific
+result or ensemble predictions. No extra full control training is submitted.
+Independent test data remain sealed; final queued evaluation uses the locked
+complete validation population and is labelled accordingly.
+
+## Readiness and admission
+
+1. **Queue-ready software:** local mathematical, gradient, learning, checkpoint,
+   transaction, source-closure and controller checks pass. A local CPU fixture
+   does not supply A100 evidence. The Windows Torch wheel here advertises Gloo
+   but cannot create a transport; the genuine two-process CPU test explicitly
+   skips on that wheel. Actual two-rank gradient/overflow/restart gates remain
+   mandatory in the queued NCCL benchmark.
+2. **Submission preflight:** on SPORC, inspect the existing interpreter, committed
+   source, storage and actual account/partition/resource feasibility. Scheduler
+   `--test-only` checks initial requests; it cannot establish production speed.
+3. **Production admission:** actual preparation and two-A100 benchmark must pass
+   mathematical/active-route, AMP, DDP gradient, joint-overflow, learning,
+   populated full-state restart, real train/validation replay, transient-memory,
+   bounded-storage and measured full-budget runtime gates. Summary and the
+   already-queued dispatcher independently reconstruct raw evidence and owned
+   completed Slurm accounting. Missing or failed evidence blocks production.
+4. **Evaluation eligibility:** authenticate all 1,000,000 attempted updates,
+   fifty committed checks, full two-rank Ranger/RNG continuation state and the
+   first maximum-accuracy selected checkpoint. The `complete` job blocks
+   evaluation for incomplete or forged runs.
+5. **Reporting:** authenticate all fifty finite validation files, 5,000,000
+   predictions, sidecar/checkpoint identities and metric reduction before
+   publishing completed reports. Gate rejection tests run before production;
+   satisfying the actual completion gates happens only after their workloads.
+
+## Queue from sporcsubmit
+
+First commit/push the new SPORC package, its two scripts, two shell wrappers and
+tests, then pull that commit into `/home/ryreu/atlas/Fresh_check` on SPORC.
+Relevant dirty or missing source is rejected; do not copy files into a running
+campaign. Use the existing environment; no installation or environment changes
+are required or performed by the launcher.
+
+```bash
+cd /home/ryreu/atlas/Fresh_check
+git pull --ff-only
+evsv_sporc_python=/home/ryreu/miniconda3/envs/part_ev_screen_sporc/bin/python
+"$evsv_sporc_python" scripts/submit_part_ev_scalar_vector_sporc.py \
+  --mode plan --platform sporc \
+  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_v1
+"$evsv_sporc_python" scripts/submit_part_ev_scalar_vector_sporc.py \
+  --mode pipeline --platform sporc --reviewed --allocation-hours 120 \
+  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_v1
+```
+
+Defaults: account `reu-aisocial`, partition `tier3`, existing interpreter
+`/home/ryreu/miniconda3/envs/part_ev_screen_sporc/bin/python`, JetClass root
+`/home/ryreu/atlas/datasets/JetClass`. GPU jobs request 8 CPUs and 128 GiB host
+memory; benchmark/training request two A100s, finite evaluation requests one.
+Preflight must verify these against the actual installation and account.
+
+The initial command queues `prepare -> benchmark -> summary -> dispatch`.
+After admission, dispatch automatically submits exactly one candidate training
+trajectory (one allocation or its measured bounded continuation chain), then
+`complete -> evaluate -> report`. A second dispatch command is unnecessary.
+The native reference is a disposable benchmark arm, not another full training.
+
+`--allocation-hours 120` caps each job at five days. Measured requests can be
+shorter; work is never truncated to fit. The separate default aggregate training
+ceiling is 480 projected training wall-hours with two allocated GPUs. If measured full training, replay, checkpoint and safety
+costs cannot fit the authorized ceiling and bounded chain, admission fails.
+
+## Progress and recovery
+
+```bash
+evsv_sporc_python=/home/ryreu/miniconda3/envs/part_ev_screen_sporc/bin/python
+"$evsv_sporc_python" scripts/submit_part_ev_scalar_vector_sporc.py --mode status \
+  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_v1
+"$evsv_sporc_python" scripts/submit_part_ev_scalar_vector_sporc.py --mode review \
+  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_v1
+# Only after an unexpected interruption, with all old chain jobs terminal:
+"$evsv_sporc_python" scripts/submit_part_ev_scalar_vector_sporc.py --mode resume --reviewed \
+  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_v1
+```
+
+Training commits a complete restart every 1,000 attempted updates, before and
+after validation, and at safe coordinated stops. Two committed generations are
+retained atomically. Each contains shared model/master weights, Ranger moments,
+slow weights/cache/counters and both ranks' scaler, Python/NumPy/CPU/CUDA RNG,
+module/trimmer modes, and private loader-generator state. Restart reconstructs
+both streams to committed cursors before restoring model RNG. Replay makes no
+optimizer updates; interrupted validation restarts from its committed boundary.
+
+Planned checkpointed boundaries continue automatically through the admitted
+chain. Hard kills, unexpected failure, maintenance, or external cancellation
+require the reviewed resume command after old jobs are terminal. A hard kill
+can lose the uncommitted tail since the last complete checkpoint. Source,
+environment, checkpoint and full-budget identities are rechecked; recovery
+cannot reset progress or add updates. Unknown scheduler acknowledgements are
+recorded durably and require reconciliation, never a blind resubmission.
+
+Reports are under `production/reports/report.json` and `report.md`. Logs,
+checkpoints and storage are isolated beneath the new output directory. No SPORC
+environment or remote admission has been verified merely by writing this code.

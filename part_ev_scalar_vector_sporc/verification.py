@@ -1,0 +1,165 @@
+"""Independent model proofs plus actual distributed gradients/learning/restart."""
+from copy import deepcopy
+from pathlib import Path
+import torch
+from part_ev_scalar_vector import verification as V,fixtures
+from part_ev_fullscale.checkpoint import atomic_torch_save,trusted_load,capture_rank_state,restore_rank_state
+from part_ev_screen.data import batch_fingerprint
+from part_ev_screen.precision import model_precision
+from part_ev_scalar_vector.health import compare_observations
+
+def activate(base):return None  # Every replacement route is active from initialization.
+
+def independent(device,rank,world,R):
+    math=R.root_call(lambda:V.math_checks(),rank,world)
+    result=dict(math=math)
+    for key,fn in [('active_fp32',lambda:V.active(device)),('active_amp',lambda:V.active(device,amp=True)),
+                   ('execution',lambda:V.execution(device)),('failures',lambda:V.failures(device))]:
+        row=R.all_call(fn,world)
+        def label(value):
+            if isinstance(value,dict):
+                for name,item in value.items():
+                    if name=='execution' and item=='gh200':value[name]='actual_A100_local'
+                    else:label(item)
+            elif isinstance(value,list):
+                for item in value:label(item)
+        label(row)
+        result[key]=row
+    return dict(rank=rank,device=torch.cuda.get_device_name(device),checks=result)
+
+def gradients(ctx,device,rank,world):
+    R=ctx.runtime;base,ddp,opt,scaler=R.fresh('candidate',device,world,trim=False)
+    reference=ctx.model.build_model(trim=False,checkpointed=False).to(device)
+    reference.load_state_dict(base.state_dict());base.eval();reference.eval()
+    active=set();cases=[]
+    for n in (3,7):
+        raw=R.fixed_batch(8,n);xs,y=R.tensors(raw,device)
+        reference.zero_grad(set_to_none=True)
+        logits=reference(*xs);loss=torch.nn.functional.cross_entropy(logits.float(),y);loss.backward()
+        expected={name:p.grad.detach().clone() for name,p in reference.named_parameters()}
+        base.zero_grad(set_to_none=True);local,truth=R.tensors(R.split_batch(raw,rank,world),device)
+        pred=ddp(*local);torch.nn.functional.cross_entropy(pred.float(),truth).backward()
+        value=V.comparison(pred,logits.chunk(world)[rank],2e-5,2e-6)
+        derivatives={}
+        for name,p in base.named_parameters():
+            if p.grad is None:raise ValueError('Disconnected DDP tensor '+name)
+            derivatives[name]=V.comparison(p.grad,expected[name],2e-4,2e-5)
+            if bool(p.grad.count_nonzero()):active.add(name)
+        cases.append(dict(n=n,value=value,gradients=derivatives))
+    expected_names={n for n,_ in base.named_parameters()}
+    if active!=expected_names:raise ValueError('Distributed active-gradient union incomplete')
+    # Unequal sequence lengths and singleton rank graphs must not hang or omit parameters.
+    multiplicities=[]
+    for n in (1,1 if rank==0 else 9,17):
+        local,truth=R.tensors(R.fixed_batch(4,n),device)
+        R.step(base,ddp,opt,scaler,local,truth,len(multiplicities),world,amp=False)
+        if any(p.grad is None for p in base.parameters()):raise ValueError('Unused singleton/unequal-rank tensor')
+        multiplicities.append(n)
+    return dict(passed=True,rank=rank,world_size=world,cases=cases,active_parameters=sorted(active),
+        parameters=2472074,gradient_tensors=277,rank_multiplicities=multiplicities)
+
+def learning(ctx,device,rank,world):
+    R=ctx.runtime;base,ddp,opt,scaler=R.fresh('candidate',device,world,trim=False)
+    initial={n:p.detach().clone() for n,p in base.named_parameters()};history=[];active=set();losses=[]
+    xs,y=R.tensors(R.split_batch(fixtures.learning_batch(),rank,world),device)
+    initial_scale=scaler.get_scale()
+    for index in range(64):
+        row=R.step(base,ddp,opt,scaler,xs,y,index,world,audit=index==0)
+        mean=sum(R.gather(row['loss'],world))/world;row['global_loss']=mean;history.append(row)
+        active.update(n for n,p in base.named_parameters() if p.grad is not None and bool(p.grad.isfinite().all()) and bool(p.grad.count_nonzero()))
+        if not row['skipped']:losses.append(mean)
+        if len(losses)==16:break
+    changed={n for n,p in base.named_parameters() if not torch.equal(initial[n],p.detach())}
+    if len(losses)!=16 or active!=set(initial) or changed!=set(initial) or sum(losses[-4:])>=sum(losses[:4]):
+        raise ValueError('Full DDP Ranger route/learning gate failed')
+    proof=dict(passed=True,rank=rank,world_size=world,attempts=len(history),successful_updates=16,history=history,
+        initial_scale=initial_scale,initial_lookahead=0,initial_growth_tracker=0,
+        active_parameters=sorted(active),changed_parameters=sorted(changed),initial_loss_mean=sum(losses[:4])/4,final_loss_mean=sum(losses[-4:])/4)
+    return base,ddp,opt,scaler,proof
+
+def continuation(ctx,base,ddp,opt,scaler,learned,device,rank,world,output):
+    R=ctx.runtime;S=ctx.restart;E=ctx.engine
+    state=E.initial_state();origin=learned['attempts']
+    state.update(step=origin,successful_updates=16,amp_skipped_steps=origin-16,train_batches_consumed=origin,
+        exposure_train={'jets':sum(r['exposure_counts']['jets'] for r in learned['history'])})
+    auth={'probe':'scalar_vector_sporc_twelve_update_v1'}
+    private={k:torch.Generator().manual_seed(101+rank).get_state() for k in ('train','val')}
+    initial=S.snapshot(base,opt,scaler,state,auth,loader_generators=private,world=world)
+    path=Path(output)/'initial.pt';R.root_call(lambda:atomic_torch_save(initial,path),rank,world)
+    references=[];trials=[]
+    for label in ('uninterrupted','repeat','disk','resumed'):
+        saved=R.all_call(lambda:trusted_load(path),world) if label in ('disk','resumed') else initial
+        state=S.restore(saved,base,opt,scaler,auth,rank=rank,world=world,apply_rng=True)
+        S.exact_loaded(saved,base,opt,scaler,state,auth,private,world);rows=[];errors={}
+        for i in range(12):
+            if label=='resumed' and i==3:
+                mid=S.snapshot(base,opt,scaler,state,auth,loader_generators=private,world=world)
+                disk=Path(output)/'middle.pt';R.root_call(lambda:atomic_torch_save(mid,disk),rank,world)
+                saved=R.all_call(lambda:trusted_load(disk),world)
+                state=S.restore(saved,base,opt,scaler,auth,rank=rank,world=world,apply_rng=True)
+                S.exact_loaded(saved,base,opt,scaler,state,auth,private,world)
+            raw=R.split_batch(R.fixed_batch(10,7+i%3),rank,world);xs,y=R.tensors(raw,device)
+            row=R.step(base,ddp,opt,scaler,xs,y,state['step'],world,audit=i==0)
+            if row['skipped']:raise ValueError('Settled DDP restart skipped')
+            state['step']+=1;state['successful_updates']+=1;state['train_batches_consumed']+=1
+            state['exposure_train']['jets']+=row['exposure_counts']['jets']
+            if i==3:
+                base.eval()
+                def diagnostic():
+                    with torch.no_grad(),model_precision(base,device,training=False):
+                        if not bool(base(*xs).isfinite().all()):raise ValueError('Nonfinite root-only diagnostic validation')
+                R.root_call(diagnostic,rank,world)
+            current=S.snapshot(base,opt,scaler,state,auth,loader_generators=private,world=world)
+            if label=='uninterrupted':references.append((row['loss'],current))
+            else:
+                loss,expected=references[i]
+                if abs(row['loss']-loss)>min(2e-4,1e-4+1e-5*abs(loss)):raise ValueError('DDP continuation CE bound')
+                S.compare(current,expected,errors=errors)
+            rows.append(dict(attempt=state['step'],loss=row['loss'],skipped=row['skipped'],lookahead=row['lookahead'],
+                scale=row['scale'],growth_tracker=row['growth_tracker'],input_sha256=batch_fingerprint(raw)))
+        trials.append(dict(trial=label,exact_restore=True,updates=rows,health=deepcopy(R.LAST_HEALTH),**errors))
+    return dict(passed=True,rank=rank,world_size=world,updates=12,initial_attempt=origin,initial_successful_updates=16,
+        full_state=True,root_validation_boundary=True,trials=trials)
+
+def failures(ctx,device,rank,world):
+    R=ctx.runtime;S=ctx.restart;base,model,opt,_=R.fresh('candidate',device,world,trim=False)
+    scaler=torch.amp.GradScaler(device.type,enabled=True)
+    xs,y=R.tensors(R.fixed_batch(4,7),device);cases=[]
+    for kind in ('empty','nonfinite'):
+        bad=[x.clone() for x in xs]
+        if rank==0:
+            if kind=='empty':bad[-1][0]=False
+            else:bad[1][0,0,0]=float('nan')
+        try:R.step(base,model,opt,scaler,bad,y,0,world)
+        except (ValueError,RuntimeError):cases.append(kind)
+        else:raise ValueError('Rank-local input failure was accepted')
+    def failed_io():
+        if rank==0:raise OSError('labelled rank-local I/O failure fixture')
+    try:R.all_call(failed_io,world)
+    except RuntimeError as error:
+        if 'I/O failure fixture' not in str(error):raise
+    else:raise ValueError('Rank-local I/O failure was not coordinated')
+    # Populate real moments, then inject overflow on only one already-reduced rank.
+    for index in range(64):
+        row=R.step(base,model,opt,scaler,xs,y,index,world)
+        if not row['skipped']:break
+    else:raise ValueError('DDP scaler did not settle')
+    before=S.cpu_copy(opt.state_dict());weights=S.cpu_copy(base.state_dict());scale=scaler.get_scale();counter=opt.step_counter
+    row=R.step(base,model,opt,scaler,xs,y,index+1,world,inject_overflow=True)
+    S.compare(S.cpu_copy(opt.state_dict()),before,exact=True);S.compare(S.cpu_copy(base.state_dict()),weights,exact=True)
+    if row['skipped']!=1 or row['scale']!=scale/2 or row['lookahead']!=counter:raise ValueError('Rank overflow was not a joint unchanged-state skip')
+    # Confirm the same coordinated scaler/optimizer can make a successful
+    # update after overflow, without silently resetting its state.
+    for recovery in range(64):
+        recovered=R.step(base,model,opt,scaler,xs,y,index+2+recovery,world)
+        if not recovered['skipped']:break
+    else:raise ValueError('No successful rank update after coordinated overflow')
+    if recovered['lookahead']!=(counter+1)%6:raise ValueError('Recovery advanced wrong optimizer clock')
+    stopped=R.STOP
+    try:
+        R.STOP=rank==0
+        if not R.stopping(device,world):raise ValueError('Rank stop did not propagate')
+    finally:R.STOP=stopped
+    return dict(passed=True,rank=rank,world_size=world,rejected=cases,coordinated_stop=True,
+        coordinated_overflow=True,optimizer_exact=True,weights_exact=True,initial_scale=scale,final_scale=row['scale'],
+        lookahead_before=counter,lookahead_after=row['lookahead'],success_after=True,rank_local_io=True)
