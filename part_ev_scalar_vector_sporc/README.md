@@ -1,5 +1,11 @@
 # Coupled scalar/four-vector candidate on SPORC
 
+**Observed S3 failure:** benchmark job 22222490 failed an independent numerical
+comparison at AMP-gradient tolerances on both ranks. Production is not admitted
+for that campaign. See [the diagnosis and read-only reproducer](NUMERICAL_PARITY_DIAGNOSIS.md).
+The blocker remains unresolved; local queue-ready software is not a passed A100
+admission, and diagnostic tooling does not relax or bypass the gate.
+
 This is an independent, fresh seed-101 execution of the same 2,472,074-parameter
 replacement model on **two same-node A100 GPUs**, launched from `sporcsubmit`.
 It uses a separate source snapshot, checkpoint namespace and submission journal.
