@@ -3,7 +3,7 @@ import math
 from part_ev_particle_field import evidence as M
 from part_ev_particle_field.health import validate as health,verify_recorded_pair
 from part_ev_particle_field.config import PROFILE_SCOPES
-from .config import SCHEMA,PLATFORM,COUNTS,POLICY
+from .config import SCHEMA,PLATFORM,COUNTS,POLICY,DDP_GRADIENT_CASES
 from .continuation import recommend
 from .memory_evidence import validate as memory_trace
 from part_ev_particle_field import amp_policy as A,forward_policy as F
@@ -22,6 +22,33 @@ def numeric(row,rtol,atol):
 def health_inventory(row,spec):
     health(row);expected={p['name']:p['parameters'] for p in spec['model_inventories']['candidate']}
     require(set(row['gradients'])==set(expected) and all(row['gradients'][n]['elements']==v for n,v in expected.items()),'Complete prepared rank health inventory')
+
+
+def validate_gradients(rows,spec):
+    """Reconstruct coverage and input identity; no zero-gradient exemptions."""
+    from .verification import gradient_fixture
+    from part_ev_screen.data import batch_fingerprint
+    from part_ev_gpu_scaling.benchmark import split_batch
+    names={p['name'] for p in spec['model_inventories']['candidate']}
+    require(len(names)==227,'Full replacement gradient inventory')
+    ranks(rows)
+    for rank,proof in enumerate(rows):
+        require(proof['passed'] is True and proof['world_size']==2 and proof['parameters']==2458763 and proof['gradient_tensors']==227
+            and proof['rank_multiplicities']==([1,1,17] if rank==0 else [1,9,17]),'Actual DDP gradient/unequal-length/singleton coverage')
+        require([(r['geometry'],r['n']) for r in proof['cases']]==list(DDP_GRADIENT_CASES),'Complete zero-angle and distinct-angle gradient fixtures')
+        active=set();angular=set()
+        for case in proof['cases']:
+            raw=gradient_fixture(case['n'],case['geometry'])
+            require(case['global_input_sha256']==batch_fingerprint(raw)
+                and case['local_input_sha256']==batch_fingerprint(split_batch(raw,rank,2)),'Exact declared gradient fixture/rank inputs')
+            numeric(case['value'],2e-5,2e-6);require(set(case['gradients'])==names,'Every DDP gradient compared')
+            for w in case['gradients'].values():numeric(w,2e-4,2e-5)
+            observed=case['active_parameters']
+            require(isinstance(observed,list) and observed==sorted(set(observed)) and set(observed)<=names,'Typed per-case active-gradient inventory')
+            active.update(observed)
+            if case['geometry']=='distinct_angles':angular.update(observed)
+        require(active==angular==set(proof['active_parameters'])==names and proof['active_parameters']==sorted(names),
+            'Full distributed active-gradient union including all imaginary filters')
 
 def validate_checks(checks,spec,*,packet_root=None,job_id=None,gpu=None):
     require(set(checks)==CHECKS,'Complete SPORC correctness/continuation/software gate inventory')
@@ -52,14 +79,7 @@ def validate_checks(checks,spec,*,packet_root=None,job_id=None,gpu=None):
         for w in [*ex['gradients'].values(),*ex['input_gradients'].values()]:numeric(w,1e-2,1e-3)
         M.validate_whole(ex['independent_dense']);numeric(ex['cleanup'],2e-5,2e-6)
         require(row['failures']['passed'] is True and set(row['failures']['cases'])=={'empty','nan','inf','shape','negative_energy','basis_buffer'},'Numerical/input/buffer failure detection')
-    ranks(checks['gradients'])
-    for rank,proof in enumerate(checks['gradients']):
-        require(proof['passed'] is True and proof['world_size']==2 and proof['parameters']==2458763 and proof['gradient_tensors']==227
-            and set(proof['active_parameters'])==names and proof['rank_multiplicities']==([1,1,17] if rank==0 else [1,9,17]),'Actual DDP gradient/unequal-length/singleton coverage')
-        require([r['n'] for r in proof['cases']]==[3,7],'Fixed DDP gradient fixture union')
-        for case in proof['cases']:
-            numeric(case['value'],2e-5,2e-6);require(set(case['gradients'])==names,'Every DDP gradient compared')
-            for w in case['gradients'].values():numeric(w,2e-4,2e-5)
+    validate_gradients(checks['gradients'],spec)
     ranks(checks['failures'])
     for proof in checks['failures']:
         require(proof['passed'] is True and proof['world_size']==2 and set(proof['rejected'])=={'empty','nonfinite'}

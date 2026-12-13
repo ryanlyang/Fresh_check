@@ -32,5 +32,7 @@ def test_actual_two_rank_full_model_gradients_learning_overflow_and_restart(tmp_
     for rank in (0,1):
         row=json.loads((tmp_path/f'rank_{rank}.json').read_text())
         assert row['gradients']['gradient_tensors']==227 and row['learning']['successful_updates']==16
+        assert [(c['geometry'],c['n']) for c in row['gradients']['cases']]==[
+            ('zero_angles',3),('zero_angles',7),('distinct_angles',3),('distinct_angles',7)]
         assert row['failures']['optimizer_exact'] and row['continuation']['updates']==12
         assert len(row['continuation']['trials'])==4 and row['continuation']['full_state']

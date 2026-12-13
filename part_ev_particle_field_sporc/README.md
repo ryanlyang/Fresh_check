@@ -1,5 +1,31 @@
 # Particle-field replacement on SPORC
 
+**Gradient-fixture correction (job 22226727):** the distributed activity check
+used generic fixtures with every `pf_points` entry zero. Local full-model
+FP32 reproduction showed connected but exactly zero gradients for all twelve
+`blocks.*.field.theta_I` tensors. Changing only the synthetic angular
+coordinates to the existing particle-field fixture's distinct positions
+activated all 227 parameter tensors.
+
+The corrected gate retains both original zero-angle lengths (3 and 7) as
+serial-versus-DDP value/gradient edge cases, and adds distinct-angle cases at
+the same lengths. Only `pf_points` differs; features, four-vectors, masks and
+labels remain identical. The distinct-angle cases must jointly activate all
+227 tensors, including every imaginary filter. No parameter is exempted and
+no norm threshold is substituted for nonzero gradients. Original FP32 forward
+(`2e-5`, `2e-6`) and derivative (`2e-4`, `2e-5`) tolerances are unchanged.
+Summary and dispatch reconstruct all four cases, their global/rank input
+hashes and per-case activity unions. The fixture inventory is frozen in the
+admission policy. Failures now name the inactive tensors.
+
+The timing collector also records the runtime's `attempt` field once and
+checks its clock, correcting the duplicate-key crash seen in the other ports.
+Architecture, initialization, numerical policies, production data/recipe and
+resource/continuation rules are unchanged. This is a disposable verification
+correction, not a new scientific training. The old failed snapshots remain
+unchanged. Queue a fresh pipeline such as `particle_field_2a100_s101_gradfix1`;
+actual A100/NCCL admission is still required.
+
 This is an independent, fresh seed-101 execution of the same 2,458,763-parameter
 replacement model on **two same-node A100 GPUs**, launched from `sporcsubmit`.
 It uses a separate source snapshot, checkpoint namespace and submission journal.
@@ -71,10 +97,10 @@ git pull --ff-only
 pf_sporc_python=/home/ryreu/miniconda3/envs/part_ev_screen_sporc/bin/python
 "$pf_sporc_python" scripts/submit_part_ev_particle_field_sporc.py \
   --mode plan --platform sporc \
-  --output checkpoints/part_ev_particle_field_sporc/particle_field_2a100_s101_v1
+  --output checkpoints/part_ev_particle_field_sporc/particle_field_2a100_s101_gradfix1
 "$pf_sporc_python" scripts/submit_part_ev_particle_field_sporc.py \
   --mode pipeline --platform sporc --reviewed --allocation-hours 120 \
-  --output checkpoints/part_ev_particle_field_sporc/particle_field_2a100_s101_v1
+  --output checkpoints/part_ev_particle_field_sporc/particle_field_2a100_s101_gradfix1
 ```
 
 Defaults: account `reu-aisocial`, partition `tier3`, existing interpreter
@@ -99,12 +125,12 @@ costs cannot fit the authorized ceiling and bounded chain, admission fails.
 ```bash
 pf_sporc_python=/home/ryreu/miniconda3/envs/part_ev_screen_sporc/bin/python
 "$pf_sporc_python" scripts/submit_part_ev_particle_field_sporc.py --mode status \
-  --output checkpoints/part_ev_particle_field_sporc/particle_field_2a100_s101_v1
+  --output checkpoints/part_ev_particle_field_sporc/particle_field_2a100_s101_gradfix1
 "$pf_sporc_python" scripts/submit_part_ev_particle_field_sporc.py --mode review \
-  --output checkpoints/part_ev_particle_field_sporc/particle_field_2a100_s101_v1
+  --output checkpoints/part_ev_particle_field_sporc/particle_field_2a100_s101_gradfix1
 # Only after an unexpected interruption, with all old chain jobs terminal:
 "$pf_sporc_python" scripts/submit_part_ev_particle_field_sporc.py --mode resume --reviewed \
-  --output checkpoints/part_ev_particle_field_sporc/particle_field_2a100_s101_v1
+  --output checkpoints/part_ev_particle_field_sporc/particle_field_2a100_s101_gradfix1
 ```
 
 Training commits a complete restart every 1,000 attempted updates, before and

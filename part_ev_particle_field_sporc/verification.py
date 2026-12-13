@@ -9,8 +9,9 @@ from part_ev_screen.precision import model_precision
 from part_ev_particle_field.health import compare_observations
 from part_ev_particle_field.observations import raw_capture
 from .restart import health_raw
+from .config import DDP_GRADIENT_CASES
 
-def activate(base):return None  # Every replacement route is active from initialization.
+def activate(base):return None  # Excite phase routes with fixture geometry, not parameter mutation.
 
 def independent(device,rank,world,R,*,output,spec,gpu,job_id):
     from part_ev_particle_field.amp_policy import binding
@@ -34,27 +35,46 @@ def independent(device,rank,world,R,*,output,spec,gpu,job_id):
         result[key]=row
     return dict(rank=rank,device=torch.cuda.get_device_name(device),checks=result)
 
+def gradient_fixture(n,geometry):
+    """Keep the original inputs; vary only angles for nondegenerate coverage."""
+    from part_ev_gpu_scaling.benchmark import fixed_batch as original_fixture
+    from part_ev_particle_field.runtime import fixed_batch as angular_fixture
+    if (geometry,n) not in DDP_GRADIENT_CASES:raise ValueError('Unknown distributed gradient fixture')
+    raw=original_fixture(8,n)
+    if geometry=='distinct_angles':raw[0]['pf_points']=angular_fixture(8,n)[0]['pf_points']
+    return raw
+
+
 def gradients(ctx,device,rank,world):
     R=ctx.runtime;base,ddp,opt,scaler=R.fresh('candidate',device,world,trim=False)
     reference=ctx.model.build_model(trim=False,checkpointed=False).to(device)
     reference.load_state_dict(base.state_dict());base.eval();reference.eval()
-    active=set();cases=[]
-    for n in (3,7):
-        raw=R.fixed_batch(8,n);xs,y=R.tensors(raw,device)
+    active=set();angular_active=set();cases=[]
+    for geometry,n in DDP_GRADIENT_CASES:
+        raw=gradient_fixture(n,geometry);xs,y=R.tensors(raw,device)
         reference.zero_grad(set_to_none=True)
         logits=reference(*xs);loss=torch.nn.functional.cross_entropy(logits.float(),y);loss.backward()
-        expected={name:p.grad.detach().clone() for name,p in reference.named_parameters()}
-        base.zero_grad(set_to_none=True);local,truth=R.tensors(R.split_batch(raw,rank,world),device)
+        expected={}
+        for name,p in reference.named_parameters():
+            if p.grad is None:raise ValueError('Disconnected serial tensor '+name)
+            expected[name]=p.grad.detach().clone()
+        local_raw=R.split_batch(raw,rank,world)
+        base.zero_grad(set_to_none=True);local,truth=R.tensors(local_raw,device)
         pred=ddp(*local);torch.nn.functional.cross_entropy(pred.float(),truth).backward()
         value=V.comparison(pred,logits.chunk(world)[rank],2e-5,2e-6)
-        derivatives={}
+        derivatives={};case_active=set()
         for name,p in base.named_parameters():
             if p.grad is None:raise ValueError('Disconnected DDP tensor '+name)
             derivatives[name]=V.comparison(p.grad,expected[name],2e-4,2e-5)
-            if bool(p.grad.count_nonzero()):active.add(name)
-        cases.append(dict(n=n,value=value,gradients=derivatives))
+            if bool(p.grad.count_nonzero()):case_active.add(name)
+        active.update(case_active)
+        if geometry=='distinct_angles':angular_active.update(case_active)
+        cases.append(dict(n=n,geometry=geometry,value=value,gradients=derivatives,
+            active_parameters=sorted(case_active),global_input_sha256=batch_fingerprint(raw),local_input_sha256=batch_fingerprint(local_raw)))
     expected_names={n for n,_ in base.named_parameters()}
-    if active!=expected_names:raise ValueError('Distributed active-gradient union incomplete')
+    if active!=expected_names or angular_active!=expected_names:
+        raise ValueError('Distributed active-gradient union incomplete: '+str(dict(rank=rank,
+            missing=sorted(expected_names-active),missing_with_distinct_angles=sorted(expected_names-angular_active))))
     # Unequal sequence lengths and singleton rank graphs must not hang or omit parameters.
     multiplicities=[]
     for n in (1,1 if rank==0 else 9,17):

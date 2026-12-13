@@ -11,9 +11,11 @@ TASK=dict(architecture='candidate',run_id='PARTICLE_FIELD_OPERATOR_SPORC_RANGER'
 PLATFORM=dict(machine='x86_64',partition='tier3',gpu='a100',gpus=2,local_batch=256,
     workers=1,threads=2,cpus=8,memory_gib=128,batchnorm='candidate_RMS_reference_SyncBatchNorm',
     python='/home/ryreu/miniconda3/envs/part_ev_screen_sporc/bin/python')
+DDP_GRADIENT_CASES=(('zero_angles',3),('zero_angles',7),('distinct_angles',3),('distinct_angles',7))
 POLICY=dict(BASE_POLICY,world_size=2,local_batch=256,benchmark_bytes=4*2**30,
     ddp_find_unused_parameters=False,gradient_as_bucket_view=True,
-    gradient_storage_policy='actual_DDP_logging_flat_FP32_closed_ops_v1')
+    gradient_storage_policy='actual_DDP_logging_flat_FP32_closed_ops_v1',
+    ddp_gradient_fixtures=[dict(geometry=g,particles=n) for g,n in DDP_GRADIENT_CASES])
 SCIENCE=dict(architecture=deepcopy(MODEL_SCIENCE),execution='two_same_node_A100_DDP_v1',
     global_batch=512,local_batch=256,rank_streams='native_disjoint_file_shards_one_worker_per_rank',
     trimming='native_independent_rank_populations',validation='root_only_continuous_global512',

@@ -4,17 +4,19 @@ from types import SimpleNamespace
 import pytest
 import torch
 from part_ev_scalar_vector.model import ScalarVectorTransformer
+from part_ev_particle_field.model import ParticleFieldTransformer
 from part_ev_fullscale.optimizer import build_optimizer
 
 torch.set_num_threads(2)
 
 
-@pytest.mark.parametrize('family',['scalar_vector','relational_template'])
+@pytest.mark.parametrize('family',['scalar_vector','relational_template','particle_field'])
 def test_timing_loop_accepts_the_runtime_attempt_once_and_keeps_every_attempt(family):
     package=importlib.import_module('part_ev_'+family+'_sporc.context');ctx=package.Context()
     device=torch.device('cpu');R=ctx.runtime
-    if family=='scalar_vector':
-        base=ScalarVectorTransformer(width=8,vector_width=2,heads=2,depth=2,trim=False)
+    if family in ('scalar_vector','particle_field'):
+        base=(ScalarVectorTransformer(width=8,vector_width=2,heads=2,depth=2,trim=False) if family=='scalar_vector'
+            else ParticleFieldTransformer(width=8,channels=4,rank=2,eta_modes=3,phi_frequencies=2,depth=2,trim=False))
         opt=build_optimizer(base,ctx.config.recipe());scaler=torch.amp.GradScaler('cpu',enabled=False)
     else:base,_,opt,scaler=R.fresh('candidate',device,1,trim=False)
     raw=R.fixed_batch(256,3)
@@ -29,7 +31,7 @@ def test_timing_loop_accepts_the_runtime_attempt_once_and_keeps_every_attempt(fa
     assert all(r['exposure_counts']=={'jets':256} for r in row['attempts'])
 
 
-@pytest.mark.parametrize('family',['scalar_vector','relational_template'])
+@pytest.mark.parametrize('family',['scalar_vector','relational_template','particle_field'])
 @pytest.mark.parametrize('clock',[None,0,2,True])
 def test_timing_loop_rejects_missing_or_contradictory_attempts(monkeypatch,family,clock):
     ctx=importlib.import_module('part_ev_'+family+'_sporc.context').Context();R=ctx.runtime
