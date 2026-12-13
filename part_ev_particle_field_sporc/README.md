@@ -186,3 +186,7 @@ The subsequent [gradient-only AMP v2 review](../part_ev_particle_field/AMP_GRADI
 records the approved per-tensor norm policy and raw-array reconstruction.
 The original forward failure remains blocking, and training precision is unchanged.
 Fresh v2 authorities do not migrate existing v1 campaigns.
+
+The next [forward-only rounded-operand diagnostic](FORWARD_DIAGNOSTIC.md) uses
+the original frozen source, checks actual matching FP16 operands and block-local
+propagation across sixteen fixed synthetic cases, and queues no production chain.
