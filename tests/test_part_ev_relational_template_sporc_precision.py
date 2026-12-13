@@ -46,8 +46,9 @@ def test_flat_storage_accounting_cannot_mask_large_activations_or_wrong_precisio
     assert not P.gradient_storage(view,torch.ops.aten.sin.default,(total,))
     row=deepcopy(audited);row['gradient_buckets']=[total]
     row['gradient_storage']={'backward':{'aten.view.default:'+str(total):1}}
+    row['whole_model_largest']['backward']=dict(elements=total,shape=[total],operator='aten.view.default',dtype='torch.float32')
     P.validate(row,'torch.float32',candidate=True,backward=True)
-    bad=deepcopy(row);bad['largest']['backward']={'elements':2*7*264*512,'shape':[2,7,264,32],'operator':'labelled_forbidden_broadcast_fixture'}
+    bad=deepcopy(row);bad['largest']['backward']={'elements':2*7*264*512,'shape':[2,7,264,512],'operator':'aten.zeros.default','dtype':'torch.float32'}
     with pytest.raises(ValueError,match='replicated'):P.validate(bad,'torch.float32',candidate=True,backward=True)
     for key in ('aten.sin.default:'+str(total),'aten.view.default:1'):
         bad=deepcopy(row);bad['gradient_storage']['backward']={key:1}

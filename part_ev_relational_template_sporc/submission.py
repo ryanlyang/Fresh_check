@@ -18,6 +18,7 @@ TERMINAL={'COMPLETED','FAILED','CANCELLED','TIMEOUT','OUT_OF_MEMORY','NODE_FAIL'
 REQUIRED_FILES={'part_ev_relational_template_sporc/'+name+'.py' for name in ('__init__','context','config','precision','model','runtime','protocol','evidence','memory_evidence','benchmark','verification','population','restart','retention','engine','submission','status','continuation')}
 from part_ev_relational_template.submission import REQUIRED_FILES as MODEL_FILES
 REQUIRED_FILES|=MODEL_FILES
+REQUIRED_FILES.add('part_ev_relational_template_sporc/shape_audit.py')
 
 
 def command(argv,**kwargs):

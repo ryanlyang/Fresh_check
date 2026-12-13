@@ -17,6 +17,19 @@ def distributed_controller(synthetic_controller):
     spec['environment']['constructor_compatibility']={'candidate':{'normalization':sync}}
     def precision(row,*,buckets=False):
         row=deepcopy(row);row['gradient_buckets']=[2358233] if buckets else [];row['gradient_storage']={}
+        # Explicit synthetic controller metadata, never an executed GPU trace.
+        from part_ev_relational_template_sporc.shape_audit import POLICY
+        row.update(shape_accounting=POLICY,native_shapes=[],native_largest={},whole_model_largest={})
+        for w in row['largest'].values():w['dtype']='torch.float32'
+        if row['candidate']:
+            geometries=sorted({(b,n) for b,_,n,_ in row['shapes']['forward']['relations']})
+            row['native_shapes']=[list(s) for s in geometries]
+            b,n=max(geometries,key=lambda s:s[0]*s[1]*s[1])
+            row['native_largest']['forward']=dict(elements=b*128*n*n,shape=[b,128,n,n],operator='aten.zeros.default',
+                dtype=row['expected_activation_dtype'],provenance='registered_native_module',module='mod.pair_embed',batch=b,particles=n)
+            for phase in set(row['largest'])|set(row['native_largest']):
+                candidates=[v[phase] for v in (row['largest'],row['native_largest']) if phase in v]
+                row['whole_model_largest'][phase]={k:deepcopy(v) for k,v in max(candidates,key=lambda r:r['elements']).items() if k in ('elements','shape','operator','dtype')}
         return row
     independent={k:deepcopy(old[k]) for k in ('math','identity_fp32','identity_amp','active_fp32','active_amp','execution')}
     independent['failures']=deepcopy(old['failure_detection'])

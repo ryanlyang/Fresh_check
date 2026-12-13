@@ -37,9 +37,11 @@ def create(ctx):
             xs,y=R.tensors(raw,device)
             if not R.agree(len(y)==256,device,world):raise ValueError('Exactly local 256/global 512 required')
             result=R.step(base,model,opt,scaler,xs,y,i,world,audit=audit and i==0)
+            if type(result.get('attempt')) is not int or result['attempt']!=i+1:
+                raise ValueError('Benchmark attempted-update clock disagrees with runtime')
             if i==0:precision=result['precision']
             if result['diagnostics']:health.append(dict(attempt=i+1,diagnostics=result['diagnostics']))
-            record=dict(attempt=i+1,**{k:v for k,v in result.items() if k not in ('precision','diagnostics')})
+            record={k:v for k,v in result.items() if k not in ('precision','diagnostics')}
             if i<warmup:warm.append(record)
             else:
                 records.append(record);count+=1

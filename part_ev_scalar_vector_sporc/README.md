@@ -1,5 +1,14 @@
 # Coupled scalar/four-vector candidate on SPORC
 
+**Timing-record correction (job 22225220):** the restart-v3 benchmark reached
+timing after recording the earlier probe families, then stopped because its
+runtime already supplied `attempt` and the timing collector added it again.
+The collector now records that field once and rejects a missing/contradictory
+clock. No numerical, restart or production-admission requirement changed.
+A fresh source snapshot and full benchmark are required; the failed frozen
+campaign remains failed. Use a fresh output, such as
+`scalar_vector_2a100_s101_timingfix1`, when queueing the pipeline below.
+
 **Observed S3 failure:** benchmark job 22222490 failed an independent numerical
 comparison at AMP-gradient tolerances on both ranks. Production is not admitted
 for that campaign. See [the diagnosis and read-only reproducer](NUMERICAL_PARITY_DIAGNOSIS.md).
@@ -89,10 +98,10 @@ git pull --ff-only
 evsv_sporc_python=/home/ryreu/miniconda3/envs/part_ev_screen_sporc/bin/python
 "$evsv_sporc_python" scripts/submit_part_ev_scalar_vector_sporc.py \
   --mode plan --platform sporc \
-  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_restartv3
+  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_timingfix1
 "$evsv_sporc_python" scripts/submit_part_ev_scalar_vector_sporc.py \
   --mode pipeline --platform sporc --reviewed --allocation-hours 120 \
-  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_restartv3
+  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_timingfix1
 ```
 
 Defaults: account `reu-aisocial`, partition `tier3`, existing interpreter
@@ -117,12 +126,12 @@ costs cannot fit the authorized ceiling and bounded chain, admission fails.
 ```bash
 evsv_sporc_python=/home/ryreu/miniconda3/envs/part_ev_screen_sporc/bin/python
 "$evsv_sporc_python" scripts/submit_part_ev_scalar_vector_sporc.py --mode status \
-  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_restartv3
+  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_timingfix1
 "$evsv_sporc_python" scripts/submit_part_ev_scalar_vector_sporc.py --mode review \
-  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_restartv3
+  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_timingfix1
 # Only after an unexpected interruption, with all old chain jobs terminal:
 "$evsv_sporc_python" scripts/submit_part_ev_scalar_vector_sporc.py --mode resume --reviewed \
-  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_restartv3
+  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_timingfix1
 ```
 
 Training commits a complete restart every 1,000 attempted updates, before and

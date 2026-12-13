@@ -1,5 +1,29 @@
 # Relational graph-template matching on SPORC: two A100s
 
+**Native allocation accounting correction (job 22226191):** the original
+global size proxy wrongly classified the retained native `[B,128,N,N]` pair
+map as forbidden replication in the relational head. The 128 channels already
+contain eight 8-channel bias heads and the shared 64-channel EV stem. A local
+full-length forward/backward reproduces this false rejection.
+
+Audit-only observers now identify native forward operations by registered
+module scopes and native backward operations by actual ancestors of the native
+logits, captured before the relational head runs. Native allocations have their
+own existing-layout bound and remain in `native_largest` and
+`whole_model_largest`. `largest` retains the original strict bound for the new
+head and every unproven operation, including all relational recomputation.
+Whole-model maxima must reconcile with native/head/DDP-bucket records. These
+observers return no replacement tensors or gradients and release their temporary
+graph references and hooks after each audit. Deliberately oversized head
+allocations still fail during forward, backward and recomputation; gradients,
+buffers and RNG match an unobserved local run exactly.
+
+The same duplicate-`attempt` timing collector bug as scalar/vector is also fixed
+here. Architectures, numerical bounds, precision, training recipes and actual
+90% memory admission remain unchanged. The old frozen failure is not reclassified
+as a pass. A fresh source snapshot and complete A100 benchmark remain necessary;
+use a new output such as `relational_2a100_s101_nativeauditfix1` below.
+
 This is a separate, fresh seed-101 execution of the relational graph-template
 candidate alongside the full all-eight State-EV ParT backbone. Its equations,
 dimensions, initialization and parameter registration are reused directly from
@@ -34,12 +58,12 @@ git pull --ff-only
 
 python3 scripts/submit_part_ev_relational_template_sporc.py \
   --mode plan --platform sporc \
-  --output checkpoints/part_ev_relational_template_sporc/relational_2a100_s101_v1
+  --output checkpoints/part_ev_relational_template_sporc/relational_2a100_s101_nativeauditfix1
 
 python3 scripts/submit_part_ev_relational_template_sporc.py \
   --mode pipeline --platform sporc --reviewed \
   --allocation-hours 120 \
-  --output checkpoints/part_ev_relational_template_sporc/relational_2a100_s101_v1
+  --output checkpoints/part_ev_relational_template_sporc/relational_2a100_s101_nativeauditfix1
 ```
 
 `plan` is read-only. Initial submission checks the actual existing environment,
@@ -89,11 +113,11 @@ recovery uses the existing frozen execution:
 ```bash
 python3 scripts/submit_part_ev_relational_template_sporc.py \
   --mode status \
-  --output checkpoints/part_ev_relational_template_sporc/relational_2a100_s101_v1
+  --output checkpoints/part_ev_relational_template_sporc/relational_2a100_s101_nativeauditfix1
 
 python3 scripts/submit_part_ev_relational_template_sporc.py \
   --mode resume --reviewed \
-  --output checkpoints/part_ev_relational_template_sporc/relational_2a100_s101_v1
+  --output checkpoints/part_ev_relational_template_sporc/relational_2a100_s101_nativeauditfix1
 ```
 
 Resume authenticates the complete state, old scheduler records and original
