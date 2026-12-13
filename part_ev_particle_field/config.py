@@ -2,8 +2,9 @@
 from copy import deepcopy
 from part_ev_fullscale.protocol import RECIPE,digest
 from .amp_policy import PROFILE as AMP_GRADIENT_POLICY
+from .forward_policy import PROFILE as AMP_FORWARD_POLICY
 
-SCHEMA='part_ev_particle_field_v2'
+SCHEMA='part_ev_particle_field_v3'
 CLASSES=['QCD','Hbb','Hcc','Hgg','H4q','Hqql','Zqq','Wqq','Tbqq','Tbl']
 SCIENCE=dict(version='particle_field_chebyshev_fourier_v1',seed=101,width=128,depth=12,
     channels=32,eta_modes=8,phi_frequencies=16,real_modes=264,rank=8,ffn=384,
@@ -49,7 +50,7 @@ def recipe():
     row.update(pair_bias='absent',workers_per_rank=2,ddp_batchnorm=PLATFORM['batchnorm'],evaluation_population=5000000)
     return row
 
-def science_hash():return digest(dict(science=SCIENCE,counts=COUNTS,tensors=TENSORS,task=TASK,recipe=recipe(),policy=POLICY,parity=PARITY,amp_gradient_policy=AMP_GRADIENT_POLICY))
+def science_hash():return digest(dict(science=SCIENCE,counts=COUNTS,tensors=TENSORS,task=TASK,recipe=recipe(),policy=POLICY,parity=PARITY,amp_gradient_policy=AMP_GRADIENT_POLICY,amp_forward_policy=AMP_FORWARD_POLICY))
 def production_bytes(parameters=COUNTS['candidate']):
     return 4*(8*parameters+2*2**20)+3*(24*parameters+16*2**20)+5000000*48+256*2**20+64*2**20
 def budget():return production_bytes()+POLICY['benchmark_bytes']+POLICY['source_bytes']

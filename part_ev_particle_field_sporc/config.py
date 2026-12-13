@@ -4,8 +4,9 @@ from part_ev_particle_field.config import SCIENCE as MODEL_SCIENCE, COUNTS, PARI
 from part_ev_particle_field.config import POLICY as BASE_POLICY, recipe as source_recipe, production_bytes
 from part_ev_fullscale.protocol import digest
 from part_ev_particle_field.amp_policy import PROFILE as AMP_GRADIENT_POLICY
+from part_ev_particle_field.forward_policy import PROFILE as AMP_FORWARD_POLICY
 
-SCHEMA='part_ev_particle_field_sporc_v2'
+SCHEMA='part_ev_particle_field_sporc_v3'
 TASK=dict(architecture='candidate',run_id='PARTICLE_FIELD_OPERATOR_SPORC_RANGER',seed=101,recipe='ranger_full_v1')
 PLATFORM=dict(machine='x86_64',partition='tier3',gpu='a100',gpus=2,local_batch=256,
     workers=1,threads=2,cpus=8,memory_gib=128,batchnorm='candidate_RMS_reference_SyncBatchNorm',
@@ -27,5 +28,5 @@ def recipe():
         startup_rng='101_plus_rank_after_loaders_restore_exact_after_raw_replay')
     return value
 
-def science_hash():return digest(dict(science=SCIENCE,counts=COUNTS,task=TASK,recipe=recipe(),parity=PARITY,policy=POLICY,amp_gradient_policy=AMP_GRADIENT_POLICY))
+def science_hash():return digest(dict(science=SCIENCE,counts=COUNTS,task=TASK,recipe=recipe(),parity=PARITY,policy=POLICY,amp_gradient_policy=AMP_GRADIENT_POLICY,amp_forward_policy=AMP_FORWARD_POLICY))
 def budget():return production_bytes()+POLICY['benchmark_bytes']+POLICY['source_bytes']+16*2**20

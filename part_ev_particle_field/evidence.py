@@ -7,9 +7,9 @@ from part_ev_fullscale.protocol import digest
 from .config import SCHEMA,COUNTS,POLICY,PARITY,PLATFORM,PROFILE_SCOPES
 
 from .continuation import recommend
-from . import amp_policy as A
+from . import amp_policy as A,forward_policy as F
 
-CHECKS={'math','active_fp32','active_amp','execution','failure_detection','learning','restart','stream_replay','retention','profile','metrics','overflow','submission'}
+CHECKS={'forward_qualification','math','active_fp32','active_amp','execution','failure_detection','learning','restart','stream_replay','retention','profile','metrics','overflow','submission'}
 
 KINDS=('ordinary','zero_energy','concentrated','seam','tails','cancellation','extreme','duplicates','boundary')
 
@@ -58,7 +58,7 @@ def validate_math(row,*,small=False):
 
 def validate_active_numerics(case,names,*,amp):
     """Numerical reconstruction only; hardware authority is checked separately."""
-    require(not amp,'AMP v2 requires authenticated raw packet reconstruction')
+    require(not amp,'AMP v3 requires authenticated raw packet reconstruction')
     fwd=(2e-5,2e-6)
     grad=(2e-4,2e-5)
     numeric(case['value'],*fwd)
@@ -72,6 +72,8 @@ def validate_checks(checks,spec,*,packet_root=None,job_id=None,gpu=None):
     require(set(checks)==CHECKS and all(r.get('passed') is True for r in checks.values()),'Complete substantive particle-field correctness evidence')
     validate_math(checks['math']);names={r['name'] for r in spec['model_inventories']['candidate']}
     require(len(names)==227,'Exact independent replacement tensor inventory')
+    identity=F.binding(spec,platform='tigris',rank=0,job_id=job_id,gpu=gpu)
+    F.validate_qualification(checks['forward_qualification'],packet_root,identity,spec['forward_qualification_fixtures'],spec['linear_inventories']['candidate'],'gh200')
     for suffix in ('fp32','amp'):
         row=checks['active_'+suffix];amp=suffix=='amp'
         if amp:

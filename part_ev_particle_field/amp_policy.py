@@ -1,4 +1,4 @@
-"""CPU reconstruction of gradient-only AMP v2; all forward bounds stay fixed."""
+"""Raw v3 admission: approved v2 gradient norms and v3 per-jet forward norms."""
 from copy import deepcopy
 import hashlib
 import json
@@ -8,9 +8,10 @@ from pathlib import Path
 import re
 import tempfile
 import zipfile
+from . import forward_policy as F
 
 VERSION='particle_field_amp_gradient_l2_v2'
-PACKET_SCHEMA='particle_field_raw_amp_gradients_v2'
+PACKET_SCHEMA='particle_field_raw_amp_gradients_v3'
 CASES=((3,618),(7,1770))
 OBJECTIVES=('cotangent','cross_entropy')
 ROLES=('amp','fp32','fp64')
@@ -80,12 +81,13 @@ def gradient_witness(name,actual,reference):
 
 def binding(spec,*,platform,rank,job_id,gpu):
     require(spec.get('amp_gradient_policy')==PROFILE,'Missing or changed approved AMP policy')
+    require(spec.get('amp_forward_policy')==F.PROFILE,'Missing or changed approved forward policy')
     require(platform in ('tigris','sporc','cpu_test'),'Unknown AMP platform')
     world=2 if platform=='sporc' else 1
     require(world in (1,2) and type(rank) is int and 0<=rank<world,'Invalid actual AMP proof rank')
     require(isinstance(job_id,str) and re.fullmatch(r'[1-9][0-9]*',job_id),'AMP proof requires benchmark job ID')
     return dict(profile=VERSION,campaign_sha256=spec['content_hash'],source_sha256=spec['source_sha256'],
-        science_sha256=spec['science_sha256'],environment_sha256=digest(spec['environment']),
+        science_sha256=spec['science_sha256'],environment_sha256=digest(spec['environment']),forward_policy_sha256=digest(F.PROFILE),
         initial_parameter_sha256=spec['initial_parameter_sha256']['candidate'],gpu_sha256=digest(gpu),
         platform=platform,rank=rank,world_size=world,benchmark_job_id=job_id,
         objectives=list(OBJECTIVES),ce_targets=[0,9],loss_scale=1.)
@@ -100,7 +102,7 @@ def make_arrays(identity,inventory,inputs,logits,losses,gradients,fixture):
     for objective in OBJECTIVES:
         for i,p in enumerate(inventory):
             for role in ROLES:arrays[f'{objective}_{role}_{i:03d}']=np.ascontiguousarray(gradients[objective][role][p['name']])
-    header=dict(schema=PACKET_SCHEMA,profile=deepcopy(PROFILE),binding=identity,inventory=inventory,
+    header=dict(schema=PACKET_SCHEMA,profile=deepcopy(PROFILE),forward_policy=deepcopy(F.PROFILE),binding=identity,inventory=inventory,
         fixture=fixture,input_sha256=input_digest(inputs))
     arrays['header']=np.frombuffer(json.dumps(header,sort_keys=True,separators=(',',':'),allow_nan=False).encode(),dtype=np.uint8).copy()
     return arrays
@@ -143,7 +145,7 @@ def reconstruct(root,packet,identity,inventory,fixture):
     with np.load(path,allow_pickle=False) as raw:
         require(len(raw.files)==len(expected) and set(raw.files)==expected,'Incomplete or duplicate AMP array inventory')
         h=raw['header'];require(h.dtype==np.uint8 and h.ndim==1 and h.size<=2**20,'Invalid AMP packet header')
-        require(json.loads(h.tobytes().decode())==dict(schema=PACKET_SCHEMA,profile=PROFILE,binding=identity,
+        require(json.loads(h.tobytes().decode())==dict(schema=PACKET_SCHEMA,profile=PROFILE,forward_policy=F.PROFILE,binding=identity,
             inventory=inventory,fixture=fixture,input_sha256=fixture['input_sha256']),'AMP reference/source/science/initialization/fixture identity changed')
         inputs={k:raw['input_'+k] for k in ('ordinary','momentum','valid')};n=fixture['n']
         require(inputs['ordinary'].shape==(2,n,19) and inputs['momentum'].shape==(2,n,4)
@@ -163,7 +165,8 @@ def reconstruct(root,packet,identity,inventory,fixture):
             expected_loss=math.fsum(terms)/2
             require(abs(float(loss)-expected_loss)<=2e-6+2e-5*abs(expected_loss),'Stored CE loss does not match raw logits/targets')
         roles=(('amp_to_fp32','amp','fp32',.002,.002),('amp_to_fp64','amp','fp64',.002,.002),('fp32_to_fp64','fp32','fp64',2e-5,2e-6))
-        values={key:elementwise(logits[a],logits[b],rtol,atol) for key,a,b,rtol,atol in roles}
+        values={key:(F.logit_witness(logits[a],logits[b]) if a=='amp' else elementwise(logits[a],logits[b],rtol,atol))
+            for key,a,b,rtol,atol in roles}
         ce={key:elementwise(losses[a],losses[b],rtol,atol) for key,a,b,rtol,atol in roles}
         groups={objective:{key:{} for key,*_ in roles} for objective in OBJECTIVES};active={objective:[] for objective in OBJECTIVES}
         for objective in OBJECTIVES:
@@ -186,6 +189,7 @@ def reconstruct(root,packet,identity,inventory,fixture):
     legacy={objective:{role:[name for name,v in groups[objective][role].items() if not v['elementwise_passed']]
         for role in ('amp_to_fp32','amp_to_fp64')} for objective in OBJECTIVES}
     return dict(profile=VERSION,fixture=fixture,packet=packet,values=values,cross_entropy_losses=ce,
+        forward_policy=F.VERSION,legacy_forward_elementwise_failures=[key for key,row in values.items() if key.startswith('amp_') and not row['elementwise_passed']],
         comparisons=groups,active_parameters=active,legacy_elementwise_failures=legacy,failures=failures,passed=not failures)
 
 def aggregate(cases,execution,initial_sha):
@@ -200,7 +204,7 @@ def aggregate(cases,execution,initial_sha):
         value=max((c['values']['amp_to_fp64'] for c in cases),key=lambda r:r['maximum_tolerance_ratio']))
 
 def validate_active(row,root,identity,inventory,fixtures,execution):
-    require(root is not None,'Raw AMP packet root required; scalar summaries cannot admit v2')
+    require(root is not None,'Raw AMP packet root required; scalar summaries cannot admit v3')
     require(len(inventory)==227 and sum(p['parameters'] for p in inventory)==2458763,'Full prepared AMP parameter inventory required')
     require([(f['n'],f['seed']) for f in fixtures]==list(CASES),'Prepared AMP fixture inventory changed')
     require(len(row.get('cases',[]))==len(fixtures),'Incomplete AMP packet case inventory')

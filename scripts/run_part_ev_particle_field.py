@@ -61,6 +61,8 @@ def main(args):
     from part_ev_particle_field import runtime as R
     spec=P.load(args.output,worker=True) if args.phase=='benchmark' else P.load_production(args.output,worker=True)
     device,runtime=R.setup(launch)
+    from part_ev_particle_field.forward_policy import native_backend
+    native_backend()  # Observe the frozen original setting; never override it.
     if 'SLURM_JOB_END_TIME' not in os.environ:raise ValueError('Actual Slurm allocation end time is required')
     margin=max(POLICY['shutdown_margin'],spec.get('recommendation',{}).get('shutdown_margin_seconds',0))
     R.DEADLINE=time.monotonic()+max(0,float(os.environ['SLURM_JOB_END_TIME'])-time.time()-margin)

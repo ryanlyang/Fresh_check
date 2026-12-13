@@ -6,7 +6,7 @@ from part_ev_particle_field.config import PROFILE_SCOPES
 from .config import SCHEMA,PLATFORM,COUNTS,POLICY
 from .continuation import recommend
 from .memory_evidence import validate as memory_trace
-from part_ev_particle_field import amp_policy as A
+from part_ev_particle_field import amp_policy as A,forward_policy as F
 
 CHECKS={'independent','gradients','failures','learning','restart','stream_replay','actual_model_continuation','profile','metrics','software'}
 require=M.require
@@ -30,8 +30,10 @@ def validate_checks(checks,spec,*,packet_root=None,job_id=None,gpu=None):
     ranks(checks['independent'])
     for proof in checks['independent']:
         require('A100' in proof['device'],'Actual local A100 proofs required')
-        row=proof['checks'];require(set(row)=={'math','active_fp32','active_amp','execution','failures'},'Complete independent model proofs')
+        row=proof['checks'];require(set(row)=={'forward_qualification','math','active_fp32','active_amp','execution','failures'},'Complete independent model proofs')
         M.validate_math(row['math'])
+        identity=F.binding(spec,platform='sporc',rank=proof['rank'],job_id=job_id,gpu=gpu)
+        F.validate_qualification(row['forward_qualification'],packet_root,identity,spec['forward_qualification_fixtures'],spec['linear_inventories']['candidate'],'actual_A100_local')
         for key,amp in [('active_fp32',False),('active_amp',True)]:
             if amp:
                 identity=A.binding(spec,platform='sporc',rank=proof['rank'],job_id=job_id,gpu=gpu)

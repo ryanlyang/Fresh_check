@@ -1,5 +1,13 @@
 # Particle–field AMP gradient admission v2
 
+> Historical v2 record. The subsequent user-approved
+> [forward v3 revision](AMP_FORWARD_POLICY_REVIEW.md) supersedes this document's
+> unchanged-forward/current-blocker statements **only for fresh v3 authorities**.
+> Its per-tensor gradient criterion is retained unchanged; v3 gradient packets
+> use a new raw schema to bind the forward policy as well. Existing v1/v2 rules
+> and failed benchmark results are not migrated. Verification results below
+> describe the original v2 work.
+
 The user approved implementing/testing the recommended **gradient-only** revision
 after the A100 diagnostic 22225591. This policy changes cross-precision numerical
 verification; it does not change the architecture, model arithmetic, initial

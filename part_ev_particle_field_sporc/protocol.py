@@ -10,7 +10,7 @@ import sysconfig
 from part_ev_fullscale.protocol import digest, file_sha256 as sha, read_json as read
 from part_ev_fullscale.protocol import write_json, file_lock
 from .config import (SCHEMA,SCIENCE,COUNTS,TASK,PLATFORM,POLICY,PARITY,
-                     recipe,science_hash,budget,AMP_GRADIENT_POLICY)
+                     recipe,science_hash,budget,AMP_GRADIENT_POLICY,AMP_FORWARD_POLICY)
 
 SOURCE_PACKAGES = ('part_ev_particle_field_sporc','part_ev_particle_field','part_ev_ideas_sporc','part_ev_frontier_sporc','part_ev_reference_frames','part_ev_fullscale','part_ev_state_compare',
     'part_ev_state_speed','part_ev_message_study','part_layerwise_screen','part_ev_screen',
@@ -21,7 +21,7 @@ SOURCE_FILES = ('scripts/run_part_ev_particle_field_sporc.py','scripts/submit_pa
     'part_ev_state_compare/LOCKED_JETCLASS_COMPARISON_CONTRACT.md',
     'part_ev_state_compare/GEOMETRIC_FIELD_GRAPH_FOREST_OVERVIEW.md',
     'part_ev_state_compare/ARCHITECTURE_RESEARCH_HANDOFF.md','part_ev_particle_field_sporc/README.md','part_ev_particle_field/README.md','part_ev_particle_field/IMPLEMENTATION_DECISIONS.md',
-    'part_ev_particle_field/AMP_GRADIENT_ADMISSION_REVIEW.md','particle_transformer/data/JetClass/JetClass_full.yaml')
+    'part_ev_particle_field/AMP_GRADIENT_ADMISSION_REVIEW.md','part_ev_particle_field/AMP_FORWARD_POLICY_REVIEW.md','particle_transformer/data/JetClass/JetClass_full.yaml')
 
 def source_allowed(name):
     p=Path(name)
@@ -159,6 +159,7 @@ def prepare(output):
         science=SCIENCE,science_sha256=science_hash(),parameters=COUNTS,tasks=[TASK],
         recipes={'ranger_full_v1':recipe()},policy=POLICY,parity=PARITY,
         amp_gradient_policy=AMP_GRADIENT_POLICY,amp_gradient_fixtures=amp_fixtures(),
+        amp_forward_policy=AMP_FORWARD_POLICY,forward_qualification_fixtures=forward_fixtures(),
         environment=env,inventory=data,data_contents=contents,data_contents_sha256=digest(contents),
         data_config_sha256=sha(DATA_CONFIG),model_inventories=inventories,buffer_inventories=buffers,
         linear_inventories=linears,initial_parameter_sha256=initial,cpu_math=mathematical,
@@ -171,6 +172,7 @@ def load(output,*,worker=False,environment=True):
         science=SCIENCE,science_sha256=science_hash(),parameters=COUNTS,tasks=[TASK],
         recipes={'ranger_full_v1':recipe()},policy=POLICY,parity=PARITY,
         amp_gradient_policy=AMP_GRADIENT_POLICY,amp_gradient_fixtures=amp_fixtures(),
+        amp_forward_policy=AMP_FORWARD_POLICY,forward_qualification_fixtures=forward_fixtures(),
         authorizes_training=False)
     if any(row.get(k)!=v for k,v in fixed.items()):raise ValueError('Prepared particle-field contract changed')
     if digest(row['data_contents'])!=row['data_contents_sha256']:
@@ -203,6 +205,11 @@ def load(output,*,worker=False,environment=True):
     if sha(output/'input_quality.json')!=row['input_quality_sha256']:raise ValueError('Input quality authority changed')
     if environment and row['environment']!=runtime_environment():raise ValueError('Preparation environment changed')
     verify_data(row);return row
+
+def forward_fixtures():
+    from part_ev_particle_field.forward_verification import fixture_inventory
+    return fixture_inventory()
+
 
 def amp_fixtures():
     from part_ev_particle_field.amp_verification import fixture_inventory
@@ -282,6 +289,7 @@ def production_spec(output):
         model_inventories=spec['model_inventories'],initial_parameter_sha256=spec['initial_parameter_sha256'],
         recipes=spec['recipes'],resources=PLATFORM,platform='sporc',runtime=evidence['runtime'],
         amp_gradient_policy=AMP_GRADIENT_POLICY,amp_gradient_fixtures=spec['amp_gradient_fixtures'],
+        amp_forward_policy=AMP_FORWARD_POLICY,forward_qualification_fixtures=spec['forward_qualification_fixtures'],
         recommendation=summary['recommendation'],benchmark_jobs=jobs,input_quality_sha256=spec['input_quality_sha256']))
 
 def load_production(output,*,worker=False):

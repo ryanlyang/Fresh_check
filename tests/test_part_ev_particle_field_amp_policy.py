@@ -7,7 +7,7 @@ import pytest
 import torch
 
 from part_ev_particle_field import amp_policy as A,amp_verification as V,verification as M
-from part_ev_particle_field import config as C,protocol as P,evidence as E
+from part_ev_particle_field import config as C,protocol as P,evidence as E,forward_policy as F
 from part_ev_particle_field.model import build_model,inventory
 from part_ev_particle_field.runtime import parameter_digest
 from part_ev_particle_field_sporc import config as SC,protocol as SP,evidence as SE
@@ -111,7 +111,7 @@ def test_resealed_packets_cannot_hide_corruption_or_changed_identity(tmp_path,fa
     with pytest.raises(ValueError):check(tmp_path,data,proof)
 
 
-def test_missing_packets_and_green_scalar_summaries_do_not_admit_v2(tmp_path):
+def test_missing_packets_and_green_scalar_summaries_do_not_admit_v3(tmp_path):
     data,proof=packet(tmp_path);row=check(tmp_path,data,proof)
     (tmp_path/proof['file']).unlink()
     with pytest.raises(OSError):check(tmp_path,data,proof)
@@ -121,8 +121,10 @@ def test_missing_packets_and_green_scalar_summaries_do_not_admit_v2(tmp_path):
 
 
 def test_new_contracts_share_gradient_policy_but_keep_recipe_precision_and_budgets():
-    assert C.SCHEMA=='part_ev_particle_field_v2' and SC.SCHEMA=='part_ev_particle_field_sporc_v2'
+    assert C.SCHEMA=='part_ev_particle_field_v3' and SC.SCHEMA=='part_ev_particle_field_sporc_v3'
     assert C.AMP_GRADIENT_POLICY==SC.AMP_GRADIENT_POLICY==A.PROFILE
+    assert C.AMP_FORWARD_POLICY==SC.AMP_FORWARD_POLICY==F.PROFILE
+    assert P.forward_fixtures()==SP.forward_fixtures()
     assert C.SCIENCE['precision']=='scalar_fp16_field_fp32_geometry_amplitude_fp64_v1'
     assert C.POLICY['benchmark_bytes']==2*2**30 and SC.POLICY['benchmark_bytes']==4*2**30
     assert C.PARITY['amp_forward_rtol']==C.PARITY['amp_forward_atol']==.002
@@ -131,14 +133,13 @@ def test_new_contracts_share_gradient_policy_but_keep_recipe_precision_and_budge
     assert C.recipe()['total_steps']==1000000 and C.recipe()['global_batch_size']==512
 
 
-def test_actual_cpu_packets_cover_227_tensors_two_objectives_and_keep_forward_failure(tmp_path):
+def test_actual_cpu_packets_cover_227_tensors_two_objectives_and_record_legacy_forward_failure(tmp_path):
     model=build_model(trim=False,checkpointed=False);initial=parameter_digest(model)
     ident=identity();ident['initial_parameter_sha256']=initial
-    with pytest.raises(ValueError,match='forward/reference/active-route'):
-        V.active(torch.device('cpu'),root=tmp_path,identity=ident,emulate_cpu=True)
+    V.active(torch.device('cpu'),root=tmp_path,identity=ident,emulate_cpu=True)
     summary=tmp_path/Path(A.relative_file(ident,*A.CASES[0])).parent/'summary.json'
     row=json.loads(summary.read_text())
-    assert not row['passed'] and row['execution']=='cpu_fp16_emulation'
+    assert row['passed'] and row['execution']=='cpu_fp16_emulation'
     assert row['initial_parameter_sha256']==initial and row['parameters']==2458763
     for case,fixture in zip(row['cases'],V.fixture_inventory()):
         assert case==A.reconstruct(tmp_path,case['packet'],ident,inventory(model),fixture)
@@ -147,18 +148,17 @@ def test_actual_cpu_packets_cover_227_tensors_two_objectives_and_keep_forward_fa
             for reference in ('amp_to_fp32','amp_to_fp64'):
                 assert len(case['comparisons'][objective][reference])==227
                 assert all(w['passed'] for w in case['comparisons'][objective][reference].values())
-    assert 'forward.amp_to_fp32' in row['cases'][0]['failures']
+    assert 'amp_to_fp32' in row['cases'][0]['legacy_forward_elementwise_failures']
     assert all(set(names)=={p['name'] for p in inventory(model)} for names in row['active_parameters'].values())
-    with pytest.raises(ValueError,match='qualification failed'):
-        A.validate_active(row,tmp_path,ident,inventory(model),V.fixture_inventory(),'cpu_fp16_emulation')
-    forged=deepcopy(row);forged['passed']=True;forged['cases'][0]['passed']=True;forged['cases'][0]['failures']=[]
+    A.validate_active(row,tmp_path,ident,inventory(model),V.fixture_inventory(),'cpu_fp16_emulation')
+    forged=deepcopy(row);forged['cases'][0]['values']['amp_to_fp32']['maximum_tolerance_ratio']=0
     with pytest.raises(ValueError,match='summary disagrees'):
         A.validate_active(forged,tmp_path,ident,inventory(model),V.fixture_inventory(),'cpu_fp16_emulation')
     assert parameter_digest(model)==initial
 
 
 @pytest.mark.parametrize('platform',['tigris','sporc'])
-@pytest.mark.parametrize('schema_version',[1,2])
+@pytest.mark.parametrize('schema_version',[1,2,3])
 def test_generic_recovery_routes_to_own_frozen_version(tmp_path,platform,schema_version):
     from part_ev_particle_field import frozen_route as F
     package='part_ev_particle_field'+('_sporc' if platform=='sporc' else '')
@@ -197,3 +197,12 @@ def test_policy_changes_are_bound_into_fresh_scientific_identity(monkeypatch):
     original=C.science_hash();changed=deepcopy(A.PROFILE);changed['rtol']=1.
     monkeypatch.setattr(C,'AMP_GRADIENT_POLICY',changed)
     assert C.science_hash()!=original
+
+
+def test_forward_profile_is_bound_to_science_and_packet_identity(monkeypatch):
+    original=C.science_hash();changed=deepcopy(F.PROFILE);changed['rtol']=1.
+    monkeypatch.setattr(C,'AMP_FORWARD_POLICY',changed)
+    assert C.science_hash()!=original
+    spec=dict(amp_gradient_policy=A.PROFILE,amp_forward_policy=changed)
+    with pytest.raises(ValueError,match='forward policy'):
+        A.binding(spec,platform='sporc',rank=0,job_id='123',gpu={})

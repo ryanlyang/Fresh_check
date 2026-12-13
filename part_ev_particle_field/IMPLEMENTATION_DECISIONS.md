@@ -163,9 +163,27 @@ use, and whether fields add value beyond local processing remain scientific
 questions. Phase-blind/static-source/local-only/capacity controls are optional
 separately authorized full trainings; the pipeline queues none of them.
 
-The later approved [AMP gradient v2 revision](AMP_GRADIENT_ADMISSION_REVIEW.md)
-changes only the cross-precision parameter-gradient acceptance measure and
-requires complete raw-array reconstruction. Model arithmetic, training precision,
-forward/CE-loss and stricter FP32-reference bounds remain unchanged. The A100
-forward discrepancy remains blocking; no production readiness follows from this
-software revision. Existing frozen v1 campaigns retain their original rules.
+The approved [AMP gradient v2 revision](AMP_GRADIENT_ADMISSION_REVIEW.md)
+changed the cross-precision parameter-gradient acceptance measure and required
+complete raw-array reconstruction. It left the original forward failure blocking
+under v2. The subsequently approved [forward v3 revision](AMP_FORWARD_POLICY_REVIEW.md)
+changes only AMP/reference raw-logit comparisons to a per-jet ten-vector L2 bound
+(.002 absolute + .002 relative), retaining the original elementwise witnesses.
+It preserves gradient v2, strict FP32-reference bounds, CE-loss checks, model
+arithmetic and training precision. These choices were frozen before obtaining
+fresh numerical outputs; there is no metric/backend selection on fresh results.
+
+Fresh Tigris/SPORC v3 preparation binds both policy profiles and all fresh input
+hashes. Each allocated GPU/rank must qualify seeds 2409/4291 at lengths
+1,2,3,7,17,65,97,128 against actual FP32, with independent FP64 forward checks on
+lengths 1,2,3,7. Complete uncompressed raw arrays, CE losses, precision observations
+and native backend setting are independently reconstructed in summary/dispatch.
+Each fresh packet is capped at 128 KiB and the complete per-rank fresh proof at
+4 MiB, inside the unchanged overall disposable-proof allowance. No optimizer or
+backward pass is used for these additional forward fixtures. A failure is retained
+and blocks production; no retuning constants/backend to admit it is allowed.
+
+The original FP16 reduced-precision reduction setting True is observed and
+required, never assigned by the worker. Existing v1/v2 frozen campaigns and their
+failed results remain untouched. Local verification does not establish allocated
+A100/GH200 production admission or scientific performance improvement.

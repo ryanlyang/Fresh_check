@@ -26,6 +26,11 @@ complete validation population and is labelled accordingly.
 Gloo-transport skip**, in 80.09 seconds, with three upstream warnings. Actual
 SPORC environment and A100/NCCL production admission remain pending.
 
+The counts above describe the original S1 verification. The current approved
+[forward v3 revision](../part_ev_particle_field/AMP_FORWARD_POLICY_REVIEW.md) adds prospective numerical
+qualification and records its own local regression results. It requires a
+fresh output directory and preparation; do not reuse a failed v1/v2 campaign.
+
 ## Readiness and admission
 
 1. **Queue-ready software:** local mathematical, gradient, learning, checkpoint,
@@ -184,8 +189,9 @@ without changing tolerances, and cannot dispatch or authorize production.
 
 The subsequent [gradient-only AMP v2 review](../part_ev_particle_field/AMP_GRADIENT_ADMISSION_REVIEW.md)
 records the approved per-tensor norm policy and raw-array reconstruction.
-The original forward failure remains blocking, and training precision is unchanged.
-Fresh v2 authorities do not migrate existing v1 campaigns.
+That v2 campaign's original forward failure remains blocking under its frozen
+rules. Training precision is unchanged. Fresh authorities now use v3 as below;
+existing v1/v2 campaigns are not migrated.
 
 The next [forward-only rounded-operand diagnostic](FORWARD_DIAGNOSTIC.md) uses
 the original frozen source, checks actual matching FP16 operands and block-local
@@ -195,3 +201,16 @@ The subsequent [paired FP16-reduction check](REDUCTION_PAIR_DIAGNOSTIC.md) compa
 both backend settings in one A100 diagnostic allocation, at identical kernel
 operands and at whole-model level. It restores the original setting and does not
 change or authorize production.
+
+Fresh **v3** pipelines include the approved [per-jet forward norm and fresh numerical
+qualification](../part_ev_particle_field/AMP_FORWARD_POLICY_REVIEW.md). Every jet
+must pass `L2(AMP-reference) <= .002 + .002*L2(reference)`; strict FP32/FP64 and
+CE-loss bounds remain elementwise. Both actual A100 ranks must independently
+produce/reconstruct all sixteen fresh cases (seeds 2409/4291; lengths
+1,2,3,7,17,65,97,128; seed-101 model), including FP64 references for lengths
+1,2,3,7. Original elementwise AMP forward failures remain diagnostic evidence.
+Summary and the already-queued dispatcher reopen the bound raw arrays and block
+production on any missing/failed qualification. The original native reduction
+switch remains True, without an override. No scientific recipe, precision,
+resource, continuation or storage policy changes. Local CPU tests are software
+verification; actual A100 qualification remains pending a fresh benchmark.

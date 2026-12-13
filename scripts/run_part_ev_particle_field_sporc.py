@@ -45,6 +45,8 @@ def main(a):
     if a.phase=='complete':ctx.engine.audit_training(a.output,spec);return 0
     if a.phase=='report':ctx.engine.report(a.output,spec);return 0
     R=ctx.runtime;rank,world,device,gpu=R.setup(launch,training=a.phase!='evaluate')
+    from part_ev_particle_field.forward_policy import native_backend
+    native_backend()  # Observe the frozen original setting; never override it.
     started=float(os.environ.get('EVPARTICLEFIELD_SPORC_STARTED_AT','nan'))
     R.ENTRY_SECONDS=time.time()-started
     if not 0<R.ENTRY_SECONDS<3600:raise ValueError('Missing actual launcher-to-worker startup measurement')

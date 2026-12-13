@@ -134,3 +134,22 @@ local run; no environment upgrade or migration is performed.
 The earlier helper/launcher tools and production/admission implementations were
 not changed. Unrelated scalar/vector and relational-template work was preserved.
 Sync the new standalone files to SPORC before using the submission command.
+
+## Reported A100 outcome: 22226702
+
+The user-provided summary reports actual A100-PCIE-40GB / Torch 2.5.1+cu118
+execution, all sixteen cases complete without collection errors, entry setting
+True restored, and `authorizes_training=false`. The enabled/disabled **reported
+summaries match in every case**: both exceed the original forward bound in 5/16
+cases, maximum ratio 1.6809080. Both have maximum candidate per-jet norm ratio
+0.8343895. Native same-setting whole-model and kernel repeats are exact.
+Matching-operand maximum ULP and absolute-error statistics also match between
+settings. The pasted summary does not establish cross-setting equality of every
+tensor element; no such stronger claim is needed for the conclusion.
+
+There is no demonstrated numerical improvement from disabling this setting on
+the tested workload. Keep the production setting unchanged. The switch is not a
+supported remedy for the observed forward failure, and the original gate remains
+blocking. See the separate [unapproved forward-policy proposal](../part_ev_particle_field/AMP_FORWARD_POLICY_REVIEW.md)
+for the next review decision. These reported summaries are development evidence,
+not an independently authenticated production-admission audit or performance result.

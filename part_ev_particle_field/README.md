@@ -13,6 +13,11 @@ source before submission; actual remote admission is a separate milestone.
 No actual Tigris checks, submissions, full control trainings or independent-test
 access are performed by this implementation task. S2/S3 remain pending.
 
+The counts above describe the original S1 verification. The current approved
+[forward v3 revision](AMP_FORWARD_POLICY_REVIEW.md) adds prospective numerical
+qualification and records its own local regression results. It requires a
+fresh output directory and preparation; do not reuse a failed v1/v2 campaign.
+
 The separately requested [two-A100 SPORC port](../part_ev_particle_field_sporc/README.md)
 has its own launcher, source/checkpoint authority and admission. Its queues and
 checkpoints are independent of the Tigris workflow below.
@@ -48,7 +53,9 @@ eta mixing are compared directly, including zero frequency. Small diagnostic
 models never authenticate the deployed topology. Full-model FP32/AMP cases
 compare all 227 parameter gradients against the independent full-depth program,
 for both a fixed well-scaled cotangent and the actual mean CE objective. AMP
-also requires the paired actual FP32 execution, with unchanged tolerances.
+also requires paired actual FP32 execution. The approved v3 per-jet AMP logit
+norm and v2 per-parameter AMP gradient norm are described below; strict
+FP32/reference elementwise checks and CE-loss bounds remain unchanged.
 
 The frozen case policy covers lengths 1, 2, 17, 65, 97 and 128, zero/concentrated/
 extreme energies, periodic seams, eta tails, cancellation, duplicates and the
@@ -189,8 +196,28 @@ is used. Reports under `production/reports/particle_field_report.*` retain full
 validation curves, selected identity, declared rejection vector and uncertainty;
 no matched-control or independent-test gain is inferred without its evidence.
 
-Fresh v2 campaigns use the [gradient-only AMP policy](AMP_GRADIENT_ADMISSION_REVIEW.md)
-with independently reconstructed raw evidence for both objectives and references.
-Training precision and forward bounds are unchanged. The diagnosed A100 forward
-failure remains a production-admission blocker; this revision does not resolve it.
-Existing v1 campaigns continue through their own authenticated frozen workers.
+Fresh **v3** campaigns use the approved [per-jet AMP forward policy](AMP_FORWARD_POLICY_REVIEW.md)
+and retain the [per-tensor gradient v2 policy](AMP_GRADIENT_ADMISSION_REVIEW.md).
+Each jet's complete ten raw logits must satisfy
+`L2(AMP-reference) <= 0.002 + 0.002 * L2(reference)`, separately against actual
+FP32 and the independent FP64 oracle where required. Original elementwise AMP
+logit witnesses remain visible as nonblocking diagnostics. CE-loss and strict
+FP32/FP64 value/gradient comparisons retain their original elementwise bounds.
+This is a disclosed numerical-verification change following diagnostic findings;
+model arithmetic, training precision and the matched scientific recipe are unchanged.
+
+The benchmark must also pass the frozen fresh forward population: input seeds
+2409/4291, lengths 1,2,3,7,17,65,97,128, two jets per case, seed-101 initialization.
+All cases require actual native AMP/FP32 evidence; lengths 1,2,3,7 additionally
+require independent FP64 forward evidence. Raw inputs/logits/losses and actual
+precision/backend observations are bound to preparation and independently
+reopened by summary and the initially queued dispatcher. Missing, failed or
+forged fresh evidence blocks automatic production. No backend setting is selected:
+the original FP16 reduced-precision reduction setting must remain True.
+
+Existing v1/v2 campaigns retain their authenticated frozen workers and rules;
+failed historical benchmarks do not become passing results. This local software
+revision does not establish actual A100/GH200 admission. The initial pipeline
+still submits exactly one candidate production chain only after preparation,
+benchmark and independent summary/dispatch admission pass; full completion gates
+evaluation, and complete evaluation gates reporting. No jobs were submitted here.

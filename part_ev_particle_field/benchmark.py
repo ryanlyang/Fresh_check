@@ -476,6 +476,9 @@ def run(output,spec,launch,device,runtime):
         checks=evidence['checks'];checks['math']=V.math_checks(device)
         from .amp_policy import binding
         identity=binding(spec,platform='tigris',rank=0,job_id=evidence['job_id'],gpu=runtime['gpu'])
+        from .forward_policy import binding as forward_binding
+        from .forward_verification import qualify
+        checks['forward_qualification']=qualify(device,root=output,identity=forward_binding(spec,platform='tigris',rank=0,job_id=evidence['job_id'],gpu=runtime['gpu']),linears=spec['linear_inventories']['candidate'])
         checks['active_fp32']=V.active(device);checks['active_amp']=V.active(device,amp=True,packet_root=output,identity=identity)
         checks['execution']=V.execution(device);checks['failure_detection']=V.failures(device)
         checks['overflow']=V.overflow(device)
