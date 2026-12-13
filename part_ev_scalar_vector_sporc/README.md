@@ -1,5 +1,28 @@
 # Coupled scalar/four-vector candidate on SPORC
 
+**Slurm log-path correction (job 22226680):** the `timingfix1` benchmark
+recorded all ten correctness-check families and both timing arms, then failed
+the live allocation-identity audit with `Actual allocation output paths changed`.
+The supplied `sacct` record preserves the exact submitted
+`logs/%x_%j.out` / `logs/%x_%j.err` patterns; the checker had required expanded
+job-name/job-ID filenames. Recorded checks are not a completed admission.
+
+Allocation identity and unknown-intent reconciliation now accept only each
+exact canonical submitted pattern or its exact expansion for the authenticated
+job name and ID. Both unique submitted log flags must still match this
+campaign's canonical patterns. There is no wildcard matching, partial expansion
+or path normalization. Raw accounting paths remain in the identity evidence;
+all owner, command, dependency, state, exit and resource gates remain intact.
+The identical correction is included in the particle-field and relational
+SPORC ports. Scientific designs, numerical policies and resource/continuation
+rules are unchanged.
+
+Existing snapshots and their failed verdicts remain unchanged. This is local
+software verification, not remote admission. After publishing the correction,
+use a fresh full pipeline such as `scalar_vector_2a100_s101_logpathfix1`; do not
+modify or manually admit the failed `timingfix1` campaign. The queue example
+below uses the new directory.
+
 **Timing-record correction (job 22225220):** the restart-v3 benchmark reached
 timing after recording the earlier probe families, then stopped because its
 runtime already supplied `attempt` and the timing collector added it again.
@@ -7,7 +30,8 @@ The collector now records that field once and rejects a missing/contradictory
 clock. No numerical, restart or production-admission requirement changed.
 A fresh source snapshot and full benchmark are required; the failed frozen
 campaign remains failed. Use a fresh output, such as
-`scalar_vector_2a100_s101_timingfix1`, when queueing the pipeline below.
+`scalar_vector_2a100_s101_timingfix1`, for that earlier revision. The later
+log-path correction above requires another fresh snapshot.
 
 **Observed S3 failure:** benchmark job 22222490 failed an independent numerical
 comparison at AMP-gradient tolerances on both ranks. Production is not admitted
@@ -98,10 +122,10 @@ git pull --ff-only
 evsv_sporc_python=/home/ryreu/miniconda3/envs/part_ev_screen_sporc/bin/python
 "$evsv_sporc_python" scripts/submit_part_ev_scalar_vector_sporc.py \
   --mode plan --platform sporc \
-  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_timingfix1
+  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_logpathfix1
 "$evsv_sporc_python" scripts/submit_part_ev_scalar_vector_sporc.py \
   --mode pipeline --platform sporc --reviewed --allocation-hours 120 \
-  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_timingfix1
+  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_logpathfix1
 ```
 
 Defaults: account `reu-aisocial`, partition `tier3`, existing interpreter
@@ -126,12 +150,12 @@ costs cannot fit the authorized ceiling and bounded chain, admission fails.
 ```bash
 evsv_sporc_python=/home/ryreu/miniconda3/envs/part_ev_screen_sporc/bin/python
 "$evsv_sporc_python" scripts/submit_part_ev_scalar_vector_sporc.py --mode status \
-  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_timingfix1
+  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_logpathfix1
 "$evsv_sporc_python" scripts/submit_part_ev_scalar_vector_sporc.py --mode review \
-  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_timingfix1
+  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_logpathfix1
 # Only after an unexpected interruption, with all old chain jobs terminal:
 "$evsv_sporc_python" scripts/submit_part_ev_scalar_vector_sporc.py --mode resume --reviewed \
-  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_timingfix1
+  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_logpathfix1
 ```
 
 Training commits a complete restart every 1,000 attempted updates, before and

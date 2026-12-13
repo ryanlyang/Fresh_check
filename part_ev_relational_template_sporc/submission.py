@@ -291,6 +291,18 @@ def dispatch(output,*,reviewed=False):
         return dict(status='submitted',jobs=jobs,production=str(output/'production'))
 
 
+def verify_log_paths(output,name,job,argv,stdout,stderr):
+    """sacct may retain the exact submitted pattern instead of expanding it."""
+    if not re.fullmatch(JOB_ID,job):raise ValueError('Invalid allocation log job identity')
+    for option,suffix,observed in (('--output=','out',stdout),('--error=','err',stderr)):
+        pattern=str(Path(output)/f'logs/%x_%j.{suffix}')
+        expanded=str(Path(output)/f'logs/{name}_{job}.{suffix}')
+        submitted=[v[len(option):] for v in argv if v.startswith(option)]
+        if submitted!=[pattern] or observed not in (pattern,expanded):
+            raise ValueError('Actual allocation output paths changed: '+str(dict(
+                option=option,submitted=submitted,observed=observed,pattern=pattern,expanded=expanded)))
+
+
 def reconcile(output,prefix,phase,job):
     """Explicitly adopt an acknowledged-by-Slurm job; never infer nonexistence."""
     if not re.fullmatch(r'pipeline|production|resume_\d{3}',prefix) or not re.fullmatch(JOB_ID,job):
@@ -310,12 +322,12 @@ def reconcile(output,prefix,phase,job):
         text=command(['scontrol','show','job',job,'-o'])
         fields={m.group(1):m.group(2).strip() for m in re.finditer(r'(?:^|\s)(\w+)=(.*?)(?=\s\w+=|$)',text)}
         name='evrelational_sporc_'+phase
-        expected=dict(JobId=job,JobName=name,Account=launch['account'],
-            StdOut=str(output/f'logs/{name}_{job}.out'),StdErr=str(output/f'logs/{name}_{job}.err'))
+        expected=dict(JobId=job,JobName=name,Account=launch['account'])
         if (any(fields.get(k)!=v for k,v in expected.items())
                 or not fields.get('UserId','').endswith('('+str(os.getuid())+')')
                 or shlex.split(fields.get('SubmitLine',''))!=row['request']):
             raise ValueError('Slurm job does not uniquely match this owned submission intent')
+        verify_log_paths(output,name,job,row['request'],fields.get('StdOut'),fields.get('StdErr'))
         row.update(status='recorded',job=job,reconciliation=dict(verified='scontrol_submitline_user_paths_v1'))
         P.write(path,rows);journal(output,prefix)
         return dict(status='intent_reconciled',phase=phase,job=job,
@@ -356,8 +368,7 @@ def allocation_identity(jobs,launch,*,required_state='COMPLETED'):
                 or state!=required_state or exitcode!='0:0'):raise ValueError('Allocation owner/name/account/partition/exit changed')
         expected=submitted[phase]['request'];actual=shlex.split(submitline)
         if not actual or Path(actual[0]).name!=Path(expected[0]).name or actual[1:]!=expected[1:]:raise ValueError('Actual allocation command/dependency changed')
-        if stdout!=str(output/f'logs/{expected_name}_{job}.out') or stderr!=str(output/f'logs/{expected_name}_{job}.err'):
-            raise ValueError('Actual allocation output paths changed')
+        verify_log_paths(output,expected_name,job,expected,stdout,stderr)
         expected_cpu=8 if phase=='benchmark' else 2 if phase=='dispatch' else 8
         if int(values.get('cpu','0'))!=expected_cpu or int(values.get('node','0'))!=1:
             raise ValueError('Actual allocation CPU/node resources changed')

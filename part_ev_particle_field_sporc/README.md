@@ -1,5 +1,19 @@
 # Particle-field replacement on SPORC
 
+**Shared Slurm log-path correction:** scalar/vector benchmark 22226680
+demonstrated that this installation's `sacct` retains the submitted
+`logs/%x_%j.out` / `logs/%x_%j.err` patterns. This port shared the checker that
+incorrectly required expanded filenames. Allocation identity and unknown-intent
+reconciliation now accept only the exact canonical submitted patterns or their
+exact job-name/job-ID expansions. Both unique submitted flags and every other
+owner/command/dependency/state/exit/resource check remain mandatory; paths are
+not wildcard-matched or normalized. Raw accounting paths are retained.
+No architecture, numerical or training policy changes. Existing snapshots,
+including any already-queued `gradfix1` pipeline, do not acquire live edits.
+Leave them unchanged; a later retry with this correction requires a fresh
+snapshot/output after the old jobs are terminal. It still needs the full
+benchmark, summary and independent queued-dispatch admission.
+
 **Gradient-fixture correction (job 22226727):** the distributed activity check
 used generic fixtures with every `pf_points` entry zero. Local full-model
 FP32 reproduction showed connected but exactly zero gradients for all twelve
