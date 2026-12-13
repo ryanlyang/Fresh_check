@@ -131,6 +131,10 @@ def execute_arm(model, inputs, enabled):
 
 
 def vector_norm_diagnostic(actual, reference):
+    if actual.shape != (2, 10) or reference.shape != (2, 10):
+        raise ValueError('Two ten-class logit vectors required for per-jet norm diagnostics')
+    if not bool(torch.isfinite(actual).all()) or not bool(torch.isfinite(reference).all()):
+        raise ValueError('Finite logits required for norm diagnostics')
     a, b = actual.detach().double().cpu(), reference.detach().double().cpu()
     rows = []
     for x, y in zip(a.tolist(), b.tolist()):

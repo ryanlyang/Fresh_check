@@ -129,6 +129,24 @@ def test_failed_arm_preserves_diagnostic_error_and_global_state(monkeypatch):
     assert report['reduction_restored_to_entry'] and D.reduction_setting() is before
 
 
+@pytest.mark.parametrize('kind', ['shape', 'nonfinite'])
+def test_candidate_norm_never_broadcasts_or_hides_nonfinite_logits(kind):
+    a = torch.ones(2, 10); b = a.clone()
+    if kind == 'shape':
+        b = b[:1]
+    else:
+        a[0, 0] = float('nan')
+    with pytest.raises(ValueError):
+        D.vector_norm_diagnostic(a, b)
+
+
+def test_candidate_norm_is_per_jet_and_explicitly_non_admitting():
+    b = torch.ones(2, 10); b[1] *= 1000; a = b.clone(); a[0, 0] += .02
+    row = D.vector_norm_diagnostic(a, b)
+    assert row['candidate_only_not_admission'] and row['per_jet'][0]['candidate_ratio'] > 1
+    assert row['per_jet'][1]['candidate_ratio'] == 0 and row['maximum_candidate_ratio'] > 1
+
+
 def test_cli_writes_exclusive_case_evidence_even_when_comparisons_fail(tmp_path, monkeypatch, capsys):
     fixture = dict(execution='labelled_cli_fixture', diagnostic_complete=True, reduction_on_entry=True,
         reduction_restored_to_entry=True, authorizes_training=False, cases=[dict(n=3, seed=618, errors=[], arms={})])

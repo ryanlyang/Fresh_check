@@ -190,3 +190,8 @@ Fresh v2 authorities do not migrate existing v1 campaigns.
 The next [forward-only rounded-operand diagnostic](FORWARD_DIAGNOSTIC.md) uses
 the original frozen source, checks actual matching FP16 operands and block-local
 propagation across sixteen fixed synthetic cases, and queues no production chain.
+
+The subsequent [paired FP16-reduction check](REDUCTION_PAIR_DIAGNOSTIC.md) compares
+both backend settings in one A100 diagnostic allocation, at identical kernel
+operands and at whole-model level. It restores the original setting and does not
+change or authorize production.
