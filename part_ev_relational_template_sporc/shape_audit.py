@@ -1,5 +1,6 @@
 """Audit-only native allocation provenance; no tensor or gradient replacement."""
 import math
+from functools import lru_cache
 import torch
 from part_layerwise_screen.model import LayerwisePairs,BiasHeads
 from part_ev_relational_template.observations import PHASE
@@ -94,19 +95,14 @@ def validate(row,geometries):
                 or witness.get('provenance') not in ('registered_native_module','native_logits_ancestor')
                 or witness.get('provenance')=='native_logits_ancestor' and (phase!='backward' or witness['module']!='mod.fc' or not witness.get('node'))):
             raise ValueError('Unauthenticated native allocation provenance')
-        shape=witness.get('shape')
-        if (not isinstance(shape,list) or not shape or any(type(n) is not int or n<1 for n in shape)
-                or type(witness.get('elements')) is not int or witness['elements']!=math.prod(shape)
-                or witness['elements']>native_bound(witness['batch'],witness['particles'])
-                or witness.get('dtype') not in ('torch.float16','torch.float32','torch.int64','torch.int32','torch.bool')
-                or not isinstance(witness.get('operator'),str) or not witness['operator'].startswith('aten.')):
-            raise ValueError('Native allocation exceeds its existing layout bound')
+        if (not valid_tensor(witness) or witness['elements']>native_bound(witness['batch'],witness['particles'])):
+            raise ValueError('Native allocation exceeds its existing layout bound: '+str(dict(witness,phase=phase,reason=tensor_issue(witness))))
     if not row.get('native_largest',{}).get('forward'):raise ValueError('Missing observed native allocation inventory')
     whole=row.get('whole_model_largest',{})
     if not whole.get('forward'):raise ValueError('Missing whole-model allocation inventory')
     for phase,witness in whole.items():
         if (phase not in ('forward','backward','recompute') or not valid_tensor(witness)):
-            raise ValueError('Malformed whole-model allocation witness')
+            raise ValueError('Malformed whole-model allocation witness: '+str(dict(witness,phase=phase,reason=tensor_issue(witness))))
         components=[records[phase] for records in (row['largest'],row['native_largest']) if phase in records]
         storage=row.get('gradient_storage',{}).get(phase,{})
         sizes=[int(key.rsplit(':',1)[1]) for key in storage]
@@ -121,8 +117,39 @@ def validate(row,geometries):
 
 
 def valid_tensor(witness):
+    return tensor_issue(witness) is None
+
+
+def tensor_issue(witness):
+    """Structural metadata, independent of the model's unchanged dtype gates.
+
+    Allocation observations include scalar tensors, integer/byte work buffers
+    and registered operators outside aten. None is a neural precision waiver.
+    """
+    if not isinstance(witness,dict):return 'record_is_not_a_mapping'
     shape=witness.get('shape')
-    return (isinstance(shape,list) and bool(shape) and all(type(n) is int and n>0 for n in shape)
-        and type(witness.get('elements')) is int and witness['elements']==math.prod(shape)
-        and witness.get('dtype') in ('torch.float16','torch.float32','torch.float64','torch.int64','torch.int32','torch.bool')
-        and isinstance(witness.get('operator'),str) and witness['operator'].startswith('aten.'))
+    if not isinstance(shape,list) or any(type(n) is not int or n<1 for n in shape):return 'invalid_shape'
+    if type(witness.get('elements')) is not int or witness['elements']<1 or witness['elements']!=math.prod(shape):return 'shape_element_count_mismatch'
+    dtype=witness.get('dtype')
+    if not isinstance(dtype,str) or not registered_dtype(dtype):return 'unregistered_tensor_dtype'
+    operator=witness.get('operator')
+    if not isinstance(operator,str) or not registered_operator(operator):return 'unregistered_tensor_operator'
+    return None
+
+
+@lru_cache(maxsize=128)
+def registered_dtype(name):
+    if not name.startswith('torch.'):return False
+    value=getattr(torch,name[len('torch.'):],None)
+    return isinstance(value,torch.dtype) and str(value)==name
+
+
+@lru_cache(maxsize=256)
+def registered_operator(name):
+    parts=name.split('.')
+    if len(parts)!=3:return False
+    try:
+        namespace,packet,overload=parts
+        value=getattr(getattr(getattr(torch.ops,namespace),packet),overload)
+        return isinstance(value,torch._ops.OpOverload) and str(value)==name
+    except (AttributeError,RuntimeError):return False

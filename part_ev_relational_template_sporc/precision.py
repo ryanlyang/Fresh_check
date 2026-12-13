@@ -126,7 +126,9 @@ def validate(row,expected,*,candidate,inventory=None,backward=False):
             raise ValueError('Incomplete or inconsistent actual relational intermediate shapes')
         bound=max(512*512,max(max(8*b*n*n,b*10*n*9*4,b*n*512) for b,_,n,_ in banks))
         for phase,witness in row['largest'].items():
-            if not shape_audit.valid_tensor(witness):raise ValueError('Malformed relational allocation witness')
+            issue=shape_audit.tensor_issue(witness)
+            if issue is not None:
+                raise ValueError('Malformed relational allocation witness: '+str(dict(witness,phase=phase,reason=issue)))
             if witness['elements']>bound:
                 raise ValueError('Forbidden replicated pair/atom-pair tensor: '+str(dict(witness,phase=phase,bound=bound)))
         shape_audit.validate(row,{(b,n) for b,_,n,_ in banks})

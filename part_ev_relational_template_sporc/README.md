@@ -1,5 +1,40 @@
 # Relational graph-template matching on SPORC: two A100s
 
+**Allocation-metadata follow-up (job 22226692):** the first audited learning
+attempt stopped with `Malformed relational allocation witness`. The traceback
+did not retain the rejected record, so its precise GPU dtype/operator/shape is
+still unknown. The allocation-metadata predicate incorrectly assumed a
+non-scalar shape, a short dtype list and an `aten` operator. Metadata validation
+now accepts scalar shapes and verifies canonical dtypes and operator overloads
+against the installed Torch registry. Neural FP16, sensitive FP32/FP64,
+gradient, geometry, allocation-size and actual memory gates are unchanged.
+Future rejection messages include phase, reason and the complete small witness.
+
+Use the diagnostic below to capture the exact old-snapshot failure and check
+that same trace with the updated validator before another full pipeline. It
+queues one 15-minute, same-node two-A100 job using the original frozen model,
+first synthetic learnable batch and AMP/DDP step. It preserves the original
+failed audit and only wraps it to retain metadata. The updated precision and
+shape validators are separately frozen beside the diagnostic and run on the
+captured trace. No ROOT data or checkpoint payloads are opened; no weights,
+prediction payloads or production chain are saved/submitted. Each rank's
+actual disposable optimizer-update count is reported.
+
+```bash
+python3 scripts/submit_part_ev_relational_shape_diagnostic.py \
+  --campaign checkpoints/part_ev_relational_template_sporc/relational_2a100_s101_nativeauditfix1 \
+  --output diagnostics/relational_shape_22226692_v1 --submit
+# After the diagnostic job finishes:
+cat diagnostics/relational_shape_22226692_v1/report.json
+```
+
+Omitting `--submit` prints a read-only proposal. An existing diagnostic output
+is never overwritten, and an unknown submission acknowledgement is not retried.
+`diagnostic_complete` / Slurm COMPLETED means collection finished. Both ranks'
+`updated_precision_audit_passed` results concern this one audit only; they do
+not admit production. The complete fresh benchmark and authenticated dispatch
+remain mandatory, and the old failed campaign remains unchanged.
+
 **Native allocation accounting correction (job 22226191):** the original
 global size proxy wrongly classified the retained native `[B,128,N,N]` pair
 map as forbidden replication in the relational head. The 128 channels already
@@ -22,7 +57,7 @@ The same duplicate-`attempt` timing collector bug as scalar/vector is also fixed
 here. Architectures, numerical bounds, precision, training recipes and actual
 90% memory admission remain unchanged. The old frozen failure is not reclassified
 as a pass. A fresh source snapshot and complete A100 benchmark remain necessary;
-use a new output such as `relational_2a100_s101_nativeauditfix1` below.
+the resulting `nativeauditfix1` retry is addressed by the metadata follow-up above.
 
 This is a separate, fresh seed-101 execution of the relational graph-template
 candidate alongside the full all-eight State-EV ParT backbone. Its equations,
@@ -48,6 +83,9 @@ cross-platform checkpoint transfer or score-based platform selection is allowed.
 
 ## Queue from sporcsubmit
 
+First inspect the short metadata diagnostic described above. A complete new
+benchmark is still required after its updated audit passes.
+
 Commit and push these files locally, then pull that commit into the SPORC
 checkout. The launcher refuses dirty relevant source. Use a new output name;
 do not reuse another campaign's output.
@@ -58,12 +96,12 @@ git pull --ff-only
 
 python3 scripts/submit_part_ev_relational_template_sporc.py \
   --mode plan --platform sporc \
-  --output checkpoints/part_ev_relational_template_sporc/relational_2a100_s101_nativeauditfix1
+  --output checkpoints/part_ev_relational_template_sporc/relational_2a100_s101_metadatafix2
 
 python3 scripts/submit_part_ev_relational_template_sporc.py \
   --mode pipeline --platform sporc --reviewed \
   --allocation-hours 120 \
-  --output checkpoints/part_ev_relational_template_sporc/relational_2a100_s101_nativeauditfix1
+  --output checkpoints/part_ev_relational_template_sporc/relational_2a100_s101_metadatafix2
 ```
 
 `plan` is read-only. Initial submission checks the actual existing environment,
@@ -113,11 +151,11 @@ recovery uses the existing frozen execution:
 ```bash
 python3 scripts/submit_part_ev_relational_template_sporc.py \
   --mode status \
-  --output checkpoints/part_ev_relational_template_sporc/relational_2a100_s101_nativeauditfix1
+  --output checkpoints/part_ev_relational_template_sporc/relational_2a100_s101_metadatafix2
 
 python3 scripts/submit_part_ev_relational_template_sporc.py \
   --mode resume --reviewed \
-  --output checkpoints/part_ev_relational_template_sporc/relational_2a100_s101_nativeauditfix1
+  --output checkpoints/part_ev_relational_template_sporc/relational_2a100_s101_metadatafix2
 ```
 
 Resume authenticates the complete state, old scheduler records and original
