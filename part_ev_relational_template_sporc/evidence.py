@@ -68,6 +68,12 @@ def validate_checks(checks,spec,*,packet_root=None,job_id=None,gpu=None):
         validate_post_forward_state(proof['post_forward_state'],spec['native_identity_inventory'],IDENTITY_POLICY)
         numeric(proof['value'],1e-5,1e-6)
         for w in proof['native_gradients'].values():numeric(w,1e-4,1e-5)
+        amp=proof['amp_identity']
+        require(amp['passed'] is amp['amp'] is amp['native_rng_exact'] is True
+            and amp['sync_modules']==proof['sync_modules'] and set(amp['native_gradients'])==native,'Actual converted AMP native identity')
+        validate_post_forward_state(amp['post_forward_state'],spec['native_identity_inventory'],IDENTITY_POLICY)
+        numeric(amp['value'],1e-5,1e-6)
+        for w in amp['native_gradients'].values():numeric(w,1e-4,1e-5)
         require(set(proof['population_witnesses'])=={'value','input_gradient','weight_gradient','bias_gradient','running_mean','running_var'},'Complete unequal SyncBN population witnesses')
         for w in proof['population_witnesses'].values():numeric(w,1e-4,1e-5)
     ranks(checks['gradients'])

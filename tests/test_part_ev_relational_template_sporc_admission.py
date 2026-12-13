@@ -27,6 +27,9 @@ def distributed_controller(synthetic_controller):
     checks['normalization']=[dict(rank=i,world_size=2,passed=True,unequal_population=[3,5],native_rng_exact=True,
         sync_modules=sync,post_forward_state=native['post_forward_state'],value=native['value'],native_gradients=native['gradients'],
         population_witnesses={k:witness(1e-4,1e-5) for k in ('value','input_gradient','weight_gradient','bias_gradient','running_mean','running_var')}) for i in (0,1)]
+    for proof in checks['normalization']:
+        proof['amp_identity']={k:deepcopy(proof[k]) for k in ('passed','native_rng_exact','sync_modules','post_forward_state','value','native_gradients')}
+        proof['amp_identity']['amp']=True
     checks['gradients']=[dict(rank=i,world_size=2,passed=True,parameters=2358233,gradient_tensors=309,
         active_parameters=names,rank_multiplicities=[1,1 if i==0 else 9,17],cases=deepcopy(old['active_fp32']['cases'])) for i in (0,1)]
     checks['failures']=[dict(rank=i,world_size=2,passed=True,rejected=['empty','nonfinite','head_health'],coordinated_stop=True,
@@ -105,9 +108,10 @@ def test_entire_synthetic_reducer_acceptance_path(distributed_controller):
     assert result['authorizes_training'] is False and result['recommendation']['validation_commit_seconds']>0
 
 
-@pytest.mark.parametrize('fault',['normalization','identity','active_amp','head','native','gradients','health','restart','stream','memory','stress','restoration','buckets','predictions','completion','report_time','cost'])
+@pytest.mark.parametrize('fault',['normalization','identity','active_amp','head','native','gradients','health','restart','stream','memory','stress','restoration','buckets','predictions','completion','report_time','cost','sync_amp'])
 def test_resealed_tampering_never_authorizes_production(distributed_controller,fault):
     raw,spec,launch=deepcopy(distributed_controller);c=raw['checks'];m=raw['models']['candidate']
+    if fault=='sync_amp':c['normalization'][1]['amp_identity']['native_rng_exact']=False
     if fault=='normalization':c['normalization'][1]['population_witnesses'].pop('input_gradient')
     if fault=='identity':c['independent'][0]['checks']['identity_amp']['native_rng_exact']=False
     if fault=='active_amp':c['independent'][1]['checks']['active_amp']['cases'][0]['gradients'][next(iter(c['independent'][1]['checks']['active_amp']['cases'][0]['gradients']))]['maximum_tolerance_ratio']=2.

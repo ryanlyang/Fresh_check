@@ -58,6 +58,15 @@ def test_per_job_five_day_ceiling_is_enforced_without_truncating_work(tmp_path,l
     assert '--time=12000' in S.request(tmp_path,dict(launch,allocation_limit_hours=240),'train',plan=plan())
 
 
+@pytest.mark.parametrize('cuda,nccl',[(None,True),('12.1',False)])
+def test_initial_environment_preflight_requires_cuda_and_nccl_without_a_gpu_probe(tmp_path,monkeypatch,cuda,nccl):
+    monkeypatch.setattr(CLI,'ROOT',tmp_path)
+    monkeypatch.setattr(CLI.platform,'system',lambda:'Linux');monkeypatch.setattr(CLI.platform,'machine',lambda:'x86_64')
+    monkeypatch.setattr(S,'command',lambda *a,**kw:json.dumps(dict(torch_cuda=cuda,distributed_capabilities=dict(available=True,nccl=nccl))))
+    args=CLI.parse(['--mode','plan','--output',str(tmp_path/'checkpoints/part_ev_relational_template_sporc/preflight')])
+    with pytest.raises(ValueError,match='CUDA/NCCL'):CLI.proposal(args)
+
+
 def test_sanitized_submission_but_frozen_imports(monkeypatch):
     for k in ('SBATCH_GRES','SLURM_JOB_ID','NCCL_DEBUG','TORCH_NCCL_X','RANK','CUDA_VISIBLE_DEVICES','PYTHONPATH','EVRELATIONAL_STOP_FILE','EVRELATIONAL_SPORC_STOP_FILE'):
         monkeypatch.setenv(k,'stale')

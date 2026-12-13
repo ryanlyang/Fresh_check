@@ -50,6 +50,8 @@ def proposal(args,*,inspect_environment=True):
         text=S.command([python,'-B',ROOT/'scripts/run_part_ev_relational_template_sporc.py','--phase','inspect'],
                        env=S.environment(python,ROOT))
         env=json.loads(text)
+        if env.get('torch_cuda') is None or env.get('distributed_capabilities')!={'available':True,'nccl':True}:
+            raise ValueError('The existing SPORC interpreter must provide CUDA/NCCL before submission')
     return dict(schema=SCHEMA,science_sha256=science_hash(),repo=str(ROOT),output=str(args.output),
         platform='sporc',resources=PLATFORM,policy=POLICY,tasks=[TASK],python=python,environment=env,
         data=str(args.data.resolve()),account=args.account,auto_production=args.mode=='pipeline',

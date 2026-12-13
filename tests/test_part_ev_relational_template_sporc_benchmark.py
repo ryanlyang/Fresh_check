@@ -22,7 +22,7 @@ def test_generated_root_both_loader_cursors_across_model_restart(synthetic_root,
         # The generated files contain exactly three constituents. Crop their
         # known padding for this CPU stream-state fixture; the actual A100
         # benchmark separately requires unchanged native maximum-shape inputs.
-        assert all(bool(x[...,3:].eq(0).all()) for x in (xs[0],xs[2],xs[3]))
+        assert bool(xs[3][...,:3].all()) and not bool(xs[3][...,3:].any())
         return [x[...,:3] for x in xs],y
     monkeypatch.setattr(R,'tensors',three_constituents)
     row=real_boundary(ctx,dict(inventory=synthetic_root),tmp_path,torch.device('cpu'),0,1,audit_health=False)
@@ -72,7 +72,7 @@ def test_actual_cpu_populated_checkpoint_io_repeats_writes_and_loads_three_times
     from types import SimpleNamespace
     from part_ev_relational_template.runtime import parameter_digest
     ctx=Context();R=ctx.runtime
-    base=ParticleFieldTransformer(width=8,channels=4,rank=2,eta_modes=3,phi_frequencies=2,depth=2,trim=False)
+    base=build_model(trim=False)
     opt=build_optimizer(base,recipe());scaler=torch.amp.GradScaler('cpu',enabled=False)
     xs,y=R.tensors(R.fixed_batch(4,7),torch.device('cpu'))
     row=R.step(base,base,opt,scaler,xs,y,0,1,amp=False)

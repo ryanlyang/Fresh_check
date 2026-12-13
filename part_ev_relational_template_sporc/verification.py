@@ -29,24 +29,32 @@ def normalization(ctx,device,rank,world):
     from .config import IDENTITY_POLICY
     from part_ev_relational_template.restart import compare
     if world!=2 or device.type!='cuda':raise ValueError('SyncBN admission requires two actual CUDA ranks')
-    R=ctx.runtime;outputs=[];states=[];rngs=[];grads=[];sync_modules=None
-    for arm in ('control','candidate'):
-        base,model,opt,scaler=R.fresh(arm,device,world,trim=False)
-        common=lambda:{n:v for n,v in base.state_dict().items() if not ctx.model.head_key(n)}
-        if arm=='control':layout=state_inventory(base);initial=deepcopy(common())
-        else:exact_state(common(),initial,layout)
-        names=[n for n,m in base.named_modules() if isinstance(m,torch.nn.SyncBatchNorm)]
-        if not names or any(isinstance(m,torch.nn.modules.batchnorm._BatchNorm) and not isinstance(m,torch.nn.SyncBatchNorm) for m in base.modules()):
-            raise ValueError('All retained native BatchNorm modules must synchronize')
-        if sync_modules is not None and names!=sync_modules:raise ValueError('Normalization inventory differs by arm')
-        sync_modules=names;R.seed_everything(991+rank)
-        xs,y=R.tensors(R.split_batch(R.fixed_batch(20,7),rank,world),device)
-        base.train();pred=model(*xs);torch.nn.functional.cross_entropy(pred.float(),y).backward()
-        outputs.append(pred.detach().clone());states.append(deepcopy(common()));rngs.append(capture_rank_state(base))
-        grads.append({n:p.grad.detach().clone() for n,p in base.named_parameters() if not ctx.model.head_key(n)})
-        ctx.model.assert_clear(base);del base,model,opt,scaler
-    compare(rngs[1],rngs[0],exact=True)
-    state=post_forward_state(states[1],states[0],layout,IDENTITY_POLICY)
+    R=ctx.runtime;identities={}
+    for suffix,amp in (('fp32',False),('amp',True)):
+        outputs=[];states=[];rngs=[];grads=[];sync_modules=None
+        for arm in ('control','candidate'):
+            base,model,opt,scaler=R.fresh(arm,device,world,trim=False)
+            common=lambda:{n:v for n,v in base.state_dict().items() if not ctx.model.head_key(n)}
+            if arm=='control':layout=state_inventory(base);initial=deepcopy(common())
+            else:exact_state(common(),initial,layout)
+            names=[n for n,m in base.named_modules() if isinstance(m,torch.nn.SyncBatchNorm)]
+            if not names or any(isinstance(m,torch.nn.modules.batchnorm._BatchNorm) and not isinstance(m,torch.nn.SyncBatchNorm) for m in base.modules()):
+                raise ValueError('All retained native BatchNorm modules must synchronize')
+            if sync_modules is not None and names!=sync_modules:raise ValueError('Normalization inventory differs by arm')
+            sync_modules=names;R.seed_everything(991+rank)
+            xs,y=R.tensors(R.split_batch(R.fixed_batch(20,7),rank,world),device)
+            base.train()
+            with model_precision(base,device,training=amp):
+                pred=model(*xs);loss=torch.nn.functional.cross_entropy(pred.float(),y)
+            loss.backward()
+            outputs.append(pred.detach().clone());states.append(deepcopy(common()));rngs.append(capture_rank_state(base))
+            grads.append({n:p.grad.detach().clone() for n,p in base.named_parameters() if not ctx.model.head_key(n)})
+            ctx.model.assert_clear(base);del base,model,opt,scaler
+        compare(rngs[1],rngs[0],exact=True)
+        state=post_forward_state(states[1],states[0],layout,IDENTITY_POLICY)
+        identities[suffix]=dict(passed=True,native_rng_exact=True,amp=amp,sync_modules=sync_modules,
+            post_forward_state=state,value=V.comparison(outputs[1],outputs[0],1e-5,1e-6),
+            native_gradients={n:V.comparison(grads[1][n],grads[0][n],1e-4,1e-5) for n in grads[0]})
     # Standalone module isolates the global-population normalization mechanism,
     # including unequal rank counts, from dropout/trimming in the full backbone.
     g=torch.Generator().manual_seed(334)
@@ -62,9 +70,7 @@ def normalization(ctx,device,rank,world):
     pairs=dict(value=(observed,expected[start:stop]),input_gradient=(local.grad,all_x.grad[start:stop]),
         weight_gradient=(sync.weight.grad,native.weight.grad),bias_gradient=(sync.bias.grad,native.bias.grad),
         running_mean=(sync.running_mean,native.running_mean),running_var=(sync.running_var,native.running_var))
-    return dict(passed=True,rank=rank,world_size=world,unequal_population=[3,5],native_rng_exact=True,
-        sync_modules=sync_modules,post_forward_state=state,value=V.comparison(outputs[1],outputs[0],1e-5,1e-6),
-        native_gradients={n:V.comparison(grads[1][n],grads[0][n],1e-4,1e-5) for n in grads[0]},
+    return dict(identities['fp32'],rank=rank,world_size=world,unequal_population=[3,5],amp_identity=identities['amp'],
         population_witnesses={n:V.comparison(a,b,1e-4,1e-5) for n,(a,b) in pairs.items()})
 
 def gradients(ctx,device,rank,world):

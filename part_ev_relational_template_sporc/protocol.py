@@ -82,6 +82,7 @@ def runtime_environment():
     row=environment();row.update(reference=reference,native_attention_source=attention)
     import torch
     row['cudnn_version']=torch.backends.cudnn.version()
+    row['distributed_capabilities']=dict(available=torch.distributed.is_available(),nccl=torch.distributed.is_nccl_available())
     roots=sorted({sysconfig.get_path(n) for n in ('purelib','platlib')})
     from .model import build_model,inventory as parameter_inventory
     from part_ev_relational_template.runtime import parameter_digest

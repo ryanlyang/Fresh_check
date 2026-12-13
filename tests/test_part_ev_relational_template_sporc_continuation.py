@@ -119,3 +119,16 @@ def test_segment_requires_owned_deliberate_checkpointed_stop(tmp_path,monkeypatc
     changed={k:v for k,v in stop.items() if k!='content_hash'};changed['controlled']=False
     P.write(run/'stops/101.json',P.hashed(changed))
     with pytest.raises(ValueError,match='continuation commit'):S.enter_segment(tmp_path,plan,'train_001')
+
+
+def test_validation_commit_margin_stop_is_authenticated_with_the_same_budget(tmp_path,monkeypatch):
+    from part_ev_relational_template_sporc import runtime as R
+    import time
+    plan=P.hashed(dict(recommendation=dict(validation_seconds=50.,validation_commit_seconds=30.)))
+    run=P.run_directory(tmp_path)
+    P.write(run/'restart_index.json',P.hashed(dict(latest=dict(state=dict(step=20000,phase='validation_pending',validated_checks=0)))))
+    monkeypatch.setenv('SLURM_JOB_ID','123')
+    monkeypatch.setattr(R,'ATTEMPT_LIMIT',None,raising=False);monkeypatch.setattr(R,'DEADLINE',time.monotonic()+20.,raising=False)
+    S.record_stop(tmp_path,plan,'train')
+    stop=P.checked(run/'stops/123.json')
+    assert stop['controlled'] is True and stop['reason']=='validation_margin'
