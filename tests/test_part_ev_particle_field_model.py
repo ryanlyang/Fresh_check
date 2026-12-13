@@ -67,8 +67,15 @@ def test_fixed_geometry_buffers_and_scalar_input_order():
     with pytest.raises(ValueError,match='basis'):m(*xs)
 
 @pytest.mark.skipif(not torch.cuda.is_available(),reason='Allocated GH200 AMP/backward/capacity evidence remains remote-only')
-def test_actual_allocated_gh200_amp_and_recomputation():
+def test_actual_allocated_gh200_amp_and_recomputation(tmp_path):
     assert 'GH200' in torch.cuda.get_device_name(0)
-    device=torch.device('cuda');V.active(device,amp=True);V.execution(device)
+    from part_ev_particle_field import amp_policy as A,config as C
+    import os
+    device=torch.device('cuda')
+    spec=dict(amp_gradient_policy=A.PROFILE,content_hash='a'*64,source_sha256='b'*64,
+        science_sha256=C.science_hash(),environment={'fixture':'allocated_GPU_test_not_production_admission'},
+        initial_parameter_sha256={'candidate':R.parameter_digest(build_model(trim=False))})
+    identity=A.binding(spec,platform='tigris',rank=0,job_id=os.environ['SLURM_JOB_ID'],gpu={'name':torch.cuda.get_device_name(0)})
+    V.active(device,amp=True,packet_root=tmp_path,identity=identity);V.execution(device)
     _,_,_,row=V.learning(device)
     precision.validate(row['history'][0]['precision'],'torch.float16',candidate=True,backward=True)

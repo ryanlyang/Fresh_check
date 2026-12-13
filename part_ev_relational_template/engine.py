@@ -144,7 +144,7 @@ def finalize(run,store,state,spec):
 
 def train(output,spec,device):
     run=P.run_directory(output);store=CheckpointStore(run,spec['content_hash'])
-    with P.file_lock(run/'.training.lock',blocking=False):
+    with P.file_lock(P.owned(run,'.training.lock'),blocking=False):
         if (run/'training_complete.json').exists():audit_training(output,spec);return
         model,opt,scaler=R.fresh('candidate',device);loaders={}
         metadata=optimizer_metadata(model,opt);meta=run/'optimizer.json'
@@ -196,7 +196,8 @@ def train(output,spec,device):
                     save(store,model,opt,scaler,state,spec,loaders);raise SystemExit(75)
                 if state['validated_checks']<state['step']//20000:
                     state['phase']='validation_pending';save(store,model,opt,scaler,state,spec,loaders)
-                    required=spec.get('recommendation',{}).get('validation_seconds',0)/50
+                    recommendation=spec.get('recommendation',{})
+                    required=recommendation.get('validation_commit_seconds',recommendation.get('validation_seconds',0)/50)
                     if time.monotonic()+required>=R.DEADLINE:raise SystemExit(75)
                     metric=validate(model,val_iter,device,1280000)
                     if metric is None:raise SystemExit(75)  # Preserve the pre-validation cursor/state.
@@ -410,7 +411,7 @@ def isolated_evaluation_metrics(directory,records,contract):
 
 def evaluate(output,spec,device):
     done,_=audit_training(output,spec);run=P.run_directory(output);directory=run/'full_validation'
-    with P.file_lock(directory/'.evaluation.lock',blocking=False):
+    with P.file_lock(P.owned(run,'full_validation/.evaluation.lock'),blocking=False):
         model=R.fresh('candidate',device)[0]
         selected=trusted_load(run/'best_model_val.pt')
         load_selected(model,selected['model']);model.eval()

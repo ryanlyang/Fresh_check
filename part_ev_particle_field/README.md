@@ -188,3 +188,9 @@ No JetClass copy, dataset-wide fields/activations or foreign campaign cleanup
 is used. Reports under `production/reports/particle_field_report.*` retain full
 validation curves, selected identity, declared rejection vector and uncertainty;
 no matched-control or independent-test gain is inferred without its evidence.
+
+Fresh v2 campaigns use the [gradient-only AMP policy](AMP_GRADIENT_ADMISSION_REVIEW.md)
+with independently reconstructed raw evidence for both objectives and references.
+Training precision and forward bounds are unchanged. The diagnosed A100 forward
+failure remains a production-admission blocker; this revision does not resolve it.
+Existing v1 campaigns continue through their own authenticated frozen workers.

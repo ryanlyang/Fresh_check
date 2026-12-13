@@ -448,9 +448,25 @@ def transaction_probe(output):
     try:evaluation_metrics(directory,records,contract)
     except ValueError:evaluation_rejections.append('changed_prediction_chunk')
     else:raise ValueError('Evaluation gate admitted altered predictions')
+    from .engine import recover_chunk,reclaim_prediction_temporaries
+    prediction_points=('before_prediction_intent','after_prediction_intent','after_prediction_replace','after_prediction_commit')
+    for point in prediction_points:
+        folder=root/'prediction_transactions'/point
+        def crash(label):
+            if label==point:raise RuntimeError('prediction crash')
+        try:publish_chunk(folder,0,records[0],contract,a,y,event=crash)
+        except RuntimeError:pass
+        else:raise ValueError('Prediction transaction crash did not execute')
+        recovered=recover_chunk(folder,0,records[0],contract)
+        if recovered is None:
+            reclaim_prediction_temporaries(folder);publish_chunk(folder,0,records[0],contract,a,y)
+        if not np.array_equal(read_chunk(folder,0,records[0],contract)[0],a):raise ValueError('Prediction recovery changed payload')
+        if len(list(folder.glob('*.npz')))!=1 or list(folder.glob('*.tmp')) or list(folder.glob('*.pending.json')):
+            raise ValueError('Prediction recovery retained duplicate/uncommitted payloads')
     return dict(passed=True,two_generations=True,atomic_pointer=True,orphan_reconciled=True,
         validation_crash_points=list(points),validation_selection_transaction=True,
         completion_idempotent=True,completion_rejections=completion_rejections,evaluation_rejections=evaluation_rejections,
+        prediction_crash_points=list(prediction_points),prediction_intent_recovery=True,
         fixture='synthetic_transaction_metadata_not_training_results')
 
 

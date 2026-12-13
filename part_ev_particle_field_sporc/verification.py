@@ -12,10 +12,12 @@ from .restart import health_raw
 
 def activate(base):return None  # Every replacement route is active from initialization.
 
-def independent(device,rank,world,R):
+def independent(device,rank,world,R,*,output,spec,gpu,job_id):
+    from part_ev_particle_field.amp_policy import binding
+    identity=binding(spec,platform='sporc',rank=rank,job_id=job_id,gpu=gpu)
     math=R.root_call(lambda:V.math_checks(),rank,world)
     result=dict(math=math)
-    for key,fn in [('active_fp32',lambda:V.active(device)),('active_amp',lambda:V.active(device,amp=True)),
+    for key,fn in [('active_fp32',lambda:V.active(device)),('active_amp',lambda:V.active(device,amp=True,packet_root=output,identity=identity)),
                    ('execution',lambda:V.execution(device)),('failures',lambda:V.failures(device))]:
         row=R.all_call(fn,world)
         def label(value):

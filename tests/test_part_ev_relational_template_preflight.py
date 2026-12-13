@@ -22,6 +22,13 @@ def test_preparation_rejects_environment_before_costly_data_scan(tmp_path,monkey
     monkeypatch.setattr(P,'runtime_environment',fail)
     with pytest.raises(ValueError,match='unsupported'):P.prepare(tmp_path)
 
+def test_local_actual_profiler_sees_all_declared_forward_backward_and_recompute_scopes():
+    from part_ev_relational_template.diagnostics import profile
+    from part_ev_relational_template.config import PROFILE_SCOPES
+    row=profile(torch.device('cpu'))
+    assert set(row['stages'])==PROFILE_SCOPES and all(r['calls']>0 for r in row['stages'].values())
+    assert row['visible_forward_backward_flops']>0 and row['excluded_operations']
+
 @pytest.mark.skipif(not (torch.cuda.is_available() and torch.cuda.device_count()==1 and 'GH200' in torch.cuda.get_device_name()),
     reason='Actual allocated Tigris GH200 is required; CPU tests do not discharge S3')
 def test_actual_allocated_gh200_amp_and_full_state_numerical_probes(tmp_path):

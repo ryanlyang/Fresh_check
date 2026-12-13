@@ -1,1 +1,1 @@
-"""Independent particle–field replacement; no campaign is executed on import."""
+"""Independent relational-template addition; importing it executes no campaign."""

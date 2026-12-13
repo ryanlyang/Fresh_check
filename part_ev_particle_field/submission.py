@@ -17,7 +17,7 @@ JOB_ID=r'[1-9][0-9]*'
 TERMINAL={'COMPLETED','FAILED','CANCELLED','TIMEOUT','OUT_OF_MEMORY','NODE_FAIL','PREEMPTED','BOOT_FAIL','DEADLINE','REVOKED'}
 REQUIRED_FILES={'part_ev_particle_field/'+name+'.py' for name in (
     '__init__','config','geometry','basis','measures','norm','field','block','model','oracle','fixtures','verification',
-    'precision','observations','runtime','protocol','evidence','benchmark','quality','health','continuation',
+    'precision','observations','runtime','protocol','evidence','benchmark','quality','health','continuation','amp_policy','amp_verification','frozen_route',
     'restart','retention','engine','metrics','submission','status','diagnostics')}
 
 def command(argv,**kwargs):

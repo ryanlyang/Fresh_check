@@ -213,7 +213,10 @@ def _active_case(device,*,amp=False,n=3,seed=618):
         gradients={name:comparison(a,b,*((1e-2,1e-3) if amp else (2e-4,2e-5))) for name,a,b in zip(reference_params,grads,reference_grads)},
         amp_to_fp32=paired,execution='gh200' if device.type=='cuda' else 'cpu')
 
-def active(device,*,amp=False):
+def active(device,*,amp=False,packet_root=None,identity=None):
+    if amp:
+        from .amp_verification import active as raw_active
+        return raw_active(device,root=packet_root,identity=identity)
     cases=[_active_case(device,amp=amp,n=n,seed=seed) for n,seed in ((3,618),(7,1770))]
     row=dict(cases[0],cases=cases)
     row['active_parameters']=sorted(set().union(*(set(c['active_parameters']) for c in cases)))

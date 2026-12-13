@@ -72,3 +72,37 @@ def test_prediction_hard_kill_temporary_cleanup_preserves_unknown_and_committed_
     committed=tmp_path/'file_00.npz';committed.write_bytes(b'committed payload')
     E.reclaim_prediction_temporaries(tmp_path)
     assert not owned.exists() and foreign.read_bytes()==b'preserve' and future.exists() and committed.exists()
+
+@pytest.mark.parametrize('point',['before_prediction_intent','after_prediction_intent','after_prediction_replace','after_prediction_commit'])
+def test_prediction_intents_recover_without_duplicate_payloads_or_model_replay(tmp_path,point):
+    a=np.zeros((10,10),np.float32);y=np.arange(10,dtype=np.int64)
+    contract=dict(checkpoint_sha256='a'*64);record=dict(name='synthetic_only',num_entries=10)
+    def crash(label):
+        if label==point:raise RuntimeError('crash')
+    with pytest.raises(RuntimeError):E.publish_chunk(tmp_path,0,record,contract,a,y,event=crash)
+    recovered=E.recover_chunk(tmp_path,0,record,contract)
+    if point=='before_prediction_intent':
+        assert recovered is None
+        E.reclaim_prediction_temporaries(tmp_path);E.publish_chunk(tmp_path,0,record,contract,a,y)
+    else:assert np.array_equal(recovered[0],a)
+    E.reclaim_prediction_temporaries(tmp_path)
+    assert len(list(tmp_path.glob('*.npz')))==1 and not list(tmp_path.glob('*.tmp')) and not list(tmp_path.glob('*.pending.json'))
+    assert np.array_equal(E.read_chunk(tmp_path,0,record,contract)[1],y)
+    before=P.sha(tmp_path/'file_00.npz');E.publish_chunk(tmp_path,0,record,contract,a,y)
+    assert P.sha(tmp_path/'file_00.npz')==before
+
+@pytest.mark.parametrize('fault',['checkpoint','hash','escape','unowned'])
+def test_pending_predictions_cannot_adopt_foreign_or_corrupt_payloads(tmp_path,fault):
+    a=np.zeros((10,10),np.float32);y=np.arange(10,dtype=np.int64)
+    contract=dict(checkpoint_sha256='a'*64);record=dict(name='synthetic_only',num_entries=10)
+    def crash(label):
+        if label=='after_prediction_replace':raise RuntimeError('crash')
+    with pytest.raises(RuntimeError):E.publish_chunk(tmp_path,0,record,contract,a,y,event=crash)
+    path=tmp_path/'file_00.pending.json';row=P.checked(path)
+    if fault=='checkpoint':contract=dict(checkpoint_sha256='b'*64)
+    if fault=='hash':row['metadata']['sha256']='b'*64
+    if fault=='escape':row['temporary']='../outside.npz'
+    if fault=='unowned':path.unlink()
+    else:P.write(path,P.hashed({k:v for k,v in row.items() if k!='content_hash'}))
+    with pytest.raises(ValueError):E.recover_chunk(tmp_path,0,record,contract)
+    assert (tmp_path/'file_00.npz').exists()

@@ -15,10 +15,31 @@ def numeric(row,rtol=1e-8,atol=1e-10):
 
 def validate_math(row,*,small=False):
     require(row['version']=='relational_math_v1','Relational math schema')
+    require(row['execution'] in ('cpu','cuda') and (not small or row['execution']=='cpu'),'Actual math execution identity')
     view_parameters={'atoms','target_logits','hidden','native_context'}|{n+'.'+p for n in ('norm','particle_hidden','particle_out','source_score','background_score','delta_score','context') for p in ('weight','bias')}
     views=row['views'];require(set(views['values'])=={'x','atoms','source','target','proportions','delta','cost','context','probability'} and set(views['gradients'])==view_parameters,'Independent normalization/node/mass/context input and 16-parameter derivatives')
     for proof in views['values'].values():numeric(proof)
     for proof in views['gradients'].values():numeric(proof,1e-7,1e-9)
+    require(len(row['cancellation'])==2,'High/low relation cancellation fixtures')
+    for case in row['cancellation']:
+        p,a,r,beta,nu=(case[k] for k in ('p','a','relations','beta','nu'))
+        require(len(p)==len(a)==2 and all(len(v)==2 for v in p) and len(r)==len(beta)==len(nu)==4,'Raw rounded cancellation operand inventory')
+        require(all(x>0 for v in p for x in v) and all(x>0 for x in a)
+            and all(beta[c][0][k]==beta[c][k][0]==.5 and nu[c][0][k]==nu[c][k][0]==1/3 for c in range(4) for k in range(2)),
+            'Complete positive plans and fixed background moments in cancellation proof')
+        u=[math.fsum(v) for v in p];v=[math.fsum(p[i][k] for i in range(2)) for k in range(2)]
+        h=math.fsum(a)**2-math.fsum(x*x for x in a)+1/16
+        direct=[];terms=[]
+        for c in range(4):
+            direct.extend(p[i][k]*p[j][l]*math.fsum([r[c][i][j]**2,-2*r[c][i][j]*beta[c][k][l],nu[c][k][l]]) for i in range(2) for j in range(2) if i!=j for k in range(2) for l in range(2))
+            terms.extend([math.fsum(u[i]*r[c][i][j]**2*u[j] for i in range(2) for j in range(2)),
+                -2*math.fsum(p[i][k]*r[c][i][j]*p[j][l]*beta[c][k][l] for i in range(2) for j in range(2) for k in range(2) for l in range(2)),
+                math.fsum(v[k]*nu[c][k][l]*v[l] for k in range(2) for l in range(2)),
+                -math.fsum(p[i][k]*nu[c][k][l]*p[i][l] for i in range(2) for k in range(2) for l in range(2))])
+        ref=math.fsum(direct)/(4*h);scale=math.fsum(abs(x) for x in terms)/(4*h)
+        require(all(finite(case[k]) for k in ('actual','reference','maximum_error','absolute_summand_scale')) and abs(ref-case['reference'])<=1e-14
+            and math.isclose(scale,case['absolute_summand_scale'],rel_tol=1e-12,abs_tol=1e-14) and abs(case['actual']-ref)<=1e-10 and 0<=case['maximum_error']<=1e-10,'Absolute cancellation reconstructed from rounded summands')
+        numeric(case['gradient'],1e-7,1e-9)
     lengths=[1,2,7] if small else [1,2,7,8,17,65,97,128]
     require([r['n'] for r in row['algebra']]==lengths,'Complete distinct-pair polynomial/dense length inventory')
     required={'energy','channels'}|{'W'+str(i) for i in range(4)}|{'operator'+str(i) for i in range(4)}|{'gradient_'+n for n in ('P','x','features','source_logits','edges')}
@@ -32,6 +53,11 @@ def validate_math(row,*,small=False):
             tol=(1e-8,1e-10) if k=='gap_identity' else ((1e-7,1e-9) if k.startswith('gradient_') else (1e-8,1e-10)) if case['dtype']=='torch.float64' else ((1e-3,2e-4) if k.startswith('gradient_') else (2e-4,2e-5))
             numeric(v,*tol)
         require(len(case['outer_rows'])==len(case['outer_columns'])==8 and all(finite(v) and 0<=v<=1e-3 for v in case['outer_rows']) and all(finite(v) and 0<=v<=2e-5 for v in case['outer_columns']),'Every outer feasibility boundary')
+        promoted=case['promoted_reference']
+        if case['dtype']=='torch.float32':
+            require(set(promoted)=={'plan','features','scalars'}|{'gradient_'+str(i) for i in range(7)},'FP32 versus FP64 with identical rounded projected inputs')
+            for k,proof in promoted.items():numeric(proof,*((1e-3,2e-4) if k.startswith('gradient_') else (2e-4,2e-5)))
+        else:require(promoted is None,'Unexpected alternate FP64 operator')
     surrogate=row['surrogate'];numeric(surrogate['witness'])
     require(surrogate['unequal_mass_rejected'] is True and 0<=surrogate['finite_l1']<=2e-3 and 0<=surrogate['finite_objective_error']<=2e-3 and 0<=surrogate['objective_error']<=1e-9 and 0<=surrogate['health']['residual']<=1e-12 and 0<=surrogate['health']['stationarity']<=1e-9,'Independent convex/primal KKT and finite convergence')
     require(len(row['global_2x2'])==4,'Tiny continuous global fixtures')
@@ -50,6 +76,7 @@ def validate_math(row,*,small=False):
 def validate_checks(checks,spec):
     require(set(checks)==CHECKS and all(r.get('passed') is True for r in checks.values()),'Complete substantive relational correctness evidence')
     validate_math(checks['math']);names={r['name'] for r in spec['model_inventories']['candidate']}
+    require(checks['math']['execution']=='cuda','Actual GH200 mathematical execution, not preparation-only CPU proof')
     require(len(names)==309 and len([n for n in names if n.startswith('mod.relational_template.')])==24,'Native plus 24 new tensor inventory')
     from .config import IDENTITY_POLICY
     from part_ev_state_compare.identity import validate_post_forward_state
@@ -115,6 +142,7 @@ def validate_checks(checks,spec):
         and set(retain['validation_crash_points'])=={'before_payload','after_payload','before_pointer','after_pointer','after_reclaim'}
         and set(retain['completion_rejections'])=={'step','validated_checks','validation_batches_consumed','successful_updates','best_check','phase'}
         and set(retain['evaluation_rejections'])=={'incomplete_population','wrong_checkpoint','changed_prediction_chunk'},'Substantive transaction/S4/S5 rejection tests')
+    require(retain['prediction_intent_recovery'] is True and set(retain['prediction_crash_points'])=={'before_prediction_intent','after_prediction_intent','after_prediction_replace','after_prediction_commit'},'Authenticated bounded prediction-intent crash recovery')
     submit=checks['submission'];require(submit['source_sha256']==spec['source_sha256'] and set(submit['cases'])=={'initial_dispatch_dependency','duplicate_rejected','unknown_intent_no_retry'}
         and submit['fixture']=='fake_slurm_controller_only_not_hardware_or_scheduler_proof','Bound source/controller proof')
     profile=checks['profile'];require(set(profile['stages'])==PROFILE_SCOPES and profile['events']==2,'Complete field-stage profile including recomputation')
@@ -178,6 +206,7 @@ def timed(row,*,warmup,steps,windows,arm,spec):
     if arm=='candidate':
         from .health import validate as validate_health
         validate_health(row['initial_health'])
+        require(row['initial_health']['population']['jets']==512,'Actual batch-512 numerical-health population')
         banks=row['precision']['shapes']['forward']['relations']
         require(all(s[0]==512 for s in banks),'Actual batch-512 relation execution')
         if steps==40:require(any(s==[512,2,128,128] for s in banks),'Actual length-128 relation execution')
@@ -247,6 +276,8 @@ def summarize(row,spec,launch):
         m=validate(row,spec,launch)
         audit=row['admission_audit']
         require(positive(audit['seconds']) and set(audit['operations'])=={'prepared_source_environment','raw_evidence_reconstruction','live_owned_accounting_reads'},'Measured complete admission startup audit')
+        report_seconds=1.30*(row['checks']['metrics']['seconds']+50*m['finite_file']['read_seconds']+m['io']['load_seconds']+m['io']['weights_load_seconds']+m['cold_start_seconds']+audit['seconds'])
+        require(report_seconds<=3600,'Measured full report reduction/startup/I/O exceeds fixed 60-minute report request')
         result['recommendation']=recommend(m,m['validation'],m['io'],m['cold_start_seconds'],m['replay_timing'],row['checks']['metrics']['seconds'],m['finite_file'],launch,audit_seconds=audit['seconds'])
         result['passed']=True
     except (KeyError,TypeError,ValueError,OverflowError,ZeroDivisionError,IndexError,AttributeError) as error:result['failures'].append(type(error).__name__+': '+str(error))

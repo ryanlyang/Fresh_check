@@ -181,3 +181,8 @@ For the forward-parity failure in benchmark 22224707, see the
 [focused precision diagnostic](PRECISION_DIAGNOSTIC.md). Its separate launcher
 prepares one A100 diagnostic using the original frozen source, records failures
 without changing tolerances, and cannot dispatch or authorize production.
+
+The subsequent [gradient-only AMP v2 review](../part_ev_particle_field/AMP_GRADIENT_ADMISSION_REVIEW.md)
+records the approved per-tensor norm policy and raw-array reconstruction.
+The original forward failure remains blocking, and training precision is unchanged.
+Fresh v2 authorities do not migrate existing v1 campaigns.

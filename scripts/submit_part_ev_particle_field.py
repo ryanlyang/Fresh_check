@@ -59,7 +59,8 @@ def proposal(args,*,inspect_environment=True):
 
 def launch(args):
     if args.mode in ('review','dispatch','resume','status','reconcile','repair'):
-        saved=P.load_launch(args.output)
+        from part_ev_particle_field.frozen_route import load as frozen_launch
+        saved=frozen_launch(args.output,platform='tigris')
         command=[saved['python'],'-B',args.output/'source/scripts/run_part_ev_particle_field.py',
                  '--phase',args.mode,'--output',args.output]
         if args.reviewed:command.append('--reviewed')

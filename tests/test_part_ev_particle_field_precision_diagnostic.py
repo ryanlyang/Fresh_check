@@ -127,6 +127,8 @@ def test_actual_full_cpu_diagnostic_collects_both_cases_all_gradients_and_counte
     assert row['diagnostic_complete'] and not row['authorizes_training']
     assert row['optimizer_updates'] == 0 and not row['root_data_opened']
     assert row['execution'] == 'cpu_fp16_emulation_not_GPU_evidence'
+    assert row['comparison_measure'] == 'original_elementwise_diagnostic_not_v2_admission'
+    assert row['admission_gradient_policy']['version'] == 'particle_field_amp_gradient_l2_v2'
     assert row['gpu_name'] is None and len(row['diagnostic_sha256']) == 64
     assert [(c['n'], c['seed']) for c in row['cases']] == list(D.CASES)
     for case in row['cases']:

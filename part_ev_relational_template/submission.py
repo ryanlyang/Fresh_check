@@ -152,7 +152,7 @@ def record_stop(output,plan,phase):
     planned=R.ATTEMPT_LIMIT is not None and state['step']>=R.ATTEMPT_LIMIT
     deadline=time.monotonic()>=R.DEADLINE
     validation_margin=(state['phase']=='validation_pending' and state['validated_checks']<state['step']//20000
-        and time.monotonic()+plan['recommendation']['validation_seconds']/50>=R.DEADLINE)
+        and time.monotonic()+plan['recommendation'].get('validation_commit_seconds',plan['recommendation']['validation_seconds']/50)>=R.DEADLINE)
     P.write(run/'stops'/f'{job}.json',P.hashed(dict(job=job,phase=phase,production_sha256=plan['content_hash'],
         controlled=bool(planned or deadline or validation_margin),reason='planned_attempt_boundary' if planned else 'allocation_deadline' if deadline else 'validation_margin' if validation_margin else 'external_stop',
         step=state['step'],restart_sha256=P.sha(run/'restart_index.json'))))

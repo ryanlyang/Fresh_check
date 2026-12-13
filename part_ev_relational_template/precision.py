@@ -87,6 +87,13 @@ def validate(row,expected,*,candidate,inventory=None,backward=False):
         shapes=row['shapes']['forward']
         if any(sorted(map(tuple,shapes.get(k,[])))!=expected_plans for k in ('costs','solver')):
             raise ValueError('All ten class hypotheses and nine destinations must actually execute')
+        expected_shapes=dict(directions={(b,n,32) for b,_,n,_ in banks},masses={(b,n) for b,_,n,_ in banks},
+            powers={(b,2,5,n) for b,_,n,_ in banks},moments={(10,4,9,9)},
+            quadratic={(b,10,4) for b,_,n,_ in banks},relation_gradient=set(expected_plans),
+            summaries={(b,10,8,42) for b,_,n,_ in banks},objectives={(b,10,12) for b,_,n,_ in banks},
+            pool={(b,10,32) for b,_,n,_ in banks},correction={(b,10) for b,_,n,_ in banks}|{(b,10,64) for b,_,n,_ in banks})
+        if any(set(map(tuple,shapes.get(k,[])))!=expected for k,expected in expected_shapes.items()):
+            raise ValueError('Incomplete or inconsistent actual relational intermediate shapes')
         bound=max(512*512,max(max(8*b*n*n,b*10*n*9*4,b*n*512) for b,_,n,_ in banks))
         if any(p['elements']>bound for p in row['largest'].values()):raise ValueError('Forbidden replicated pair/atom-pair tensor')
     if backward:

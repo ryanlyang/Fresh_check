@@ -16,9 +16,9 @@ def submissions(output):
 
 def display(output):
     output=Path(output);run=P.run_directory(output);checks=[];step=0;phase='queued_or_unstarted'
-    pointer=run/'restart_index.json'
+    pointer=run/'restart_index.json';committed=0
     if pointer.exists():
-        index=P.checked(pointer);state=index['latest']['state'];step=state['step'];phase=state['phase']
+        index=P.checked(pointer);state=index['latest']['state'];step=state['step'];committed=step;phase=state['phase']
         for record in state['checks']:
             path=P.owned(run,record['file'])
             if P.sha(path)!=record['sha256']:raise ValueError('Committed status record changed')
@@ -42,7 +42,7 @@ def display(output):
         try:scheduler=subprocess.check_output(['squeue','--jobs='+','.join(sorted(ids)),
             '--noheader','--format=%i|%T|%j|%M|%l|%R'],text=True,stderr=subprocess.STDOUT,timeout=30).strip()
         except (OSError,subprocess.SubprocessError) as exc:scheduler='Unavailable: '+str(exc)
-    return dict(phase=phase,checks=checks,progress=progress,last_log=latest,submissions=rows,scheduler=scheduler,
+    return dict(phase=phase,committed_attempt=committed,last_observed_attempt=step,checks=checks,progress=progress,last_log=latest,submissions=rows,scheduler=scheduler,
         recorded_summary=P.checked(output/'summary.json') if (output/'summary.json').exists() else None,
         current_admission=P.review(output),
         training_complete_marker=complete,evaluation_complete_marker=(run/'full_validation/metrics.json').exists(),

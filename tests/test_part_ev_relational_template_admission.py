@@ -23,7 +23,7 @@ def synthetic_controller():
     names={r['name'] for r in spec['model_inventories']['candidate']}
     # Mathematical evidence really executes locally; all timing/remote metadata
     # below is manufactured solely to exercise reducer acceptance/rejection.
-    mathematical=V.math_checks()
+    mathematical=V.math_checks();mathematical['execution']='cuda'  # SYNTHETIC remote metadata only
     model,opt,scaler=R.fresh('candidate',torch.device('cpu'),trim=False)
     xs,y=R.tensors(R.fixed_batch(4,3),torch.device('cpu'));observed=R.step(model,opt,scaler,xs,y,0,amp=False,audit=True)
     h=observed['diagnostics'];trace=observed['precision']
@@ -36,6 +36,9 @@ def synthetic_controller():
         if arm=='candidate':
             row['shapes']['forward']['relations']=[[batch,2,n,n]]
             row['shapes']['forward']['costs']=[[batch,10,n,9]];row['shapes']['forward']['solver']=[[batch,10,n,9]]
+            row['shapes']['forward'].update(directions=[[batch,n,32]],masses=[[batch,n]],powers=[[batch,2,5,n]],moments=[[10,4,9,9]],
+                quadratic=[[batch,10,4]],relation_gradient=[[batch,10,n,9]],summaries=[[batch,10,8,42]],objectives=[[batch,10,12]],
+                pool=[[batch,10,32]],correction=[[batch,10],[batch,10,64]])
         for p in ('forward','backward','recompute'):
             row['kernels'].setdefault(p,{})
             for d in ('torch.float16','torch.float32','torch.float64'):row['kernels'][p]['SYNTHETIC_TEST_ONLY->'+d]=1
@@ -69,6 +72,7 @@ def synthetic_controller():
         lookahead=1,initial_scale=65536.,final_scale=32768.)
     checks['failure_detection']=dict(passed=True,rejected_cases=10,before_backward=True,cases=['empty','nan','inf','shape','processed_tracking','atom_norm','marginal','moments','polynomial','self_exclusion'])
     checks['retention']=dict(passed=True,two_generations=True,atomic_pointer=True,orphan_reconciled=True,validation_selection_transaction=True,completion_idempotent=True,
+        prediction_intent_recovery=True,prediction_crash_points=['before_prediction_intent','after_prediction_intent','after_prediction_replace','after_prediction_commit'],
         validation_crash_points=['before_payload','after_payload','before_pointer','after_pointer','after_reclaim'],
         completion_rejections=['step','validated_checks','validation_batches_consumed','successful_updates','best_check','phase'],evaluation_rejections=['incomplete_population','wrong_checkpoint','changed_prediction_chunk'])
     checks['submission']=dict(passed=True,source_sha256=spec['source_sha256'],cases=['initial_dispatch_dependency','duplicate_rejected','unknown_intent_no_retry'],fixture='fake_slurm_controller_only_not_hardware_or_scheduler_proof')
@@ -76,11 +80,15 @@ def synthetic_controller():
     host=dict(process_tree_hwm_sum=2**30,process_tree_rss=2**30,sampled_process_tree_peak=2**30,samples=10)
     checks['metrics']=dict(passed=True,events=5000000,isolated_cpu_process=True,seconds=2.,host=host)
     def timed(arm,warm,count,windows):
+        scaled=deepcopy(h);scaled['population']=dict(jets=512,valid_particles=512*128,singletons=0)
+        for group in [*('outer_'+str(i) for i in range(8)),'summary']:
+            for key,d in scaled[group].items():d['count']=80 if group=='summary' and key=='atom_norm' else 512 if group=='summary' and key=='delta' else 5120
+        for key,population in [('saturated',1952),('near_zero',5120)]:scaled[key]=dict(count=0,population=population,examples=[])
         return dict(warmup=warm,measured_steps=count,global_batch=512,initial_lookahead=0,initial_scale=65536.,initial_growth_tracker=0,
             warmup_history=history(warm),measured_initial_lookahead=warm%6,measured_initial_scale=65536.,measured_initial_growth_tracker=warm,
             attempts=history(count,warm+1),final_lookahead=(warm+count)%6,final_scale=65536.*2**((warm+count)//2000),skips=0,
             windows=[dict(steps=w,seconds=w*.1,host=host) for w in windows],seconds=count*.1,first_batch_sha256='e'*64,first_fetch_seconds=.01,
-            precision=precision(arm,'torch.float16',backward=True),initial_health=h if arm=='candidate' else {})
+            precision=precision(arm,'torch.float16',backward=True),initial_health=scaled if arm=='candidate' else {})
     arms={}
     for arm in COUNTS:
         arms[arm]=dict(arm=arm,parameters=COUNTS[arm],initial_parameter_sha256=spec['initial_parameter_sha256'][arm],cold_start_seconds=1.,

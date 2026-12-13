@@ -8,11 +8,13 @@ Native/neural AMP remains FP16 with FP32 masters and the unchanged scaler. Direc
 
 Milestones are separate: S1 local queue-ready software; S2 actual remote preflight; S3 measured preparation/GH200 admission; S4 full training before evaluation; S5 complete matching predictions before reporting. Local tests cannot pass S2/S3. No GH200 execution, remote checks, environment modifications or submissions are part of this implementation task.
 
+**Local S1 verification: 212 passed, one GH200-only skip.** Existing native/identity/unary regressions: 80 passed, two CUDA-only skips. Actual S2/S3 remains pending. Full commands, coverage, corrected interim failures and limitations are in the [verification record](IMPLEMENTATION_DECISIONS.md).
+
 The locked production recipe is seed 101, original train/validation information and streams, CE only, Ranger and its attempted-index LR, batch 512, 1,000,000 attempted updates and 50 checks of 1.28M events. Final evaluation uses the accuracy-selected checkpoint on all 5M validation events. Independent test data stays sealed. Extra full control trainings are absent.
 
 ## Later Tigris use
 
-Commit the new package, scripts, wrappers, tests and documentation, then push and pull that commit into `/home/ryreu/atlas/Fresh_check`. Submission refuses relevant dirty/uncommitted source. Use the existing aarch64 environment; do not install or modify it. A fresh output is mandatory.
+Commit the remaining candidate changes (package, scripts, wrappers, tests and documentation), push, then pull that exact revision into `/home/ryreu/atlas/Fresh_check`. Submission refuses relevant dirty/uncommitted source; an interim commit alone is insufficient. Use the existing aarch64 environment; do not install or modify it. A fresh output is mandatory.
 
 ```bash
 cd /home/ryreu/atlas/Fresh_check

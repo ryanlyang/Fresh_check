@@ -26,6 +26,8 @@ def validate(row):
         for name,d in row[group].items():
             if (set(d)!={'minimum','maximum','count'} or type(d['count']) is not int or d['count']<1
                     or not number(d['minimum']) or not number(d['maximum']) or d['minimum']>d['maximum']):raise ValueError('Malformed health extrema')
+            expected=80 if group=='summary' and name=='atom_norm' else p['jets'] if group=='summary' and name=='delta' else 10*p['jets']
+            if d['count']!=expected:raise ValueError('Health computation count disagrees with exact population')
         if group.startswith('outer_'):
             if row[group]['row_error']['maximum']>1e-3 or row[group]['target_error']['maximum']>2e-5:raise ValueError('Solver health violation')
         else:
@@ -38,8 +40,10 @@ def validate(row):
         if (set(d)!={'count','population','examples'} or type(d['count']) is not int or type(d['population']) is not int
                 or not 0<=d['count']<=d['population'] or d['population']<1 or len(d['examples'])>4
                 or not all(number(x) for x in d['examples'])):raise ValueError('Invalid observational predicate')
+        expected=p['jets']+1440 if key=='saturated' else 10*p['jets']
+        if d['population']!=expected:raise ValueError('Predicate population disagrees with program inventory')
     if type(row['gradient_overflow']) is not bool or row['skipped'] not in (0,1) or row['gradient_overflow'] and row['skipped']!=1:raise ValueError('Unaccounted overflow')
-    if not row['gradients'] or len([n for n in row['gradients'] if n.startswith('mod.relational_template.')])!=24:raise ValueError('Missing new gradient inventory')
+    if len(row['gradients'])!=309 or len([n for n in row['gradients'] if n.startswith('mod.relational_template.')])!=24:raise ValueError('Missing native/new gradient inventory')
     for d in row['gradients'].values():
         if set(d)!={'norm','elements','finite'} or type(d['elements']) is not int or d['elements']<1 or type(d['finite']) is not bool:raise ValueError('Malformed gradient observation')
         if d['finite']:

@@ -29,6 +29,7 @@ def recommend(timing,validation,io,cold,replay,metric_seconds,finite,launch,*,au
                 continuation_attempt_boundaries=boundaries,replay_seconds=replay_seconds,segments=segments,
                 seconds_per_attempt=tau,margin=1.30,cold_start_seconds=cold,
                 shutdown_margin_seconds=max(900,tr),
+                validation_commit_seconds=1.30*(10*tv+tr+tw),
                 validation_seconds=500*tv,interrupted_validation_allowance_seconds=10*m*tv,
                 admission_audit_seconds=audit_seconds,write_seconds=(1105+3*m)*tr+51*tw)
             break

@@ -162,3 +162,10 @@ from S1. Bandwidth/eta-tail limitations, cancellation/filter growth, soft-track
 use, and whether fields add value beyond local processing remain scientific
 questions. Phase-blind/static-source/local-only/capacity controls are optional
 separately authorized full trainings; the pipeline queues none of them.
+
+The later approved [AMP gradient v2 revision](AMP_GRADIENT_ADMISSION_REVIEW.md)
+changes only the cross-precision parameter-gradient acceptance measure and
+requires complete raw-array reconstruction. Model arithmetic, training precision,
+forward/CE-loss and stricter FP32-reference bounds remain unchanged. The A100
+forward discrepancy remains blocking; no production readiness follows from this
+software revision. Existing frozen v1 campaigns retain their original rules.

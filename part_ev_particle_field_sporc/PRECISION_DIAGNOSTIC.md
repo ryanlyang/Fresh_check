@@ -56,6 +56,13 @@ A counterfactual passing these tiny probes does not authorize a precision change
 or satisfy any benchmark gate. Any proposed repair needs a separately reviewed,
 versioned policy where applicable and full fresh qualification.
 
+After the gradient-only admission v2 revision, this diagnostic deliberately
+continues reporting the **original elementwise** comparisons for localization.
+It records the source's admission-gradient profile separately (absent for older
+sources) and labels its comparison measure. Its gradient failure counts and
+`baseline_comparisons_passed` are not v2 admission verdicts. The separate v2
+collector/controllers reconstruct the normwise criterion from full raw arrays.
+
 ## Queue on sporcsubmit
 
 From the updated repository on **sporcsubmit**, preview first:

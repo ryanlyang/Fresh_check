@@ -37,10 +37,11 @@ def test_independent_health_never_waives_invalid_extrema(observed,fault):
 
 def test_observational_crossings_require_stored_value_witnesses(observed):
     original=deepcopy(observed[3]);actual=deepcopy(original)
-    raw_reference=torch.tensor([.01,.99,.5],dtype=torch.float64)
-    raw_actual=torch.tensor([.01-1e-12,.99,.5],dtype=torch.float64)
-    original['saturated']=dict(count=0,population=3,examples=[])
-    actual['saturated']=dict(count=1,population=3,examples=[float(raw_actual[0])])
+    population=original['saturated']['population']
+    raw_reference=torch.full((population,),.5,dtype=torch.float64);raw_reference[:2]=torch.tensor([.01,.99],dtype=torch.float64)
+    raw_actual=raw_reference.clone();raw_actual[0]=.01-1e-12
+    original['saturated']=dict(count=0,population=population,examples=[])
+    actual['saturated']=dict(count=1,population=population,examples=[float(raw_actual[0])])
     with pytest.raises(ValueError,match='crossing'):H.compare_observations(actual,original)
     with H.comparison_raw({'saturated':raw_actual.numpy()},{'saturated':raw_reference.numpy()}):
         differences=H.compare_observations(actual,original)

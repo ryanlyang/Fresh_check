@@ -247,6 +247,8 @@ def run(source=ROOT, *, device='cpu', profiles=PROFILES, scales=(1.,), progress=
                   gpu_capability=list(torch.cuda.get_device_capability(device)) if device.type == 'cuda' else None,
                   slurm_job_id=os.environ.get('SLURM_JOB_ID'), torch_threads=torch.get_num_threads(),
                   parity=dict(config.PARITY), declared_precision=config.SCIENCE['precision'],
+                  admission_gradient_policy=getattr(config,'AMP_GRADIENT_POLICY',None),
+                  comparison_measure='original_elementwise_diagnostic_not_v2_admission',
                   profiles=list(profiles), loss_scales=list(scales), cases=[])
     previous = (torch.backends.cuda.matmul.allow_tf32, torch.backends.cudnn.allow_tf32,
                 torch.backends.cudnn.benchmark)

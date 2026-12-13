@@ -16,7 +16,7 @@ def mathematical():return M.math_checks()
 
 def test_independent_math_and_evidence_reconstruction(mathematical):E.validate_math(mathematical)
 
-@pytest.mark.parametrize('fault',['algebra','finite','background','gradient','surrogate','global','mechanism','derivatives','row','target'])
+@pytest.mark.parametrize('fault',['algebra','finite','background','gradient','surrogate','global','mechanism','derivatives','row','target','cancellation_operand','cancellation_scale'])
 def test_resealed_semantic_forgery_is_rejected(mathematical,fault):
     row=deepcopy(mathematical)
     if fault=='algebra':row['algebra'].pop()
@@ -29,6 +29,8 @@ def test_resealed_semantic_forgery_is_rejected(mathematical,fault):
     if fault=='derivatives':row['derivatives']['directional'][0]['estimate']+=1
     if fault=='row':row['finite'][0]['outer_rows'][0]=.01
     if fault=='target':row['finite'][0]['outer_columns'][0]=.01
+    if fault=='cancellation_operand':row['cancellation'][0]['p'][0][0]+=.01
+    if fault=='cancellation_scale':row['cancellation'][0]['absolute_summand_scale']*=2
     with pytest.raises((ValueError,KeyError)):E.validate_math(row)
 
 @pytest.mark.parametrize('n',[1,2,7,8,17,65,97,128])
@@ -123,3 +125,21 @@ def test_correspondence_control_retains_posthoc_relational_capacity():
     assert (joint[2]['plan'].plan-unary[2]['plan'].plan).abs().max()>1e-6
     assert (joint[0]-unary[0]).abs().max()>1e-8
     assert joint[2]['features'].shape==unary[2]['features'].shape==(1,10,8,42)
+
+def test_tiny_foreground_pair_support_retains_background_relations_and_finite_gradients():
+    from part_ev_relational_template.summaries import assemble_features
+    torch.manual_seed(87);head=RelationalTemplateHead(checkpointed=False).double();h,z,f,v=core(1,2)
+    x,t,_,_,proportions,_,cost,_,_=head.make_views_masses(h,z,v)
+    a=torch.tensor([[.6,.4]],dtype=torch.float64);delta=torch.tensor([.4],dtype=torch.float64)
+    b=torch.cat((delta[:,None,None].expand(-1,10,1),.6*proportions[None]),-1)
+    tiny=1e-12
+    first=torch.cat((torch.full((1,10,1),tiny,dtype=torch.float64),(.6-tiny)*proportions[None]),-1)
+    second=torch.cat((torch.full((1,10,1),.4-tiny,dtype=torch.float64),tiny*proportions[None]),-1)
+    p=torch.stack((first,second),2).detach().requires_grad_()
+    relation=make_relation_operators(x,f,v);be,nu=template_moments(head.edge_logits)
+    features,scalars,healthy=assemble_features(x,t,a,b,proportions,delta,v,cost,p,p.log(),relation,be,nu)
+    rf,rs=oracle.summaries(x,t,a,b,proportions,delta,v,cost,p,p.log(),oracle.dense_relations(x,f,v),be,nu)
+    torch.testing.assert_close(features,rf,rtol=1e-8,atol=1e-10);torch.testing.assert_close(scalars,rs,rtol=1e-8,atol=1e-10)
+    assert healthy.all() and 0<=scalars[...,11].min()<1e-9 and scalars[...,1].min()>0
+    gradient=torch.autograd.grad(features.square().sum()+scalars.square().sum(),p)[0]
+    assert gradient.isfinite().all()
