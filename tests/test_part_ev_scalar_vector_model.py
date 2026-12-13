@@ -36,8 +36,16 @@ def test_injected_bad_fixed_buffer_and_public_shapes_fail():
     with pytest.raises(ValueError,match='buffer'):model(*xs)
 
 @pytest.mark.skipif(not torch.cuda.is_available(),reason='Allocated GH200 AMP/backward evidence is remote-only')
-def test_actual_allocated_gh200_amp():
+def test_actual_allocated_gh200_amp(tmp_path):
     assert 'GH200' in torch.cuda.get_device_name(0)
-    device=torch.device('cuda');V.active(device,amp=True);V.execution(device)
+    from part_ev_scalar_vector import amp_policy as A,config as C
+    import os
+    device=torch.device('cuda')
+    # Allocated numerical test only; it does not create campaign S3 authority.
+    spec=dict(amp_gradient_policy=A.PROFILE,resources=C.PLATFORM,content_hash='0'*64,
+        source_sha256=A.sha(__file__),science_sha256=C.science_hash(),environment=dict(torch=torch.__version__),
+        initial_parameter_sha256=dict(candidate=R.parameter_digest(build_model(trim=False))))
+    identity=A.binding(spec,platform='tigris',rank=0,job_id=os.environ['SLURM_JOB_ID'],gpu=dict(name=torch.cuda.get_device_name(0)))
+    V.active(device,amp=True,packet_root=tmp_path,identity=identity);V.execution(device)
     _,_,_,row=V.learning(device)
     validate(row['history'][0]['precision'],'torch.float16',candidate=True,backward=True)

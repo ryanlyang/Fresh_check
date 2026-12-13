@@ -20,6 +20,33 @@ The provided trace does not report OOM, walltime exhaustion or an allocation
 request error. It also does not name the failed tensor or independent subprobe;
 the exact A100 path must not be invented from the scalar witness alone.
 
+## Subsequent actual A100 diagnostic: job 22224052
+
+The user subsequently supplied the diagnostic stdout and read-only summaries
+from its existing 425-KiB JSON report. Both forward comparisons passed their
+original elementwise bounds. All 277 gradient records were complete in each
+case. This was a completed diagnostic with reported numerical failures; the
+script's intentional exit 1 explains its Slurm `FAILED` label.
+
+| A100 fixture | Elementwise gradient failures | Worst tensor | Worst component ratio | Relative L2 error of that tensor |
+| --- | ---: | --- | ---: | ---: |
+| n=3, seed=618 | 20 / 277 | jet_token | 6.55731 | 0.203057% |
+| n=7, seed=1770 | 32 / 277 | embed2.bias | 28.58466 | 0.180542% |
+
+The n=3 forward maximum tolerance ratio was 0.498409; n=7 was 0.868547.
+The latter worst gradient coordinate was index 17: AMP -0.04736328125,
+FP32 -0.01460409164428711. Its tensor-wide error norm was 0.1766815830
+against reference norm 97.86180957. Thus a large componentwise failure ratio
+coexists with a small overall vector error. This does not make the original
+componentwise criterion pass or prove acceptable optimization behavior.
+
+A read-only assessment of **all** 277 tensors using
+`error_l2 / (0.001 + 0.01*reference_l2)` had maxima 0.224039 at n=3
+(`blocks.4.u_s.weight`) and 0.264420 at n=7 (`blocks.11.u_s.weight`).
+That is evidence for reviewing the error measure, not production admission.
+These A100 results were supplied by the user; the agent did not access the
+remote machine or independently authenticate the full report.
+
 Local CPU FP16 emulation of the same full model, two frozen fixtures, original
 linear cotangent and actual FP32 comparison reproduces substantial mismatches.
 On Torch 2.10.0+cpu, one-thread execution:
@@ -73,17 +100,22 @@ to prepare this diagnosis. CPU diagnostic/test results cannot admit production.
 
 ## Status
 
-**The original numerical blocker remains unresolved.** Diagnostics are not a
-repair or a gate bypass. Model equations, initialization, fixtures, cotangent,
-precision policy, all tolerances, recipe and dispatch gates remain unchanged.
+**The original campaign remains failed under its original numerical rule.**
+Diagnostics do not repair or admit that campaign. Model equations,
+initialization, fixtures, cotangent, executed precision, recipe and all other
+dispatch gates remain unchanged.
 The failed campaign stays intact. There is no production-training progress from
 this benchmark to resume, and an unchanged resubmission is not a verified fix.
 
-The next scientific/engineering decision needs complete actual-A100 tensor
-evidence. Any necessary precision-policy change or revised numerical acceptance
-criterion must be declared and justified before a new benchmark, not silently
-applied to produce a green result. No classification-performance conclusion
-follows from this numerical admission failure.
+The A100 diagnostic identifies the failures and their small whole-tensor norm
+errors. On December 12, the user approved implementing and testing the separately
+versioned [cross-precision gradient criterion](AMP_GRADIENT_ADMISSION_REVIEW.md).
+Fresh version-2 software now uses that criterion with retained raw arrays and
+legacy coordinate failures. This is an explicit change in numerical acceptance,
+not a retroactive pass or a change to model precision. Renewed actual benchmark
+qualification is still required, including packed Q/K/V slices not recoverable
+from the historical scalar summaries.
+No classification-performance conclusion follows from this admission failure.
 
 ## Local verification of diagnostic tooling
 

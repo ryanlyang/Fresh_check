@@ -465,7 +465,10 @@ def run(output,spec,launch,device,runtime):
         environment_sha256=P.digest(spec['environment']),parameters=COUNTS,runtime=runtime,models={},checks={})
     try:
         checks=evidence['checks'];checks['math']=V.math_checks(device)
-        checks['active_fp32']=V.active(device);checks['active_amp']=V.active(device,amp=True)
+        from .amp_policy import binding
+        checks['active_fp32']=V.active(device)
+        identity=binding(spec,platform='tigris',rank=0,job_id=evidence['job_id'],gpu=runtime['gpu'])
+        checks['active_amp']=V.active(device,amp=True,packet_root=output,identity=identity)
         checks['execution']=V.execution(device);checks['failure_detection']=V.failures(device)
         checks['overflow']=V.overflow(device)
         model,opt,scaler,checks['learning']=V.learning(device)
@@ -495,7 +498,7 @@ def run(output,spec,launch,device,runtime):
             if P.load(output,worker=True)!=spec:raise ValueError('Preparation changed during audit timing')
         P.load_launch(output,worker=True)
         draft=dict(evidence,complete=True,seconds=time.monotonic()-start)
-        reconstruct(P.hashed(draft),spec,launch)
+        reconstruct(P.hashed(draft),spec,launch,packet_root=output)
         rows={r['phase']:r['job'] for r in journal(output,'pipeline')}
         allocation_identity({rows['prepare']:'prepare'},launch)
         allocation_identity({rows['benchmark']:'benchmark'},launch,required_state='RUNNING')

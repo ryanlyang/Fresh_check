@@ -4,6 +4,16 @@ This is the independent implementation of [the frozen design](../part_ev_state_c
 
 The locked recipe remains seed 101, the native official training pool and four input arrays/YAML, global batch 512, 1,000,000 attempted updates, 50 continuous 1.28M-event validation checks, native Ranger and LR schedule, CE only, native AMP skips and first-maximum accuracy selection. Full-5M evaluation is validation, with the same selected checkpoint for all metrics. Independent test data remain sealed.
 
+Fresh version-2 campaigns use the user-approved
+[AMP-gradient admission revision](../part_ev_scalar_vector_sporc/AMP_GRADIENT_ADMISSION_REVIEW.md).
+Only cross-precision parameter-gradient acceptance changes to separate tensor
+and packed Q/K/V L2 bounds against actual FP32 and independent FP64, with all
+original coordinate failures retained. Summary and dispatch independently
+reconstruct bound raw arrays. Architecture, initialization, executed precision,
+recipe, forward bounds, same-precision comparisons and every other gate stay
+unchanged. Old campaigns retain their own frozen rules; no remote admission
+has passed merely because this software is implemented locally.
+
 ## Milestones
 
 | Stage | Required evidence | Blocks |
@@ -46,7 +56,7 @@ First commit the new package, scripts/wrappers, tests and the required research 
 ```bash
 cd /home/ryreu/atlas/Fresh_check
 EVSV_PY=/home/ryreu/miniforge3-aarch64/envs/part_ev_fullscale/bin/python
-EVSV_OUT=/home/ryreu/atlas/Fresh_check/checkpoints/part_ev_scalar_vector/sv12_seed101_20261211
+EVSV_OUT=/home/ryreu/atlas/Fresh_check/checkpoints/part_ev_scalar_vector/sv12_seed101_ampv2_20261212
 
 "$EVSV_PY" -B scripts/submit_part_ev_scalar_vector.py --mode plan \
   --platform tigris --python "$EVSV_PY" --output "$EVSV_OUT"

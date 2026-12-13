@@ -8,8 +8,9 @@ import re
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from part_ev_scalar_vector import protocol as P,submission as S
+from part_ev_scalar_vector.frozen_route import load as frozen_launch
 from part_ev_scalar_vector.config import (SCHEMA,SCIENCE,COUNTS,TASK,PLATFORM,POLICY,MINUTES,
-                                      DEFAULT_ALLOCATION_HOURS,science_hash,budget)
+                                      DEFAULT_ALLOCATION_HOURS,AMP_GRADIENT_POLICY,science_hash,budget)
 
 ROOT=Path(__file__).resolve().parents[1]
 
@@ -59,7 +60,7 @@ def proposal(args,*,inspect_environment=True):
 
 def launch(args):
     if args.mode in ('review','dispatch','resume','status','reconcile','repair'):
-        saved=P.load_launch(args.output)
+        saved=frozen_launch(args.output,platform='tigris')
         command=[saved['python'],'-B',args.output/'source/scripts/run_part_ev_scalar_vector.py',
                  '--phase',args.mode,'--output',args.output]
         if args.reviewed:command.append('--reviewed')
@@ -67,7 +68,7 @@ def launch(args):
         if args.mode=='reconcile':command+=['--journal',args.journal,'--intent-phase',args.phase,'--job',args.job]
         print(S.command(command,env=S.environment(saved['python'],args.output/'source')));return
     intended=proposal(args)
-    preview=dict(science=SCIENCE,parameters=COUNTS['candidate'],tasks=[TASK],resources=PLATFORM,
+    preview=dict(science=SCIENCE,amp_gradient_policy=AMP_GRADIENT_POLICY,parameters=COUNTS['candidate'],tasks=[TASK],resources=PLATFORM,
         output=str(args.output),data=intended['data'],commit=S.command(['git','-C',ROOT,'rev-parse','HEAD']),
         phases_minutes=MINUTES,automatic_production=args.mode=='pipeline',full_trainings=1,
         prospective_required_gib=(budget()+POLICY['reserve_bytes'])/2**30,

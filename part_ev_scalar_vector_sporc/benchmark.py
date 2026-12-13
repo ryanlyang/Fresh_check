@@ -456,7 +456,7 @@ def run(output,spec,launch,device,rank,world,gpu):
         runtime=dict(platform='sporc',resources=PLATFORM,world_size=2,global_batch=512,local_batch=256,gpu=gpu,
             tf32=False,cudnn_benchmark=False,nccl_environment={k:v for k,v in os.environ.items() if k.startswith(('NCCL_','TORCH_NCCL_'))}),models={},checks={})
     try:
-        checks=raw['checks'];checks['independent']=R.gather(V.independent(device,rank,world,R),world)
+        checks=raw['checks'];checks['independent']=R.gather(V.independent(device,rank,world,R,output=output,spec=spec,gpu=gpu,job_id=raw['job_id']),world)
         checks['gradients']=R.gather(V.gradients(ctx,device,rank,world),world)
         checks['failures']=R.gather(V.failures(ctx,device,rank,world),world)
         base,model,opt,scaler,learned=V.learning(ctx,device,rank,world)
@@ -490,11 +490,11 @@ def run(output,spec,launch,device,rank,world,gpu):
         if R.stopping(device,world):raise TimeoutError('Incomplete actual benchmark')
         raw.update(complete=True,seconds=max(R.gather(time.monotonic()-start,world)))
         from .evidence import validate
-        R.all_call(lambda:validate(P.hashed(raw),spec,launch),world)
+        R.all_call(lambda:validate(P.hashed(raw),spec,launch,packet_root=output),world)
         raw['admission_audit_seconds']=max(R.gather(time.monotonic()-audit,world))
         raw['memory']=R.gather(dict(rank=rank,host=sampler.stop()),world)
         raw['seconds']=max(R.gather(time.monotonic()-start,world))
-        R.all_call(lambda:validate(P.hashed(raw),spec,launch),world)
+        R.all_call(lambda:validate(P.hashed(raw),spec,launch,packet_root=output),world)
     except BaseException as error:
         raw.update(complete=False,error=type(error).__name__+': '+str(error),seconds=time.monotonic()-start)
         R.root_call(lambda:P.write(Path(output)/'benchmark.json',P.hashed(raw)),rank,world);raise

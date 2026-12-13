@@ -3,13 +3,18 @@
 **Observed S3 failure:** benchmark job 22222490 failed an independent numerical
 comparison at AMP-gradient tolerances on both ranks. Production is not admitted
 for that campaign. See [the diagnosis and read-only reproducer](NUMERICAL_PARITY_DIAGNOSIS.md).
-The blocker remains unresolved; local queue-ready software is not a passed A100
-admission, and diagnostic tooling does not relax or bypass the gate.
+That frozen campaign keeps its original numerical rule. The user-approved
+[AMP-gradient revision](AMP_GRADIENT_ADMISSION_REVIEW.md) is implemented for
+fresh version-2 campaigns: separate per-tensor and packed Q/K/V norm checks
+against actual FP32 and independent FP64 gradients, retaining old elementwise
+failures. Summary and dispatch reopen bound raw arrays independently. All
+other checks, including forward bounds, remain blocking. Local software
+verification is not a passed A100 admission; a fresh full benchmark is required.
 
 This is an independent, fresh seed-101 execution of the same 2,472,074-parameter
 replacement model on **two same-node A100 GPUs**, launched from `sporcsubmit`.
 It uses a separate source snapshot, checkpoint namespace and submission journal.
-The Tigris implementation and existing campaigns are unchanged. No checkpoint
+The Tigris architecture and all existing campaigns are unchanged. No checkpoint
 may move between the one-GH200 and two-A100 runs.
 
 The architecture, inputs, preprocessing, CE-only objective, Ranger arithmetic,
@@ -68,10 +73,10 @@ git pull --ff-only
 evsv_sporc_python=/home/ryreu/miniconda3/envs/part_ev_screen_sporc/bin/python
 "$evsv_sporc_python" scripts/submit_part_ev_scalar_vector_sporc.py \
   --mode plan --platform sporc \
-  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_v1
+  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_ampv2
 "$evsv_sporc_python" scripts/submit_part_ev_scalar_vector_sporc.py \
   --mode pipeline --platform sporc --reviewed --allocation-hours 120 \
-  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_v1
+  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_ampv2
 ```
 
 Defaults: account `reu-aisocial`, partition `tier3`, existing interpreter
@@ -96,12 +101,12 @@ costs cannot fit the authorized ceiling and bounded chain, admission fails.
 ```bash
 evsv_sporc_python=/home/ryreu/miniconda3/envs/part_ev_screen_sporc/bin/python
 "$evsv_sporc_python" scripts/submit_part_ev_scalar_vector_sporc.py --mode status \
-  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_v1
+  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_ampv2
 "$evsv_sporc_python" scripts/submit_part_ev_scalar_vector_sporc.py --mode review \
-  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_v1
+  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_ampv2
 # Only after an unexpected interruption, with all old chain jobs terminal:
 "$evsv_sporc_python" scripts/submit_part_ev_scalar_vector_sporc.py --mode resume --reviewed \
-  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_v1
+  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_ampv2
 ```
 
 Training commits a complete restart every 1,000 attempted updates, before and

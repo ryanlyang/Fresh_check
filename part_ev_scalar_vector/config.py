@@ -1,8 +1,9 @@
 """Torch-free frozen scientific and execution authority."""
 from copy import deepcopy
 from part_ev_fullscale.protocol import RECIPE, digest
+from .amp_policy import PROFILE as AMP_GRADIENT_POLICY
 
-SCHEMA = 'part_ev_scalar_vector_v1'
+SCHEMA = 'part_ev_scalar_vector_v2'
 CLASSES = ['QCD','Hbb','Hcc','Hgg','H4q','Hqql','Zqq','Wqq','Tbqq','Tbl']
 SCIENCE = dict(version='coupled_scalar_vector_observer_v1', seed=101, width=128,
     vector_width=32, heads=8, depth=12, scalar_hidden=256, vector_hidden=64,
@@ -46,7 +47,7 @@ def recipe():
 
 def science_hash():
     return digest(dict(science=SCIENCE,counts=COUNTS,task=TASK,recipe=recipe(),
-                       parity=PARITY,policy=POLICY))
+                       parity=PARITY,policy=POLICY,amp_gradient_policy=AMP_GRADIENT_POLICY))
 
 def production_bytes(parameters=COUNTS['candidate']):
     return (4*(8*parameters+2*2**20)+3*(24*parameters+16*2**20)+5000000*48

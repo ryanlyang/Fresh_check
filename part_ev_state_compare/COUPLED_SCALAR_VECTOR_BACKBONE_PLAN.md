@@ -219,6 +219,18 @@ Freeze fixtures and tolerance tables before remote benchmarking:
 | Recomputed short training states | Elementwise `abs(delta) <= min(1e-4,1e-5+1e-4*abs(reference))` |
 | Recomputed CE | `abs(delta) <= min(2e-4,1e-4+1e-5*abs(reference))` |
 
+**Approved numerical-admission amendment, December 12, 2026:** the table records
+the original componentwise policy. For fresh version-2 scalar/vector campaigns,
+only cross-precision AMP **parameter gradients** instead require
+`||g_AMP-g_ref||_2 <= 0.001 + 0.01*||g_ref||_2`, separately for every tensor and
+packed Q/K/V slice, versus both actual FP32 and independent FP64. Retain the
+original failed coordinate witnesses. Bound raw packets, not scalar green
+flags, support independent summary/dispatcher reconstruction. All independent
+FP32/FP64, AMP-forward, same-precision checkpoint/DDP and continuation bounds
+remain blocking and unchanged. The architecture, arithmetic and training recipe
+are unchanged. Existing frozen campaigns keep their original rules. See the
+[approved scope, evidence and remaining remote gates](../part_ev_scalar_vector_sporc/AMP_GRADIENT_ADMISSION_REVIEW.md).
+
 Near-cancellation fixtures additionally use the contraction-specific absolute product-sum envelope, with the exact evaluated FP32 operands retained in a tiny bounded fixture. They do not grant a looser bound for all model outputs. Publish every failed path and maximum tolerance ratio; do not stop comparison at the first harmless diagnostic difference. Tolerance changes require a documented numerical justification and renewed evidence, never a post-hoc green flag.
 
 Required tests:

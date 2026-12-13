@@ -162,7 +162,10 @@ def _active_case(device,*,amp=False,n=3,seed=618):
                 gradients=gradients,amp_to_fp32=paired,n=n,active_parameters=[name for name,g in zip(reference_params,gs) if bool(g.count_nonzero())],
                 execution='gh200' if device.type=='cuda' else 'cpu')
 
-def active(device,*,amp=False):
+def active(device,*,amp=False,packet_root=None,identity=None,emulate_cpu=False):
+    if amp:
+        from .amp_verification import active as qualify
+        return qualify(device,root=packet_root,identity=identity,emulate_cpu=emulate_cpu)
     cases=[_active_case(device,amp=amp,n=n,seed=seed) for n,seed in ((3,618),(7,1770))]
     result=dict(cases[0]);result['cases']=cases
     result['active_parameters']=sorted(set().union(*(set(c['active_parameters']) for c in cases)))

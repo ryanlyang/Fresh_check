@@ -3,6 +3,7 @@ import math
 from part_ev_fullscale.protocol import digest
 from .config import SCHEMA,COUNTS,POLICY,PARITY,PLATFORM,PROFILE_SCOPES
 from .continuation import recommend
+from . import amp_policy as A
 
 CHECKS={'math','active_fp32','active_amp','execution','failure_detection','learning',
         'restart','stream_replay','retention','profile','metrics','overflow','submission'}
@@ -112,26 +113,24 @@ def host_peak(rows):
         require(all(row.get('memory.events',{}).get(k,0)==0 for k in ('oom','oom_kill')),'Host OOM')
     return peak
 
-def validate_checks(checks,spec):
+def validate_checks(checks,spec,*,packet_root=None,job_id=None,gpu=None):
     require(set(checks)==CHECKS and all(r.get('passed') is True for r in checks.values()),'Complete substantive correctness evidence')
     validate_math(checks['math'])
     names={p['name'] for p in spec['model_inventories']['candidate']}
     require(len(names)==277,'Replacement inventory, not native names')
     for suffix in ('fp32','amp'):
         row=checks['active_'+suffix]
+        if suffix=='amp':
+            identity=A.binding(spec,platform='tigris',rank=0,job_id=job_id,gpu=gpu)
+            A.validate_active(row,packet_root,identity,spec['model_inventories']['candidate'],spec['amp_gradient_fixtures'],'gh200')
+            continue
         require(row['execution']=='gh200' and row['gradient_tensors']==277 and row['parameters']==2472074 and set(row['gradients'])==names,'Actual active complete replacement')
-        require(row['amp']==(suffix=='amp'),'Correct active precision case')
+        require(row['amp'] is False,'Correct active FP32 precision case')
         require(set(row['active_parameters'])==names and [c['n'] for c in row['cases']]==[3,7], 'Frozen active-fixture union')
         witness(row['value'])
-        require((row['value']['rtol'],row['value']['atol'])==((2e-3,2e-3) if suffix=='amp' else (2e-5,2e-6)),'Frozen active forward tolerance')
+        require((row['value']['rtol'],row['value']['atol'])==(2e-5,2e-6),'Frozen active forward tolerance')
         for entry in row['gradients'].values():
-            witness(entry);require((entry['rtol'],entry['atol'])==((1e-2,1e-3) if suffix=='amp' else (2e-4,2e-5)),'Frozen active gradient tolerance')
-        if suffix=='amp':
-            for case in row['cases']:
-                paired=case['amp_to_fp32'];require(paired['reference']=='actual_fp32_execution' and set(paired['gradients'])==names,'Actual AMP versus FP32 pairing')
-                witness(paired['value']);require((paired['value']['rtol'],paired['value']['atol'])==(2e-3,2e-3),'Frozen paired value tolerance')
-                for entry in paired['gradients'].values():
-                    witness(entry);require((entry['rtol'],entry['atol'])==(1e-2,1e-3),'Frozen paired derivative tolerance')
+            witness(entry);require((entry['rtol'],entry['atol'])==(2e-4,2e-5),'Frozen active gradient tolerance')
     learned=checks['learning'];require(learned['execution']=='gh200' and learned['successful_updates']==16 and 16<=learned['attempts']<=64,'Actual GPU Ranger learning')
     from .health import validate as health_check
     health_check(learned['history'][0]['diagnostics'])
@@ -199,7 +198,7 @@ def validate_checks(checks,spec):
     # mark is still recorded, but is not this isolated reducer's memory usage.
     require(process_peak(metric['host'])<=8*2**30,'Metric CPU peak exceeds report allowance')
 
-def validate(row,spec,launch):
+def validate(row,spec,launch,*,packet_root=None):
     require(row.get('content_hash')==digest({k:v for k,v in row.items() if k!='content_hash'}),'Raw proof checksum')
     require(row.get('schema')==SCHEMA and row.get('complete') is True,'Incomplete benchmark')
     for key,expected in [('campaign_sha256',spec['content_hash']),('launch_sha256',launch['content_hash']),
@@ -211,7 +210,7 @@ def validate(row,spec,launch):
     require(runtime['platform']=='tigris' and runtime['resources']==PLATFORM and runtime['global_batch']==512 and runtime['tf32'] is False and runtime['cudnn_benchmark'] is False and 'GH200' in gpu['name'] and positive(gpu['total_memory']) and type(gpu['cuda_rng_state_bytes']) is int and gpu['cuda_rng_state_bytes']>0,'Observed one-GH200 runtime')
     memory=row['memory'];require(0<memory['allocated']<=memory['reserved']<.90*gpu['total_memory']
         and memory['host'].get('samples',0)>0 and host_peak([memory['host']])<.90*128*2**30,'Complete benchmark transient memory')
-    validate_checks(row['checks'],spec);require(set(row['models'])==set(COUNTS),'Both disposable timing arms')
+    validate_checks(row['checks'],spec,packet_root=packet_root,job_id=row['job_id'],gpu=gpu);require(set(row['models'])==set(COUNTS),'Both disposable timing arms')
     for arm,model in row['models'].items():
         require(model['arm']==arm and model['parameters']==COUNTS[arm] and model['initial_parameter_sha256']==spec['initial_parameter_sha256'][arm] and positive(model['cold_start_seconds']),'Fresh timing initialization')
         cold=model['cold_probe'];require(cold['from_process_entry'] is True and cold['events']==512
@@ -244,13 +243,13 @@ def validate(row,spec,launch):
     require(0<row['storage']['probe_bytes']<=POLICY['benchmark_bytes'] and 0<row['storage']['source_bytes']<=POLICY['source_bytes'],'Owned storage ceilings')
     return candidate
 
-def summarize(row,spec,launch):
+def summarize(row,spec,launch,*,packet_root=None):
     result=dict(schema=SCHEMA,passed=False,complete=row.get('complete',False),authorizes_training=False,failures=[],recommendation=None)
     try:
-        m=validate(row,spec,launch)
+        m=validate(row,spec,launch,packet_root=packet_root)
         audit=row['admission_audit']
         require(positive(audit['seconds']) and set(audit['operations'])=={'prepared_source_environment','raw_evidence_reconstruction','live_owned_accounting_reads'},'Measured complete admission startup audit')
         result['recommendation']=recommend(m,m['validation'],m['io'],m['cold_start_seconds'],m['replay_timing'],row['checks']['metrics']['seconds'],m['finite_file'],launch,audit_seconds=audit['seconds'])
         result['passed']=True
-    except (KeyError,TypeError,ValueError,OverflowError,ZeroDivisionError,IndexError,AttributeError) as error:result['failures'].append(type(error).__name__+': '+str(error))
+    except (KeyError,TypeError,ValueError,OverflowError,ZeroDivisionError,IndexError,AttributeError,OSError) as error:result['failures'].append(type(error).__name__+': '+str(error))
     return result

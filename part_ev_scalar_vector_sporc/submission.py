@@ -16,6 +16,7 @@ from .continuation import production_order
 JOB_ID=r'[1-9][0-9]*'
 TERMINAL={'COMPLETED','FAILED','CANCELLED','TIMEOUT','OUT_OF_MEMORY','NODE_FAIL','PREEMPTED','BOOT_FAIL','DEADLINE','REVOKED'}
 REQUIRED_FILES={'part_ev_scalar_vector_sporc/'+name+'.py' for name in ('__init__','context','config','model','runtime','protocol','evidence','memory_evidence','benchmark','verification','population','restart','retention','engine','submission','status','continuation')}
+REQUIRED_FILES|={'part_ev_scalar_vector/'+name+'.py' for name in ('amp_policy','amp_verification','frozen_route')}
 
 
 def command(argv,**kwargs):

@@ -6,6 +6,7 @@ from part_ev_scalar_vector.config import PROFILE_SCOPES
 from .config import SCHEMA,PLATFORM,COUNTS,POLICY
 from .continuation import recommend
 from .memory_evidence import validate as memory_trace
+from part_ev_scalar_vector import amp_policy as A
 
 CHECKS={'independent','gradients','failures','learning','restart','stream_replay','actual_model_continuation','profile','metrics','software'}
 require=M.require
@@ -22,7 +23,7 @@ def health_inventory(row,spec):
     health(row);expected={p['name']:p['parameters'] for p in spec['model_inventories']['candidate']}
     require(set(row['gradients'])==set(expected) and all(row['gradients'][n]['elements']==v for n,v in expected.items()),'Complete prepared rank health inventory')
 
-def validate_checks(checks,spec):
+def validate_checks(checks,spec,*,packet_root=None,job_id=None,gpu=None):
     require(set(checks)==CHECKS,'Complete SPORC correctness/continuation/software gate inventory')
     names={p['name'] for p in spec['model_inventories']['candidate']}
     require(len(names)==277,'Full replacement parameter inventory')
@@ -32,16 +33,15 @@ def validate_checks(checks,spec):
         row=proof['checks'];require(set(row)=={'math','active_fp32','active_amp','execution','failures'},'Complete independent model proofs')
         M.validate_math(row['math'])
         for key,amp in [('active_fp32',False),('active_amp',True)]:
+            if amp:
+                identity=A.binding(spec,platform='sporc',rank=proof['rank'],job_id=job_id,gpu=gpu)
+                A.validate_active(row[key],packet_root,identity,spec['model_inventories']['candidate'],spec['amp_gradient_fixtures'],'actual_A100_local')
+                continue
             a=row[key];require(a['passed'] is True and a['execution']=='actual_A100_local' and a['amp']==amp
                 and a['parameters']==2472074 and a['gradient_tensors']==277 and set(a['active_parameters'])==names
                 and set(a['gradients'])==names and [c['n'] for c in a['cases']]==[3,7],'Independent active complete replacement')
-            numeric(a['value'],*( (2e-3,2e-3) if amp else (2e-5,2e-6)))
-            for witness in a['gradients'].values():numeric(witness,*( (1e-2,1e-3) if amp else (2e-4,2e-5)))
-            if amp:
-                for case in a['cases']:
-                    paired=case['amp_to_fp32'];require(paired['reference']=='actual_fp32_execution' and set(paired['gradients'])==names,'Actual AMP/FP32 paired execution')
-                    numeric(paired['value'],2e-3,2e-3)
-                    for witness in paired['gradients'].values():numeric(witness,1e-2,1e-3)
+            numeric(a['value'],2e-5,2e-6)
+            for witness in a['gradients'].values():numeric(witness,2e-4,2e-5)
         ex=row['execution'];require(ex['passed'] is True and ex['execution']=='actual_A100_local'
             and all(ex[k] is True for k in ('checkpoint_rng_exact','two_graphs','native_trimmer_exact','recompute_exception_cleanup'))
             and ex['trimmer_calls']==8 and set(ex['gradients'])==names and len(ex['chunk_gradients'])==57,'Checkpoint/trimmer/exception execution')
@@ -127,7 +127,7 @@ def host(records):
         if type(r.get('memory.max')) is int and type(r.get('memory.peak')) is int:peak=max(peak,r['memory.peak'])
     require(peak<.90*128*2**30,'Complete joint host high-water bound')
 
-def validate(row,spec,launch):
+def validate(row,spec,launch,*,packet_root=None):
     from part_ev_fullscale.protocol import digest
     require(row.get('content_hash')==digest({k:v for k,v in row.items() if k!='content_hash'}),'Raw proof checksum')
     require(row.get('schema')==SCHEMA and row.get('complete') is True,'Incomplete actual SPORC benchmark')
@@ -139,7 +139,7 @@ def validate(row,spec,launch):
     require(runtime['platform']=='sporc' and runtime['resources']==PLATFORM and runtime['world_size']==2
         and runtime['global_batch']==512 and runtime['local_batch']==256 and runtime['tf32'] is False and runtime['cudnn_benchmark'] is False
         and 'A100' in gpu['name'] and gpu['capability']==[8,0] and positive(gpu['total_memory']) and gpu['cuda_rng_state_bytes']>0,'Actual two-A100 execution')
-    validate_checks(row['checks'],spec)
+    validate_checks(row['checks'],spec,packet_root=packet_root,job_id=row['job_id'],gpu=gpu)
     require(set(row['models'])=={'control','candidate'},'Both disposable timing arms')
     ranks(row['memory']);require(all(r['host'].get('samples',0)>0 for r in row['memory']),'Continuous host sampling required')
     host([r['host'] for r in row['memory']])
@@ -205,10 +205,10 @@ def validate(row,spec,launch):
         'Measured complete startup/source/accounting audit')
     return m
 
-def summarize(row,spec,launch):
+def summarize(row,spec,launch,*,packet_root=None):
     result=dict(schema=SCHEMA,complete=row.get('complete',False),passed=False,authorizes_training=False,failures=[],recommendation=None)
     try:
-        m=validate(row,spec,launch)
+        m=validate(row,spec,launch,packet_root=packet_root)
         def slowest(rows):
             row=dict(rows[0]);row['windows']=[dict(steps=a['steps'],seconds=max(b['windows'][i]['seconds'] for b in rows)) for i,a in enumerate(rows[0]['windows'])]
             row['seconds']=sum(w['seconds'] for w in row['windows']);return row
@@ -216,6 +216,6 @@ def summarize(row,spec,launch):
         result['recommendation']=recommend(timing,m['validation'],m['io'],m['cold_start_seconds'],m['replay_timing'],
             row['checks']['metrics']['seconds'],m['finite_file'],launch,audit_seconds=row['admission_audit_seconds'])
         result['passed']=True
-    except (ValueError,KeyError,TypeError,IndexError,AttributeError,OverflowError,ZeroDivisionError) as error:
+    except (ValueError,KeyError,TypeError,IndexError,AttributeError,OverflowError,ZeroDivisionError,OSError) as error:
         result['failures'].append(type(error).__name__+': '+str(error))
     return result
