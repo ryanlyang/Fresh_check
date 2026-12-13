@@ -1,4 +1,4 @@
-"""Authenticate a route to v1/v2 frozen workers without migrating their rules."""
+"""Authenticate a route to frozen workers without migrating their rules."""
 from pathlib import Path
 import re
 from . import protocol as P
@@ -13,7 +13,8 @@ def load(output,*,platform):
     output=Path(output).resolve(strict=True);row=P.checked(output/'launch.json')
     expected=dict(output=str(output),platform=platform,resources=resources,
         source_sha256=P.verify_snapshot(output),storage_policy='owned_remaining_plus_reserve_v1')
-    if (row.get('schema') not in (package+'_v1',package+'_v2')
+    schemas=[package+'_v1',package+'_v2']+([package+'_v3'] if platform=='sporc' else [])
+    if (row.get('schema') not in schemas
             or any(row.get(k)!=v for k,v in expected.items())
             or output.parent!=Path(row['repo'])/'checkpoints'/package
             or Path(row['python']).resolve()!=Path(resources['python']).resolve()

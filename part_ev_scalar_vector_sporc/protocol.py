@@ -9,7 +9,7 @@ import sys
 import sysconfig
 from part_ev_fullscale.protocol import digest, file_sha256 as sha, read_json as read
 from part_ev_fullscale.protocol import write_json, file_lock
-from .config import (SCHEMA,SCIENCE,COUNTS,TASK,PLATFORM,POLICY,PARITY,AMP_GRADIENT_POLICY,
+from .config import (SCHEMA,SCIENCE,COUNTS,TASK,PLATFORM,POLICY,PARITY,AMP_GRADIENT_POLICY,RESTART_PROBE_POLICY,
                      recipe,science_hash,budget)
 
 SOURCE_PACKAGES = ('part_ev_scalar_vector_sporc','part_ev_scalar_vector','part_ev_ideas_sporc','part_ev_frontier_sporc','part_ev_reference_frames','part_ev_fullscale','part_ev_state_compare',
@@ -22,6 +22,7 @@ SOURCE_FILES = ('scripts/run_part_ev_scalar_vector_sporc.py','scripts/submit_par
     'part_ev_state_compare/GEOMETRIC_FIELD_GRAPH_FOREST_OVERVIEW.md',
     'part_ev_state_compare/ARCHITECTURE_RESEARCH_HANDOFF.md','part_ev_scalar_vector_sporc/README.md',
     'part_ev_scalar_vector_sporc/AMP_GRADIENT_ADMISSION_REVIEW.md','part_ev_scalar_vector_sporc/NUMERICAL_PARITY_DIAGNOSIS.md',
+    'part_ev_scalar_vector_sporc/RESTART_SKIP_ADMISSION_REVIEW.md',
     'particle_transformer/data/JetClass/JetClass_full.yaml')
 
 def source_allowed(name):
@@ -157,7 +158,7 @@ def prepare(output):
     spec=hashed(dict(schema=SCHEMA,launch_sha256=launch['content_hash'],source_sha256=launch['source_sha256'],
         science=SCIENCE,science_sha256=science_hash(),parameters=COUNTS,tasks=[TASK],
         recipes={'ranger_full_v1':recipe()},policy=POLICY,parity=PARITY,resources=PLATFORM,
-        amp_gradient_policy=AMP_GRADIENT_POLICY,amp_gradient_fixtures=amp_fixtures(),
+        amp_gradient_policy=AMP_GRADIENT_POLICY,amp_gradient_fixtures=amp_fixtures(),restart_probe_policy=RESTART_PROBE_POLICY,
         environment=env,inventory=data,data_contents=contents,data_contents_sha256=digest(contents),
         data_config_sha256=sha(DATA_CONFIG),model_inventories=inventories,buffer_inventories=buffers,
         linear_inventories=linears,initial_parameter_sha256=initial,cpu_math=mathematical,
@@ -169,7 +170,7 @@ def load(output,*,worker=False,environment=True):
     fixed=dict(schema=SCHEMA,launch_sha256=launch['content_hash'],source_sha256=launch['source_sha256'],
         science=SCIENCE,science_sha256=science_hash(),parameters=COUNTS,tasks=[TASK],
         recipes={'ranger_full_v1':recipe()},policy=POLICY,parity=PARITY,resources=PLATFORM,
-        amp_gradient_policy=AMP_GRADIENT_POLICY,amp_gradient_fixtures=amp_fixtures(),
+        amp_gradient_policy=AMP_GRADIENT_POLICY,amp_gradient_fixtures=amp_fixtures(),restart_probe_policy=RESTART_PROBE_POLICY,
         authorizes_training=False)
     if any(row.get(k)!=v for k,v in fixed.items()):raise ValueError('Prepared scalar/vector contract changed')
     if digest(row['data_contents'])!=row['data_contents_sha256']:
@@ -280,7 +281,7 @@ def production_spec(output):
         data_contents_sha256=spec['data_contents_sha256'],data_config_sha256=spec['data_config_sha256'],
         model_inventories=spec['model_inventories'],initial_parameter_sha256=spec['initial_parameter_sha256'],
         recipes=spec['recipes'],resources=PLATFORM,platform='sporc',runtime=evidence['runtime'],
-        amp_gradient_policy=AMP_GRADIENT_POLICY,amp_gradient_fixtures=spec['amp_gradient_fixtures'],
+        amp_gradient_policy=AMP_GRADIENT_POLICY,amp_gradient_fixtures=spec['amp_gradient_fixtures'],restart_probe_policy=RESTART_PROBE_POLICY,
         recommendation=summary['recommendation'],benchmark_jobs=jobs,input_quality_sha256=spec['input_quality_sha256']))
 
 def load_production(output,*,worker=False):

@@ -11,6 +11,22 @@ failures. Summary and dispatch reopen bound raw arrays independently. All
 other checks, including forward bounds, remain blocking. Local software
 verification is not a passed A100 admission; a fresh full benchmark is required.
 
+**Version-3 restart revision:** job 22224410 reached the restart probe, then
+failed `Settled DDP restart skipped`. The user-approved
+[restart policy](RESTART_SKIP_ADMISSION_REVIEW.md) now verifies 12 successful
+updates within 64 attempted updates per disposable trial, with the split after
+three successes. Every native skip must preserve model/Ranger state exactly;
+all four paths must match skip/scaler/RNG histories and retain the original
+numerical bounds. Summary and dispatch reconstruct full raw state packets.
+Old version-2 campaigns retain their original failed verdict. Actual revised
+two-A100 admission remains pending.
+
+Local implementation verification: **326 passed / 2 skipped** in the combined
+scalar/vector suite, followed by **11 passed / 1 skipped** for final packet
+guards and **1 passed** for stop handling. Full commands, evidence limits and
+the unchanged scientific baseline are recorded in the
+[restart verification record](RESTART_SKIP_ADMISSION_REVIEW.md#local-implementation-verification-december-13-2026).
+
 This is an independent, fresh seed-101 execution of the same 2,472,074-parameter
 replacement model on **two same-node A100 GPUs**, launched from `sporcsubmit`.
 It uses a separate source snapshot, checkpoint namespace and submission journal.
@@ -73,10 +89,10 @@ git pull --ff-only
 evsv_sporc_python=/home/ryreu/miniconda3/envs/part_ev_screen_sporc/bin/python
 "$evsv_sporc_python" scripts/submit_part_ev_scalar_vector_sporc.py \
   --mode plan --platform sporc \
-  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_ampv2
+  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_restartv3
 "$evsv_sporc_python" scripts/submit_part_ev_scalar_vector_sporc.py \
   --mode pipeline --platform sporc --reviewed --allocation-hours 120 \
-  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_ampv2
+  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_restartv3
 ```
 
 Defaults: account `reu-aisocial`, partition `tier3`, existing interpreter
@@ -101,12 +117,12 @@ costs cannot fit the authorized ceiling and bounded chain, admission fails.
 ```bash
 evsv_sporc_python=/home/ryreu/miniconda3/envs/part_ev_screen_sporc/bin/python
 "$evsv_sporc_python" scripts/submit_part_ev_scalar_vector_sporc.py --mode status \
-  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_ampv2
+  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_restartv3
 "$evsv_sporc_python" scripts/submit_part_ev_scalar_vector_sporc.py --mode review \
-  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_ampv2
+  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_restartv3
 # Only after an unexpected interruption, with all old chain jobs terminal:
 "$evsv_sporc_python" scripts/submit_part_ev_scalar_vector_sporc.py --mode resume --reviewed \
-  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_ampv2
+  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_restartv3
 ```
 
 Training commits a complete restart every 1,000 attempted updates, before and

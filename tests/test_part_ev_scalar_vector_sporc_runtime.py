@@ -46,6 +46,9 @@ def test_real_populated_cpu_full_state_four_trial_continuation(learned,tmp_path)
     assert result['updates']==12 and len(result['trials'])==4
     assert all(t['exact_restore'] and t.get('max_tolerance_ratio',0)<=1 for t in result['trials'])
     assert result['world_size']==1  # Explicitly not a distributed/A100 proof.
+    from part_ev_scalar_vector_sporc.restart_packets import local_binding
+    from part_ev_scalar_vector_sporc.restart_evidence import validate
+    assert validate([result],tmp_path,local_binding(1,False),[proof])
 
 
 def test_real_cpu_scaler_overflow_preserves_moments_slow_weights_and_counters():

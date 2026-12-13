@@ -175,7 +175,7 @@ def test_bound_policy_and_actual_job_rank_are_required():
 def test_revision_does_not_change_science_execution_or_initializer():
     from part_ev_scalar_vector_sporc import config as S
     assert C.SCIENCE['version']=='coupled_scalar_vector_observer_v1'
-    assert C.SCHEMA=='part_ev_scalar_vector_v2' and S.SCHEMA=='part_ev_scalar_vector_sporc_v2'
+    assert C.SCHEMA=='part_ev_scalar_vector_v2' and S.SCHEMA=='part_ev_scalar_vector_sporc_v3'
     assert parameter_digest(build_model(trim=False))=='adeb4a1f97e90cad7b46a7d01fe290fca8b14bb639005169d91a3f90412bf680'
     assert C.recipe()['global_batch_size']==512 and C.recipe()['total_steps']==1000000
     assert C.PARITY['amp_forward_rtol']==C.PARITY['amp_forward_atol']==.002
@@ -257,3 +257,10 @@ def test_existing_runs_route_to_their_own_authenticated_frozen_worker(tmp_path,m
     assert P.checked(output/'launch.json')==saved
     worker.write_text('# tampered\n')
     with pytest.raises(ValueError,match='Frozen source'):load(output,platform=platform)
+
+def test_sporc_v3_routes_to_its_frozen_worker(tmp_path,monkeypatch):
+    test_existing_runs_route_to_their_own_authenticated_frozen_worker(tmp_path,monkeypatch,'sporc',3)
+
+def test_tigris_does_not_acquire_sporc_v3_authority(tmp_path,monkeypatch):
+    with pytest.raises(ValueError,match='routing identity'):
+        test_existing_runs_route_to_their_own_authenticated_frozen_worker(tmp_path,monkeypatch,'tigris',3)

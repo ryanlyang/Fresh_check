@@ -79,21 +79,12 @@ def validate_checks(checks,spec,*,packet_root=None,job_id=None,gpu=None):
         require(all(r['exposure_counts']=={'jets':20} for r in proof['history']),'Declared learnable diagnostic population')
     require(checks['learning'][0]['attempts']==checks['learning'][1]['attempts']
         and [r['global_loss'] for r in checks['learning'][0]['history']]==[r['global_loss'] for r in checks['learning'][1]['history']], 'Shared global learning clock/loss')
-    ranks(checks['restart'])
-    for proof,learned in zip(checks['restart'],checks['learning']):
-        start=learned['attempts'];require(proof['passed'] is True and proof['world_size']==2 and proof['updates']==12
-            and proof['initial_attempt']==start and proof['initial_successful_updates']==16 and proof['full_state'] is True
-            and proof['root_validation_boundary'] is True,'Populated actual DDP continuation')
-        require([t['trial'] for t in proof['trials']]==['uninterrupted','repeat','disk','resumed'],'Independent repeat/disk/rolling trials')
-        reference=proof['trials'][0]
-        for trial in proof['trials']:
-            require(trial['exact_restore'] is True and [r['attempt'] for r in trial['updates']]==list(range(start+1,start+13))
-                and 0<=trial.get('max_error',0)<=1e-4 and 0<=trial.get('max_tolerance_ratio',0)<=1,'Exact restore and original trajectory bounds')
-            health_inventory(trial['health'],spec);compare_observations(trial['health'],reference['health'])
-            for index,(a,b) in enumerate(zip(trial['updates'],reference['updates']),1):
-                require(a['skipped']==0 and a['lookahead']==(16+index)%6 and a['scale']==learned['history'][-1]['scale']
-                    and all(a[k]==b[k] for k in ('attempt','skipped','lookahead','scale','growth_tracker','input_sha256'))
-                    and abs(a['loss']-b['loss'])<=min(2e-4,1e-4+1e-5*abs(b['loss'])),'Exact rank continuation clocks/RNG inputs and bounded CE')
+    from .restart_packets import binding as restart_binding
+    from .restart_evidence import validate as validate_restart
+    require(packet_root is not None,'Raw restart proof root required')
+    from pathlib import Path
+    validate_restart(checks['restart'],Path(packet_root)/'probes/restart',
+        restart_binding(spec,job_id,gpu),checks['learning'],cuda_bytes=gpu['cuda_rng_state_bytes'],actual=True)
     ranks(checks['stream_replay'])
     for proof in checks['stream_replay']:
         require(proof['passed'] is True and proof['world_size']==2 and proof['real_root_stream'] is True and set(proof['splits'])=={'train','val'},'Both actual ROOT streams')

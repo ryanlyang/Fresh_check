@@ -22,6 +22,7 @@ SOURCE_FILES = ('scripts/run_part_ev_scalar_vector.py','scripts/submit_part_ev_s
     'part_ev_state_compare/GEOMETRIC_FIELD_GRAPH_FOREST_OVERVIEW.md',
     'part_ev_state_compare/ARCHITECTURE_RESEARCH_HANDOFF.md','part_ev_scalar_vector/README.md',
     'part_ev_scalar_vector/IMPLEMENTATION_DECISIONS.md','part_ev_scalar_vector_sporc/AMP_GRADIENT_ADMISSION_REVIEW.md',
+    'part_ev_scalar_vector_sporc/RESTART_SKIP_ADMISSION_REVIEW.md',
     'part_ev_scalar_vector_sporc/NUMERICAL_PARITY_DIAGNOSIS.md','particle_transformer/data/JetClass/JetClass_full.yaml')
 
 def source_allowed(name):

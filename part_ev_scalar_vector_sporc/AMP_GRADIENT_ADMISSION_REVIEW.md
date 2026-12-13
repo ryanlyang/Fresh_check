@@ -6,6 +6,13 @@ schemas on Tigris and SPORC. Actual remote admission remains pending. The failed
 version-1 campaign keeps its original elementwise rule and failed status. This
 is a different numerical property, not a claim that its original test passed.
 
+Subsequent, separate user approval adds the
+[native-skip restart revision](RESTART_SKIP_ADMISSION_REVIEW.md) for fresh
+**SPORC version-3** campaigns. That amendment replaces only the SPORC probe's
+zero-skip assumption and preserves its state/CE bounds. Tigris retains its
+existing restart gate. The original cross-precision approval did not implicitly
+authorize that later change.
+
 ## Finding
 
 Actual A100 job 22224052 completed both frozen cases and all 277 gradient
