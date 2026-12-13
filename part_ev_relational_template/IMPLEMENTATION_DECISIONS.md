@@ -1,0 +1,13 @@
+# Implementation decisions and verification
+
+The architecture, dimensions, finite inference, initialization, tolerances and scientific budget follow the plan. This document records implementation findings; it does not amend the locked comparison contract.
+
+- The constructor verifies 30,771 added parameters, 24 new tensors and 2,358,233 total parameters. All native relative registration and seed initialization are preserved by native-first construction and an isolated CPU head RNG scope.
+- Contractions use actual finite row/column masses and sanitize invalid rows before arithmetic. The explicit reference exposed a derivative leak through invalid free coupling coordinates; sanitizing the coupling before contraction removes that leak without changing valid computations.
+- The hardened particle-field controller/transaction/continuation infrastructure was ported into an independent namespace. Architecture-specific field mathematics, precision, evidence, buffers, source lists and parameter counts are replaced. The existing packages and campaigns remain unchanged. Native typed identity checks come from the unary addition and shared registered-BatchNorm identity policy.
+- Replacement-backbone learning code demanded every parameter move. That is too strong for retained native attention bias gauges: the local probe produced finite nonzero gradients but no representable change in eight native pair-head biases. The relational gate requires active gradients across all 309 tensors, movement of all 24 new tensors and all 32 native State-EV tensors, and decreasing CE over 16 successful real Ranger updates. The complete unchanged-name inventory is reported. No optimizer, tolerance or forward mechanism is changed.
+- AMP skip checks compare parameter and optimizer state exactly. Native BatchNorm running statistics still update during the consumed forward, as in the reference; they are not falsely required to remain unchanged on an overflow.
+- Non-reentrant checkpointing may stop recomputation before unused diagnostic outputs. Dtype witnesses are placed on the actual solver kernel and output-projection operands used during backward, preserving substantive recomputation checks without requiring unused work.
+- The default allocation cap is resolved from actual live partition and reviewed aggregate limits during later preflight. This follows the plan's preference for one feasible allocation; an explicit smaller cap is supported. No historical maximum is treated as a live fact.
+
+Local verification is in progress. S2 remote preflight and S3 actual preparation/GH200 admission remain pending. No classification outcome or production feasibility has been measured.

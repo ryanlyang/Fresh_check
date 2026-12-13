@@ -1,0 +1,45 @@
+# Relational graph-template pathway
+
+Independent implementation of [the frozen plan](../part_ev_state_compare/RELATIONAL_GRAPH_TEMPLATE_MATCHING_PLAN.md) and [comparison contract](../part_ev_state_compare/LOCKED_JETCLASS_COMPARISON_CONTRACT.md). This is a late addition to the full all-eight layerwise State-EV reference. No existing campaign is imported as admission evidence.
+
+The native model executes once. Aligned post-trim features and contextual states supply four observed relations. Each of ten class hypotheses uses eight foreground atoms and bounded background, with one coupling paying both node and relation costs. The finite computation is eight proximal updates of 32 attached log sweeps. Complete background moments, distinct-source pairs, within-atom dispersion, finite mass terms, conditional summaries and independent-retrieval contrast are retained. Added parameters: **30,771 / 24 tensors**; total: **2,358,233 / 309 tensors**.
+
+Native/neural AMP remains FP16 with FP32 masters and the unchanged scaler. Directions, budgets, node costs and log solver use FP32; relation contractions and summary reductions use explicitly scoped FP64. The output projection is FP32. Eight pure outer checkpoints and a separate readout checkpoint retain finite-program gradients. There are no stored event couplings or alternate inference paths.
+
+Milestones are separate: S1 local queue-ready software; S2 actual remote preflight; S3 measured preparation/GH200 admission; S4 full training before evaluation; S5 complete matching predictions before reporting. Local tests cannot pass S2/S3. No GH200 execution, remote checks, environment modifications or submissions are part of this implementation task.
+
+The locked production recipe is seed 101, original train/validation information and streams, CE only, Ranger and its attempted-index LR, batch 512, 1,000,000 attempted updates and 50 checks of 1.28M events. Final evaluation uses the accuracy-selected checkpoint on all 5M validation events. Independent test data stays sealed. Extra full control trainings are absent.
+
+## Later Tigris use
+
+Commit the new package, scripts, wrappers, tests and documentation, then push and pull that commit into `/home/ryreu/atlas/Fresh_check`. Submission refuses relevant dirty/uncommitted source. Use the existing aarch64 environment; do not install or modify it. A fresh output is mandatory.
+
+```bash
+cd /home/ryreu/atlas/Fresh_check
+PY=/home/ryreu/miniforge3-aarch64/envs/part_ev_fullscale/bin/python
+OUT="$PWD/checkpoints/part_ev_relational_template/relational_gh200_s101_v1"
+"$PY" -B scripts/submit_part_ev_relational_template.py --mode plan --output "$OUT"
+# Only under later execution authorization: performs actual S2 preflight.
+"$PY" -B scripts/submit_part_ev_relational_template.py --mode pipeline --reviewed --platform tigris --output "$OUT"
+"$PY" -B scripts/submit_part_ev_relational_template.py --mode status --output "$OUT"
+"$PY" -B scripts/submit_part_ev_relational_template.py --mode review --output "$OUT"
+```
+
+The pipeline queues `prepare -> benchmark -> summary -> dispatch` together. Summary runs after any benchmark termination and fails if evidence is incomplete. The already queued dispatcher independently reconstructs raw evidence and authenticates owned accounting before submitting exactly one candidate chain: training (or bounded serial continuations), completion gate, evaluation, reporting. No second manual command is needed after admission. There is no native/unary full training task.
+
+Measured requests must fit actual live limits; they are never truncated. By default the preflight resolves the smaller live partition limit and reviewed aggregate ceiling, preferring one allocation. An explicit `--allocation-hours 120` caps each allocation at five days. The reviewed aggregate ceiling defaults to 480 hours; neither value asserts feasibility. At most eight planned continuations are allowed. Unexpected terminal recovery remains reviewed.
+
+```bash
+# After reviewing terminal accounting and committed full state:
+"$PY" -B scripts/submit_part_ev_relational_template.py --mode resume --reviewed --output "$OUT"
+# Only for explicitly reviewed corrupt-latest rollback:
+"$PY" -B scripts/submit_part_ev_relational_template.py --mode resume --reviewed --use-previous --output "$OUT"
+# An unknown sbatch acknowledgement must be reconciled from owned accounting:
+"$PY" -B scripts/submit_part_ev_relational_template.py --mode reconcile --reviewed --output "$OUT" --journal pipeline --phase benchmark --job VERIFIED_JOB_ID
+# A known partial initial chain may then have its verified missing tail repaired:
+"$PY" -B scripts/submit_part_ev_relational_template.py --mode repair --reviewed --output "$OUT"
+```
+
+Resume restores full Ranger/Lookahead/scaler, modes/trimmer, global/private RNG, attempted/successful/skipped clocks, continuous loader cursors and transactional validation/selection. Loader replay performs no optimization. Two authenticated restart generations and their selected references are retained. Unknown or concurrent/partial submission authority blocks blind retries. No cancellation command is provided.
+
+Actual GH200 AMP and recomputation, ROOT replay, full-shape transient GPU/host peaks, complete timing/I/O/metrics, durable storage, scheduler accounting and live request feasibility remain S2/S3 requirements. Published results cannot establish a win under this recipe in advance. See [implementation decisions](IMPLEMENTATION_DECISIONS.md) for corrections and local verification status.

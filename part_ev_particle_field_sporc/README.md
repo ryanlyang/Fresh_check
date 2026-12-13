@@ -176,3 +176,8 @@ The explicitly declared two-rank storage allowance uses 4 GiB disposable proofs,
 existing 4 GiB free reserve. Only owned files can pay down storage obligations.
 No dataset, dataset-wide fields or activations are copied. No jobs, remote
 checks, environment changes or independent-test access were performed here.
+
+For the forward-parity failure in benchmark 22224707, see the
+[focused precision diagnostic](PRECISION_DIAGNOSTIC.md). Its separate launcher
+prepares one A100 diagnostic using the original frozen source, records failures
+without changing tolerances, and cannot dispatch or authorize production.
