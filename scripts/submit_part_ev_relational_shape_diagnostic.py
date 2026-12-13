@@ -15,6 +15,12 @@ from part_ev_relational_template_sporc import protocol as P,submission as S
 ROOT=Path(__file__).resolve().parents[1]
 
 
+def write_lf(path,text):
+    """Explicit LF files, including on submit hosts with older Python."""
+    with path.open('x',encoding='utf-8',newline='\n') as stream:
+        stream.write(text);stream.flush();os.fsync(stream.fileno())
+
+
 def request(output,launch):
     return ['sbatch','--parsable','--job-name=evrel_shape_diag','--partition=tier3',
         '--account='+launch['account'],'--nodes=1','--ntasks=1','--gres=gpu:a100:2',
@@ -47,9 +53,9 @@ def freeze(campaign,output,launch):
         'unset EVRELATIONAL_STOP_FILE EVRELATIONALTEMPLATE_STOP_FILE EVRELATIONAL_SPORC_STOP_FILE',
         'for diag_name in ${!NCCL_@} ${!TORCH_NCCL_@}; do unset "$diag_name"; done',
         'exec '+shlex.join(command),'']
-    (output/'worker.sh').write_text('\n'.join(lines),encoding='utf-8',newline='\n')
+    write_lf(output/'worker.sh','\n'.join(lines))
     files=['worker.py','worker.sh','request.json','updated_audit/__init__.py','updated_audit/precision.py','updated_audit/shape_audit.py']
-    (output/'diagnostic.sha256').write_text(''.join(P.sha(output/name)+'  '+name+'\n' for name in files),encoding='utf-8',newline='\n')
+    write_lf(output/'diagnostic.sha256',''.join(P.sha(output/name)+'  '+name+'\n' for name in files))
     return identity
 
 

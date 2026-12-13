@@ -20,12 +20,19 @@ captured trace. No ROOT data or checkpoint payloads are opened; no weights,
 prediction payloads or production chain are saved/submitted. Each rank's
 actual disposable optimizer-update count is reported.
 
+The first diagnostic launcher attempt failed during file creation because the
+submit host's default Python did not support `Path.write_text(newline=...)`.
+That occurred before preflight or `sbatch`; no job was submitted. File creation
+now uses an exclusive `Path.open` with explicit LF and fsync. Keep that partial
+`diagnostics/relational_shape_22226692_v1` directory intact and use the fresh
+`v2` output below. The recorded Conda interpreter can also run the launcher.
+
 ```bash
 python3 scripts/submit_part_ev_relational_shape_diagnostic.py \
   --campaign checkpoints/part_ev_relational_template_sporc/relational_2a100_s101_nativeauditfix1 \
-  --output diagnostics/relational_shape_22226692_v1 --submit
+  --output diagnostics/relational_shape_22226692_v2 --submit
 # After the diagnostic job finishes:
-cat diagnostics/relational_shape_22226692_v1/report.json
+cat diagnostics/relational_shape_22226692_v2/report.json
 ```
 
 Omitting `--submit` prints a read-only proposal. An existing diagnostic output

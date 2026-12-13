@@ -131,3 +131,32 @@ def test_unknown_submission_is_durable_and_never_blindly_retried(tmp_path,monkey
     for line in (output/'diagnostic.sha256').read_text().splitlines():
         digest,name=line.split('  ');assert L.P.sha(output/name)==digest
     assert not (old/'production.json').exists() and L.P.verify_snapshot(old)==L.P.read(old/'launch.json')['source_sha256']
+
+
+def test_freeze_works_with_submit_host_write_text_signature_and_preserves_lf(tmp_path,monkeypatch):
+    root,old,launch=campaign(tmp_path);output=root/'diagnostics/shape_probe'
+    original=Path.write_text
+    # Same missing-newline signature as the older submit-host Python. Real
+    # file writes still execute; this does not simulate GPU/Slurm success.
+    def old_write_text(self,data,encoding=None,errors=None):
+        return original(self,data,encoding=encoding,errors=errors)
+    monkeypatch.setattr(Path,'write_text',old_write_text)
+    identity=L.freeze(old,output,launch)
+    assert identity['authorizes_training'] is False
+    for name in ('worker.sh','diagnostic.sha256'):
+        data=(output/name).read_bytes()
+        assert data.endswith(b'\n') and b'\r\n' not in data
+    for line in (output/'diagnostic.sha256').read_text().splitlines():
+        digest,name=line.split('  ');assert L.P.sha(output/name)==digest
+
+
+def test_partial_freeze_is_preserved_and_fresh_output_recovers_without_submission(tmp_path,monkeypatch):
+    root,old,launch=campaign(tmp_path);partial=root/'diagnostics/shape_v1';partial.mkdir(parents=True)
+    (partial/'worker.py').write_bytes(b'previous partial snapshot\n')
+    monkeypatch.setattr(L.S,'command',lambda *a,**kw:pytest.fail('Freeze must not submit jobs'))
+    with pytest.raises(FileExistsError):L.freeze(old,partial,launch)
+    fresh=root/'diagnostics/shape_v2';L.freeze(old,fresh,launch)
+    assert (partial/'worker.py').read_bytes()==b'previous partial snapshot\n'
+    assert not (partial/'submission_intent.json').exists()
+    assert (fresh/'diagnostic.sha256').is_file() and not (fresh/'submission_intent.json').exists()
+    assert L.P.verify_snapshot(old)==launch['source_sha256']
