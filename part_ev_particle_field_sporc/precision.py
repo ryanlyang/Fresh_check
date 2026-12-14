@@ -12,6 +12,12 @@ SENSITIVE={'rms','sigmoid','measures','energy_denominator','statistics','values'
 DOUBLE={'eta_compactification','phi_modular','energy_total','local_geometry','input_asinh','amplitude_logs'}
 RECOMPUTE=(SENSITIVE-{'pool','basis'})|{'amplitude_logs'}
 
+def observed_phase():
+    """Autograd workers need not inherit the caller's Python ContextVars."""
+    phase=PHASE.get()
+    if phase=='recompute':return phase
+    return 'backward' if torch._C._current_autograd_node() is not None else phase
+
 @contextmanager
 def backward_phase():
     token=PHASE.set('backward')
@@ -20,6 +26,7 @@ def backward_phase():
 
 @contextmanager
 def audit_precision(model,*,expected_dtype,gradient_buckets=()):
+    if not callable(getattr(torch._C,'_current_autograd_node',None)):raise ValueError('Actual autograd-node phase support required')
     if {p.dtype for p in model.parameters()}!={torch.float32}:raise ValueError('FP32 masters required')
     candidate=hasattr(model,'eta_modes');modules={n:m for n,m in model.named_modules() if isinstance(m,(nn.Linear,nn.Conv1d))}
     names={id(m.weight):n for n,m in modules.items() if isinstance(m,nn.Linear)}
@@ -28,7 +35,7 @@ def audit_precision(model,*,expected_dtype,gradient_buckets=()):
         gradient_buckets=list(gradient_buckets),gradient_storage={})
     handles=[];last=[None]
     def record(name,value):
-        row['observed_activations'].setdefault(PHASE.get(),{})[name]=str(value.dtype);last[0]=name
+        row['observed_activations'].setdefault(observed_phase(),{})[name]=str(value.dtype);last[0]=name
         if value.dtype!=expected_dtype:raise ValueError('Observed linear precision mismatch: '+name)
     class Linears(TorchFunctionMode):
         def __torch_function__(self,func,types,args=(),kwargs=None):
@@ -41,7 +48,7 @@ def audit_precision(model,*,expected_dtype,gradient_buckets=()):
                 if name is not None:record(name,result[0])
             elif func is F.gelu and candidate:
                 if kw.get('approximate','none')!='none':raise ValueError('Exact GELU required')
-                row['gelus'].setdefault(PHASE.get(),{})[last[0]]=str(result.dtype)
+                row['gelus'].setdefault(observed_phase(),{})[last[0]]=str(result.dtype)
                 if result.dtype!=expected_dtype:raise ValueError('Observed GELU precision mismatch')
             return result
     class Kernels(TorchDispatchMode):
@@ -51,13 +58,13 @@ def audit_precision(model,*,expected_dtype,gradient_buckets=()):
                 if isinstance(value,torch.Tensor):
                     if gradient_storage(value,func,gradient_buckets):
                         key=str(func)+':'+str(value.numel())
-                        records=row['gradient_storage'].setdefault(PHASE.get(),{});records[key]=records.get(key,0)+1
+                        records=row['gradient_storage'].setdefault(observed_phase(),{});records[key]=records.get(key,0)+1
                         continue
-                    old=row['largest'].get(PHASE.get(),{})
-                    if value.numel()>old.get('elements',0):row['largest'][PHASE.get()]=dict(elements=value.numel(),shape=list(value.shape),operator=str(func))
+                    phase=observed_phase();old=row['largest'].get(phase,{})
+                    if value.numel()>old.get('elements',0):row['largest'][phase]=dict(elements=value.numel(),shape=list(value.shape),operator=str(func))
             if str(func) in ('aten.mm.default','aten.addmm.default','aten.bmm.default'):
                 key=str(func)+':'+','.join(str(x.dtype) for x in args if isinstance(x,torch.Tensor))+'->'+str(result.dtype)
-                out=row['kernels'].setdefault(PHASE.get(),{});out[key]=out.get(key,0)+1
+                out=row['kernels'].setdefault(observed_phase(),{});out[key]=out.get(key,0)+1
             return result
     token=PRECISION.set(row)
     try:

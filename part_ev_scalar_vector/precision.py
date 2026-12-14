@@ -6,12 +6,18 @@ from torch import nn
 from torch.nn import functional as F
 from torch.overrides import TorchFunctionMode
 from torch.utils._python_dispatch import TorchDispatchMode
-from .attention import VectorLinear
-from .observations import PRECISION,PHASE
+from part_ev_scalar_vector.attention import VectorLinear
+from part_ev_scalar_vector.observations import PRECISION,PHASE
 
 SENSITIVE={'minkowski','observer_norm','scalar_norm','vector_norm','vector_linear',
            'attention_logits','softmax','attention_values','contraction','gate','residual','readout'}
 CURRENT=ContextVar('scalar_vector_current_audit',default=None)
+
+def observed_phase():
+    """Autograd workers need not inherit the caller's Python ContextVars."""
+    phase=PHASE.get()
+    if phase=='recompute':return phase
+    return 'backward' if torch._C._current_autograd_node() is not None else phase
 
 @contextmanager
 def backward_phase():
@@ -21,6 +27,7 @@ def backward_phase():
 
 @contextmanager
 def audit_precision(model,*,expected_dtype):
+    if not callable(getattr(torch._C,'_current_autograd_node',None)):raise ValueError('Actual autograd-node phase support required')
     if {p.dtype for p in model.parameters()}!={torch.float32}:raise ValueError('FP32 masters required')
     vector={n for n,m in model.named_modules() if isinstance(m,VectorLinear)}
     expected_names={n for n,m in model.named_modules() if isinstance(m,(nn.Linear,nn.Conv1d))}
@@ -30,7 +37,7 @@ def audit_precision(model,*,expected_dtype):
         observed_activations=observed,vector_linears=sorted(vector),sensitive=sensitive,kernels=kernels)
     def record(name,result):
         wanted=torch.float32 if name in vector else expected_dtype
-        observed.setdefault(PHASE.get(),{})[name]=str(result.dtype)
+        observed.setdefault(observed_phase(),{})[name]=str(result.dtype)
         if result.dtype!=wanted:raise ValueError('Observed linear precision mismatch: '+name)
     class Linears(TorchFunctionMode):
         def __torch_function__(self,func,types,args=(),kwargs=None):
@@ -47,7 +54,7 @@ def audit_precision(model,*,expected_dtype):
             result=func(*args,**({} if kwargs is None else kwargs))
             if str(func) in ('aten.mm.default','aten.addmm.default','aten.bmm.default'):
                 key=str(func)+':'+','.join(str(x.dtype) for x in args if isinstance(x,torch.Tensor))+'->'+str(result.dtype)
-                phase=kernels.setdefault(PHASE.get(),{});phase[key]=phase.get(key,0)+1
+                phase=kernels.setdefault(observed_phase(),{});phase[key]=phase.get(key,0)+1
             return result
     token=PRECISION.set(sensitive);active=CURRENT.set(row)
     try:

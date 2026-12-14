@@ -44,9 +44,14 @@ def collect(enabled=True):
     try:yield value
     finally:RECORD.reset(token)
 
-@contextmanager
-def recomputation():
-    token=PHASE.set('recompute')
-    try:
-        with torch.profiler.record_function('scalar_vector.recompute'):yield
-    finally:PHASE.reset(token)
+def recomputation(*,precision=PRECISION,phase=PHASE):
+    """Capture the precision recorder before checkpoint replay changes threads."""
+    recorder=precision.get()
+    @contextmanager
+    def scope():
+        phase_token=phase.set('recompute');precision_token=precision.set(recorder)
+        try:
+            with torch.profiler.record_function('scalar_vector.recompute'):yield
+        finally:
+            precision.reset(precision_token);phase.reset(phase_token)
+    return scope()

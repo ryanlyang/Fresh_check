@@ -72,9 +72,14 @@ def block_scope(index):
     try:yield
     finally:BLOCK.reset(token)
 
-@contextmanager
-def recomputation():
-    token=PHASE.set('recompute')
-    try:
-        with torch.profiler.record_function('particle_field.recompute'):yield
-    finally:PHASE.reset(token)
+def recomputation(*,precision=PRECISION,phase=PHASE):
+    """Capture the precision recorder before checkpoint replay changes threads."""
+    recorder=precision.get()
+    @contextmanager
+    def scope():
+        phase_token=phase.set('recompute');precision_token=precision.set(recorder)
+        try:
+            with torch.profiler.record_function('particle_field.recompute'):yield
+        finally:
+            precision.reset(precision_token);phase.reset(phase_token)
+    return scope()

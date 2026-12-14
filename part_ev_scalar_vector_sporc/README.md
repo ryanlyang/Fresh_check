@@ -1,5 +1,69 @@
 # Coupled scalar/four-vector candidate on SPORC
 
+**Autograd observer correction (job 22226985):** `logpathfix1` reached final
+proof validation after recording all ten check families and both timing arms.
+Both ranks' saved training/stress records label candidate GEMMs only as
+`forward`/`recompute` and control GEMMs only as `forward`. Candidate sensitive
+precision records contain only `forward`. The gate correctly rejects this
+evidence with `No actual backward GEMMs observed`; it does not establish that
+backpropagation was absent. The log-path correction below is retained.
+
+This is the same observation failure confirmed by the relational diagnostic:
+CUDA autograd workers do not necessarily inherit caller Python ContextVars.
+The observer now uses the actual autograd node to identify backward work,
+giving explicit checkpoint recomputation precedence. Checkpoint contexts capture
+the precision recorder during forward and temporarily restore it during replay.
+All phase, neural/sensitive dtype, backward and recomputation requirements remain
+unchanged. Missing autograd-node support fails explicitly. The identical affected
+field observers are corrected for future snapshots too. Only observation code
+changes: architectures, initialization, graph/checkpoint regions, gradients,
+precision, numerical policies, CE/Ranger exposure and resource/recovery rules
+are unchanged. Existing snapshots/jobs retain their original code and verdicts.
+
+Before another full pipeline, run the short diagnostic below after publishing
+these changes. It freezes the two updated observer files beside the worker,
+authenticates the failed source/environment, and uses its unchanged model and
+runtime. Each of the two ranks runs original and fresh-updated attempts for
+both existing disposable control/candidate arms: four synthetic attempts per
+rank, one 15-minute two-A100 allocation, no full control training. Parameter
+and input hashes must match between paired attempts. Original traces/errors
+remain preserved; strict updated backward validation precedes optimizer steps.
+No ROOT, checkpoint or prediction payloads are opened/saved. Reports include
+actual optimizer-update counts and cannot admit or dispatch production.
+
+```bash
+/home/ryreu/miniconda3/envs/part_ev_screen_sporc/bin/python \
+  scripts/submit_part_ev_sporc_observer_diagnostic.py \
+  --family scalar_vector \
+  --campaign checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_logpathfix1 \
+  --output diagnostics/scalar_vector_observer_22226985_v1 --submit
+# After the diagnostic job completes:
+cat diagnostics/scalar_vector_observer_22226985_v1/report.json
+```
+
+Omit `--submit` for a read-only preview. Fresh diagnostic outputs are mandatory;
+unknown submissions are durably recorded and never blindly retried. Actual
+two-A100 verification remains pending. Even a passed diagnostic must be followed
+by a fresh full benchmark/summary/independent queued-dispatch admission. Do not
+change or manually admit the failed `logpathfix1` campaign. A future full retry
+can use a fresh name such as `scalar_vector_2a100_s101_observerfix1`.
+
+Local verification: **795 passed, 4 availability skips** in 1662.42 seconds
+across both complete scalar/vector and particle-field suites, the new observer
+and diagnostic suites, and the shared timing tests. The focused run passed
+**48 tests**. Full-model CPU tests execute real backward in an empty Python
+Context, then compare gradients, model/buffer state, complete Ranger/scaler
+state and RNG exactly against an unaudited step for both candidate/control
+arms. Real-thread exception cleanup, isolated updated bundles, frozen source,
+unknown-submission durability and missing-evidence rejection tests pass.
+All three existing precision-validator bodies are unchanged. These results
+are software verification, not executed A100/NCCL admission. Command:
+
+```powershell
+$observerSuites = rg --files tests -g 'test_part_ev_scalar_vector*.py' -g 'test_part_ev_particle_field*.py'
+& .tmp/regression-py310/Scripts/python.exe -B -m pytest $observerSuites tests/test_part_ev_sporc_autograd_observers.py tests/test_part_ev_sporc_observer_diagnostic.py tests/test_part_ev_sporc_timing_records.py -q --disable-warnings --maxfail=3
+```
+
 **Slurm log-path correction (job 22226680):** the `timingfix1` benchmark
 recorded all ten correctness-check families and both timing arms, then failed
 the live allocation-identity audit with `Actual allocation output paths changed`.
@@ -20,8 +84,8 @@ rules are unchanged.
 Existing snapshots and their failed verdicts remain unchanged. This is local
 software verification, not remote admission. After publishing the correction,
 use a fresh full pipeline such as `scalar_vector_2a100_s101_logpathfix1`; do not
-modify or manually admit the failed `timingfix1` campaign. The queue example
-below uses the new directory.
+modify or manually admit the failed `timingfix1` campaign. That name describes the earlier log-path revision;
+the future queue example below uses a fresh observer-fix directory.
 
 **Timing-record correction (job 22225220):** the restart-v3 benchmark reached
 timing after recording the earlier probe families, then stopped because its
@@ -122,10 +186,10 @@ git pull --ff-only
 evsv_sporc_python=/home/ryreu/miniconda3/envs/part_ev_screen_sporc/bin/python
 "$evsv_sporc_python" scripts/submit_part_ev_scalar_vector_sporc.py \
   --mode plan --platform sporc \
-  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_logpathfix1
+  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_observerfix1
 "$evsv_sporc_python" scripts/submit_part_ev_scalar_vector_sporc.py \
   --mode pipeline --platform sporc --reviewed --allocation-hours 120 \
-  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_logpathfix1
+  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_observerfix1
 ```
 
 Defaults: account `reu-aisocial`, partition `tier3`, existing interpreter
@@ -150,12 +214,12 @@ costs cannot fit the authorized ceiling and bounded chain, admission fails.
 ```bash
 evsv_sporc_python=/home/ryreu/miniconda3/envs/part_ev_screen_sporc/bin/python
 "$evsv_sporc_python" scripts/submit_part_ev_scalar_vector_sporc.py --mode status \
-  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_logpathfix1
+  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_observerfix1
 "$evsv_sporc_python" scripts/submit_part_ev_scalar_vector_sporc.py --mode review \
-  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_logpathfix1
+  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_observerfix1
 # Only after an unexpected interruption, with all old chain jobs terminal:
 "$evsv_sporc_python" scripts/submit_part_ev_scalar_vector_sporc.py --mode resume --reviewed \
-  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_logpathfix1
+  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_observerfix1
 ```
 
 Training commits a complete restart every 1,000 attempted updates, before and

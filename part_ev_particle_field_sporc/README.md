@@ -1,5 +1,53 @@
 # Particle-field replacement on SPORC
 
+**Shared autograd observer correction:** scalar/vector job 22226985 confirmed
+the same lost Python-context pattern as the relational diagnostic: actual
+backward GEMMs were labelled forward and checkpoint sensitive records were
+missing. The field observers share this pattern; a real full-model CPU backward
+with cleared ContextVars reproduced the exact missing-backward gate while all
+227 gradients were present. Both base and SPORC field observers now identify
+actual autograd nodes as backward work, with explicit recomputation taking
+precedence. Checkpoint contexts capture the precision recorder during forward
+and restore it temporarily on the recomputing thread. Missing node support,
+backward GEMMs, mixed/sensitive precision or recomputation evidence still fail.
+All dtype/shape/DDP-bucket limits and numerical requirements are unchanged.
+
+The shared short diagnostic can check both existing disposable timing arms on
+two actual A100s. It authenticates the failed frozen source/environment, keeps
+original evidence and separately executes updated observer files on fresh
+models with matching initializer/input hashes. The diagnostic requests 15
+minutes for four synthetic attempts per rank. It cannot admit or submit
+production; no ROOT/checkpoint/prediction payloads are opened/saved. Actual
+optimizer-update counts and both traces are reported. No architecture, tensor
+computation, gradients, checkpoint regions, recipe or resource/recovery policy
+changes. An already-queued `logpathfix1` pipeline retains its old observers;
+no existing campaign or job is modified by installing this correction.
+
+```bash
+/home/ryreu/miniconda3/envs/part_ev_screen_sporc/bin/python \
+  scripts/submit_part_ev_sporc_observer_diagnostic.py \
+  --family particle_field \
+  --campaign checkpoints/part_ev_particle_field_sporc/particle_field_2a100_s101_gradfix1 \
+  --output diagnostics/particle_field_observer_22226926_v1 --submit
+# After the diagnostic job completes:
+cat diagnostics/particle_field_observer_22226926_v1/report.json
+```
+
+Omit `--submit` for a read-only preview. Use fresh diagnostic output; uncertain
+submission acknowledgement blocks automatic retries. Actual A100 verification
+is pending. A successful diagnostic concerns only the observer and does not
+replace any full benchmark/summary/queued-dispatch admission. Full retries
+require fresh source/outputs after old pipeline jobs are terminal.
+
+Combined local verification passed **795 tests with 4 availability skips**
+in 1662.42 seconds; the focused observer run passed **48 tests**. Full-model
+CPU cleared-context backward matches unaudited gradients, model/buffers,
+Ranger/scaler state and RNG exactly for both candidate/control arms. Missing
+phase evidence remains rejected and all precision-validator bodies are unchanged.
+The exact command and evidence limits are recorded in the
+[scalar/vector observer verification](../part_ev_scalar_vector_sporc/README.md).
+Actual A100 observer verification and full production admission remain pending.
+
 **Shared Slurm log-path correction:** scalar/vector benchmark 22226680
 demonstrated that this installation's `sacct` retains the submitted
 `logs/%x_%j.out` / `logs/%x_%j.err` patterns. This port shared the checker that
@@ -111,10 +159,10 @@ git pull --ff-only
 pf_sporc_python=/home/ryreu/miniconda3/envs/part_ev_screen_sporc/bin/python
 "$pf_sporc_python" scripts/submit_part_ev_particle_field_sporc.py \
   --mode plan --platform sporc \
-  --output checkpoints/part_ev_particle_field_sporc/particle_field_2a100_s101_gradfix1
+  --output checkpoints/part_ev_particle_field_sporc/particle_field_2a100_s101_observerfix1
 "$pf_sporc_python" scripts/submit_part_ev_particle_field_sporc.py \
   --mode pipeline --platform sporc --reviewed --allocation-hours 120 \
-  --output checkpoints/part_ev_particle_field_sporc/particle_field_2a100_s101_gradfix1
+  --output checkpoints/part_ev_particle_field_sporc/particle_field_2a100_s101_observerfix1
 ```
 
 Defaults: account `reu-aisocial`, partition `tier3`, existing interpreter
@@ -139,12 +187,12 @@ costs cannot fit the authorized ceiling and bounded chain, admission fails.
 ```bash
 pf_sporc_python=/home/ryreu/miniconda3/envs/part_ev_screen_sporc/bin/python
 "$pf_sporc_python" scripts/submit_part_ev_particle_field_sporc.py --mode status \
-  --output checkpoints/part_ev_particle_field_sporc/particle_field_2a100_s101_gradfix1
+  --output checkpoints/part_ev_particle_field_sporc/particle_field_2a100_s101_observerfix1
 "$pf_sporc_python" scripts/submit_part_ev_particle_field_sporc.py --mode review \
-  --output checkpoints/part_ev_particle_field_sporc/particle_field_2a100_s101_gradfix1
+  --output checkpoints/part_ev_particle_field_sporc/particle_field_2a100_s101_observerfix1
 # Only after an unexpected interruption, with all old chain jobs terminal:
 "$pf_sporc_python" scripts/submit_part_ev_particle_field_sporc.py --mode resume --reviewed \
-  --output checkpoints/part_ev_particle_field_sporc/particle_field_2a100_s101_gradfix1
+  --output checkpoints/part_ev_particle_field_sporc/particle_field_2a100_s101_observerfix1
 ```
 
 Training commits a complete restart every 1,000 attempted updates, before and
