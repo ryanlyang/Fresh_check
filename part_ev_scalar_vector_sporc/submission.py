@@ -47,6 +47,11 @@ def request(output,launch,phase,*,dependency=None,plan=None,script=None):
     if train or phase=='evaluate':
         if plan is None or plan.get('authorizes_training') is not True or plan.get('tasks')!=[TASK]:
             raise ValueError('Unadmitted production request')
+        if train and launch.get('single_training_allocation',False):
+            rec=plan['recommendation']
+            if (phase!='train' or rec.get('segments')!=1 or rec.get('continuation_attempt_boundaries')!=[0,1000000]
+                    or not isinstance(rec.get('train_allocations_minutes'),list) or len(rec['train_allocations_minutes'])!=1):
+                raise ValueError('Single-training-allocation authority forbids segmented or incomplete requests')
         if train and plan['recommendation'].get('train_allocations_minutes'):
             if phase not in production_order(plan):raise ValueError('Undeclared train segment')
             index=0 if phase=='train' else int(phase[-3:])

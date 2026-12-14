@@ -1,5 +1,93 @@
 # Coupled scalar/four-vector candidate on SPORC
 
+**One full training allocation, explicitly requested 2026-12-14:**
+`--single-training-allocation` requires the measured full million-attempt run
+in one training allocation. Combine it with `--allocation-hours 480` for the
+verified tier3 twenty-day ceiling; retain the existing aggregate 480-hour cost
+ceiling. The actual request is the measured full-run cost with the unchanged
+30% margin and shutdown allowance, not automatically twenty days. Live partition,
+account/QoS and `--test-only` checks still apply. A run that cannot fit fails
+admission; this mode never falls back to segmented training. Normal defaults
+remain five-day caps with bounded continuation for other new campaigns.
+
+The admitted `observerfix1` metadata reports about 450 hours across four jobs,
+with fixed stops at 250k, 500k, 750k and 1M updates. Its seven production jobs
+22227369--22227375 were reported pending with no production restart index.
+A single allocation avoids planned continuation replay, but its cost must be
+recomputed from freshly authenticated benchmark evidence. Editing only Slurm's
+time limit would leave the fixed stops intact. Editing frozen launch/production
+JSON would invalidate admission. This supported replacement therefore uses a
+fresh output and reruns disposable preparation/benchmark/admission; the passed
+old evidence remains intact. It does not authorize a second full training.
+
+The new mode produces `train -> complete -> evaluate -> report`, with training's
+attempt limit at 1,000,000 and no earlier planned update stops. It keeps native
+checkpointing, complete Ranger/scaler/RNG/loader restoration, controlled shutdown
+and reviewed recovery after an unexpected interruption. The 50 validation checks,
+CE-only recipe, architecture, inputs, precision, tolerances, storage budgets and
+all admission/completion/evaluation gates are unchanged. This flag is frozen at
+initial submission and cannot be supplied to alter an existing frozen recovery.
+
+After committing/pushing the changes and pulling on SPORC, first preview the
+new proposal (read-only):
+
+```bash
+cd /home/ryreu/atlas/Fresh_check
+git pull --ff-only
+/home/ryreu/miniconda3/envs/part_ev_screen_sporc/bin/python \
+  scripts/submit_part_ev_scalar_vector_sporc.py \
+  --mode plan --platform sporc --single-training-allocation \
+  --allocation-hours 480 --max-train-hours 480 \
+  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_singlealloc1
+```
+
+The cancellation helper defaults to a read-only preview; `--cancel` explicitly
+holds/rechecks/cancels only the entire original production chain named below.
+It authenticates frozen metadata and journaled requests, live ownership, names,
+paths and pending/never-run state. Existing restart/completion metadata, recovery
+journals, missing/changed targets or ambiguous results block the operation.
+If a hold/cancel operation fails, it never releases holds or submits replacement
+jobs automatically. Inspect its exact listed IDs before further action. Slurm's
+[hold and release semantics](https://slurm.schedmd.com/scontrol.html) and
+[explicit-ID cancellation](https://slurm.schedmd.com/scancel.html) underlie this
+guarded operation. Other campaigns and the completed benchmark jobs are excluded.
+
+Run the following only for that still-unstarted original chain. The `&&` ensures
+the fresh pipeline is submitted only after cancellation is fully confirmed:
+
+```bash
+/home/ryreu/miniconda3/envs/part_ev_screen_sporc/bin/python \
+  scripts/cancel_part_ev_scalar_vector_unstarted_chain.py \
+  --campaign checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_observerfix1 \
+  --expected-jobs 22227369 22227370 22227371 22227372 22227373 22227374 22227375 \
+  --cancel && \
+/home/ryreu/miniconda3/envs/part_ev_screen_sporc/bin/python \
+  scripts/submit_part_ev_scalar_vector_sporc.py \
+  --mode pipeline --platform sporc --reviewed --single-training-allocation \
+  --allocation-hours 480 --max-train-hours 480 \
+  --output checkpoints/part_ev_scalar_vector_sporc/scalar_vector_2a100_s101_singlealloc1
+```
+
+Use a fresh output. These commands explicitly replace the pending chain; they
+have not been run remotely by the local implementation/tests. The initial
+pipeline still includes prepare, benchmark, summary and the dependent dispatcher.
+Only passed admission can automatically queue its one candidate training job,
+then full-completion/evaluation/reporting. Unexpected-stop recovery uses the
+existing frozen `--mode resume --reviewed` route after all old chain jobs are
+terminal, with this new output path. No weights or progress are reset on resume.
+
+Local verification: **81 passed** in 127.63 seconds, with two upstream warnings.
+The scheduling/transaction tests use explicitly synthetic Slurm replies; real
+CPU model/Ranger/restart regressions also pass. Tests cover one full request,
+unchanged margins/ceilings, refusal to split, frozen-policy recovery, source
+compatibility and cancellation refusal for ownership/path/state/progress/race
+or uncertain-accounting failures. No remote feasibility or job changes are
+claimed. Command in the existing local test environment:
+
+```text
+python -B -m pytest -q tests/test_part_ev_scalar_vector_single_allocation.py tests/test_part_ev_scalar_vector_sporc_continuation.py tests/test_part_ev_scalar_vector_sporc_launcher.py tests/test_part_ev_scalar_vector_sporc_runtime.py
+```
+
 **Autograd observer correction (job 22226985):** `logpathfix1` reached final
 proof validation after recording all ten check families and both timing arms.
 Both ranks' saved training/stress records label candidate GEMMs only as
