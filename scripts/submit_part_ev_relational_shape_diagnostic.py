@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Freeze/queue one 15-minute two-A100 audit probe; never dispatch production."""
+"""Freeze/queue two fresh audit attempts in one 15-minute job; never production."""
 import argparse
 import json
 import os
@@ -35,10 +35,11 @@ def freeze(campaign,output,launch):
     shutil.copyfile(ROOT/'scripts/diagnose_part_ev_relational_shape.py',output/'worker.py')
     candidate=output/'updated_audit';candidate.mkdir();(candidate/'__init__.py').write_text('',encoding='utf-8')
     for name in ('precision.py','shape_audit.py'):shutil.copyfile(ROOT/'part_ev_relational_template_sporc'/name,candidate/name)
-    identity=dict(schema='relational_shape_diagnostic_submission_v1',campaign=str(campaign),
+    shutil.copyfile(ROOT/'part_ev_relational_template/observations.py',candidate/'observations.py')
+    identity=dict(schema='relational_shape_diagnostic_submission_v2',campaign=str(campaign),
         source_sha256=P.verify_snapshot(campaign),output=str(output),python=launch['python'],
         request=request(output,launch),diagnostic_only=True,authorizes_training=False,
-        attempts=1,root_data_opened=False,checkpoint_payloads_opened=False)
+        attempts=2,fresh_updated_attempt=True,root_data_opened=False,checkpoint_payloads_opened=False)
     P.write(output/'request.json',identity)
     command=[launch['python'],'-B','-m','torch.distributed.run','--standalone','--nproc_per_node=2',
         '--max_restarts=0',str(output/'worker.py'),'--campaign',str(campaign),'--output',str(output)]
@@ -54,7 +55,7 @@ def freeze(campaign,output,launch):
         'for diag_name in ${!NCCL_@} ${!TORCH_NCCL_@}; do unset "$diag_name"; done',
         'exec '+shlex.join(command),'']
     write_lf(output/'worker.sh','\n'.join(lines))
-    files=['worker.py','worker.sh','request.json','updated_audit/__init__.py','updated_audit/precision.py','updated_audit/shape_audit.py']
+    files=['worker.py','worker.sh','request.json','updated_audit/__init__.py','updated_audit/precision.py','updated_audit/shape_audit.py','updated_audit/observations.py']
     write_lf(output/'diagnostic.sha256',''.join(P.sha(output/name)+'  '+name+'\n' for name in files))
     return identity
 

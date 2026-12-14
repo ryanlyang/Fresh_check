@@ -13,6 +13,12 @@ DOUBLE={'relations','powers','moments','quadratic','relation_gradient','summarie
 RECOMPUTE={'solver','quadratic','relation_gradient','summaries','objectives','pool','correction'}
 EXCEPTIONS={'mod.relational_template.output'}
 
+def observed_phase():
+    """CUDA autograd workers need not inherit the caller's Python ContextVars."""
+    phase=PHASE.get()
+    if phase=='recompute':return phase
+    return 'backward' if torch._C._current_autograd_node() is not None else phase
+
 @contextmanager
 def backward_phase():
     token=PHASE.set('backward')
@@ -30,7 +36,7 @@ def audit_precision(model,*,expected_dtype,gradient_buckets=()):
     native=shape_audit.NativeProvenance(model)
     handles=[];last=[None]
     def record(name,value):
-        row['observed_activations'].setdefault(PHASE.get(),{})[name]=str(value.dtype);last[0]=name
+        row['observed_activations'].setdefault(observed_phase(),{})[name]=str(value.dtype);last[0]=name
         if value.dtype!=(torch.float32 if name in EXCEPTIONS else expected_dtype):raise ValueError('Observed linear precision mismatch: '+name)
     class Linears(TorchFunctionMode):
         def __torch_function__(self,func,types,args=(),kwargs=None):
@@ -43,7 +49,7 @@ def audit_precision(model,*,expected_dtype,gradient_buckets=()):
                 if name is not None:record(name,result[0])
             elif func is F.gelu and candidate and last[0] and last[0].startswith('mod.relational_template.'):
                 if kw.get('approximate','none')!='none':raise ValueError('Exact GELU required')
-                row['gelus'].setdefault(PHASE.get(),{})[last[0]]=str(result.dtype)
+                row['gelus'].setdefault(observed_phase(),{})[last[0]]=str(result.dtype)
                 if result.dtype!=expected_dtype:raise ValueError('Observed GELU precision mismatch')
             return result
     class Kernels(TorchDispatchMode):
@@ -51,13 +57,13 @@ def audit_precision(model,*,expected_dtype,gradient_buckets=()):
             result=func(*args,**({} if kwargs is None else kwargs))
             for value in ((result,) if isinstance(result,torch.Tensor) else result if isinstance(result,(tuple,list)) else ()):
                 if isinstance(value,torch.Tensor):
-                    phase=PHASE.get()
+                    phase=observed_phase()
                     witness=dict(elements=value.numel(),shape=list(value.shape),operator=str(func),dtype=str(value.dtype))
                     old=row['whole_model_largest'].get(phase,{})
                     if value.numel()>old.get('elements',0):row['whole_model_largest'][phase]=witness
                     if gradient_storage(value,func,gradient_buckets):
                         key=str(func)+':'+str(value.numel())
-                        records=row['gradient_storage'].setdefault(PHASE.get(),{});records[key]=records.get(key,0)+1
+                        records=row['gradient_storage'].setdefault(phase,{});records[key]=records.get(key,0)+1
                         continue
                     origin=native.classify(phase)
                     if origin is not None:
@@ -66,11 +72,11 @@ def audit_precision(model,*,expected_dtype,gradient_buckets=()):
                         old=row['native_largest'].get(phase,{})
                         if value.numel()>old.get('elements',0):row['native_largest'][phase]=dict(witness,**origin)
                         continue
-                    old=row['largest'].get(PHASE.get(),{})
-                    if value.numel()>old.get('elements',0):row['largest'][PHASE.get()]=witness
+                    old=row['largest'].get(phase,{})
+                    if value.numel()>old.get('elements',0):row['largest'][phase]=witness
             if str(func) in ('aten.mm.default','aten.addmm.default','aten.bmm.default'):
                 key=str(func)+':'+','.join(str(x.dtype) for x in args if isinstance(x,torch.Tensor))+'->'+str(result.dtype)
-                out=row['kernels'].setdefault(PHASE.get(),{});out[key]=out.get(key,0)+1
+                out=row['kernels'].setdefault(observed_phase(),{});out[key]=out.get(key,0)+1
             return result
     token=PRECISION.set(row)
     try:

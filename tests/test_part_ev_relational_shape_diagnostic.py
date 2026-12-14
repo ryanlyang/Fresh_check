@@ -1,6 +1,8 @@
 """Actual CPU metadata/one-step probe and fake scheduler; no GPU admission."""
 from contextlib import contextmanager
+from contextvars import Context as EmptyContext
 from copy import deepcopy
+import importlib
 import json
 from pathlib import Path
 import shutil
@@ -56,6 +58,9 @@ def test_completed_local_probe_is_not_admission_and_opens_no_data(local_probe):
     row=local_probe
     assert row['original_error'] is None and row['updated_precision_audit_passed']
     assert row['optimizer_updates']==1 and row['world_size']==1
+    assert row['schema']=='relational_shape_diagnostic_v2' and row['attempts']==2
+    assert row['updated_optimizer_updates']==1 and row['same_fresh_initialization'] and row['same_inputs']
+    assert row['updated_trace']['kernels']['backward'] and row['updated_trace']['sensitive']['recompute']
     assert row['diagnostic_only'] and not row['authorizes_training']
     assert not row['root_data_opened'] and not row['checkpoint_payloads_opened'] and not row['tensor_payloads_saved']
     json.dumps(row,allow_nan=False)
@@ -81,6 +86,7 @@ def test_probe_captures_rejected_metadata_before_optimizer_without_weakening_ori
     assert row['optimizer_updates']==0 and 'Malformed relational' in row['original_error']
     assert row['original_invalid_records'] and row['original_invalid_records'][0]['witness']['dtype']=='torch.uint8'
     assert row['updated_precision_audit_passed'] and not row['authorizes_training']
+    assert row['updated_optimizer_updates']==1 and row['same_fresh_initialization'] and row['same_inputs']
     assert RM.audit_precision is legacy_audit
 
 
@@ -92,6 +98,34 @@ def test_work_buffer_metadata_does_not_waive_model_precision(local_probe,fault):
         row['observed_activations']['forward'][name]='torch.bfloat16'
     else:row['sensitive']['forward']['solver']=['torch.bfloat16']
     with pytest.raises(ValueError):P.validate(row,'torch.float32',candidate=True,backward=True)
+
+
+def test_isolated_updated_bundle_runs_fresh_and_propagates_original_snapshot_recorders(tmp_path,monkeypatch):
+    package=tmp_path/'isolated_relational_observers';package.mkdir();(package/'__init__.py').write_text('')
+    live=Path(__file__).resolve().parents[1]
+    for name in ('precision.py','shape_audit.py'):
+        shutil.copyfile(live/'part_ev_relational_template_sporc'/name,package/name)
+    shutil.copyfile(live/'part_ev_relational_template/observations.py',package/'observations.py')
+    monkeypatch.syspath_prepend(str(tmp_path))
+    candidate=importlib.import_module('isolated_relational_observers.precision')
+    candidate_observations=importlib.import_module('isolated_relational_observers.observations')
+    ctx=Context();old=ctx.source('observations')
+    assert candidate_observations.PRECISION is not old.PRECISION
+    @contextmanager
+    def legacy_recomputation():
+        token=old.PHASE.set('recompute')
+        try:yield
+        finally:old.PHASE.reset(token)
+    for name in ('head','matching'):monkeypatch.setattr(ctx.source(name),'recomputation',legacy_recomputation)
+    backward=torch.autograd.backward
+    monkeypatch.setattr(torch.autograd,'backward',lambda *a,**kw:EmptyContext().run(backward,*a,**kw))
+    row=D.run_case(ctx,RM,candidate,torch.device('cpu'),0,1,updated_observations=candidate_observations)
+    assert row['optimizer_updates']==0 and 'sensitive recomputation' in row['original_error']
+    assert row['updated_validation_of_original_trace_error'] is not None
+    assert row['updated_optimizer_updates']==1 and row['updated_precision_audit_passed']
+    assert row['same_fresh_initialization'] and row['same_inputs'] and not row['authorizes_training']
+    assert old.PRECISION.get() is None and old.PHASE.get()=='forward'
+    for name in ('head','matching'):assert ctx.source(name).recomputation is legacy_recomputation
 
 
 def campaign(tmp_path):
@@ -116,7 +150,7 @@ def test_launcher_plan_is_read_only_and_requests_only_a_short_two_a100_probe(tmp
 
 def test_unknown_submission_is_durable_and_never_blindly_retried(tmp_path,monkeypatch):
     live=L.ROOT;root,old,_=campaign(tmp_path);output=root/'diagnostics/shape_probe'
-    for name in ('scripts/diagnose_part_ev_relational_shape.py','part_ev_relational_template_sporc/precision.py','part_ev_relational_template_sporc/shape_audit.py'):
+    for name in ('scripts/diagnose_part_ev_relational_shape.py','part_ev_relational_template_sporc/precision.py','part_ev_relational_template_sporc/shape_audit.py','part_ev_relational_template/observations.py'):
         target=root/name;target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(live/name,target)
     monkeypatch.setattr(L,'ROOT',root);monkeypatch.setattr(L.platform,'system',lambda:'Linux');monkeypatch.setattr(L.platform,'machine',lambda:'x86_64')
     monkeypatch.setattr(L.S,'preflight',lambda *a,**kw:None)
@@ -130,6 +164,8 @@ def test_unknown_submission_is_durable_and_never_blindly_retried(tmp_path,monkey
     assert len(calls)==1
     for line in (output/'diagnostic.sha256').read_text().splitlines():
         digest,name=line.split('  ');assert L.P.sha(output/name)==digest
+    assert L.P.read(output/'request.json')['attempts']==2
+    assert (output/'updated_audit/observations.py').is_file()
     assert not (old/'production.json').exists() and L.P.verify_snapshot(old)==L.P.read(old/'launch.json')['source_sha256']
 
 

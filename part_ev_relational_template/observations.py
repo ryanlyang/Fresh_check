@@ -63,9 +63,19 @@ def raw_capture(sink=None):
     try:yield value
     finally:RAW.reset(token)
 
-@contextmanager
-def recomputation():
-    token=PHASE.set('recompute')
-    try:
-        with torch.profiler.record_function('relational.recompute'):yield
-    finally:PHASE.reset(token)
+def recomputation(*,precision=PRECISION,phase=PHASE):
+    """Capture the observer at checkpoint creation, before an autograd thread hop.
+
+    Only the precision recorder is propagated. Health/raw observations remain
+    excluded during recomputation. Explicit variables also let isolated audit
+    diagnostics use this observer with an unchanged old snapshot's ContextVars.
+    """
+    recorder=precision.get()
+    @contextmanager
+    def scope():
+        phase_token=phase.set('recompute');precision_token=precision.set(recorder)
+        try:
+            with torch.profiler.record_function('relational.recompute'):yield
+        finally:
+            precision.reset(precision_token);phase.reset(phase_token)
+    return scope()

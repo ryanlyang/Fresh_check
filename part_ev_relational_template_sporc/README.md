@@ -1,5 +1,51 @@
 # Relational graph-template matching on SPORC: two A100s
 
+**Autograd observer follow-up (diagnostic 22226853):** the old audit rejected
+an ordinary one-element FP32 scalar (`shape=[]`, `aten.full.default`) on both
+ranks. This confirms the structural-metadata correction below. Collection
+completed, but updated validation of that old trace failed: no GEMM was labelled
+`backward`, recomputation GEMMs were present, and all sensitive-operation records
+were labelled `forward`. The old audit reached its final validation; it did not
+stop the autograd graph at the scalar allocation. No optimizer updates occurred.
+
+The SPORC observer now identifies actual autograd nodes as backward work, with
+explicit relational checkpoint recomputation taking precedence. The shared
+checkpoint observation helper captures the precision recorder when its context
+is created during forward, then restores it temporarily on the recomputing
+thread. Nested contexts and exceptions restore the receiving thread's prior
+values. This changes observation only: equations, checkpoint regions, tensor
+values, gradients, precision, health counting and numerical gates are unchanged.
+Missing backward GEMMs or sensitive recomputation still fail admission.
+
+The revised diagnostic preserves one old-snapshot attempt and its original
+trace/offline verdict, then performs a separate fresh-seed-101 attempt with only
+the three updated observer files. Model/data/optimizer code remains from the
+original snapshot. Updated checkpoint observer factories are bound to that
+snapshot's ContextVars only for this isolated attempt and restored afterward.
+Both initial parameter and synthetic-input hashes must match. Reports retain
+both traces, errors and actual optimizer-update counts. The same 15-minute
+two-A100 job requests two disposable attempts; no production or full control
+is queued.
+The new diagnostic schema is `relational_shape_diagnostic_v2`; the existing
+`relational_shape_22226692_v2` output remains untouched. Use fresh output `v3`
+below after publishing the changes. Local CPU evidence does not supply A100
+admission, and neither diagnostic completion nor its updated audit can dispatch
+production. A later full fresh pipeline must still pass all admission gates.
+
+Local verification: **367 passed, 2 hardware-dependent skips** in 593.07 seconds
+across the relational model/port suites and both observer diagnostic suites.
+The focused first run passed **62 tests**. The new full-model CPU test clears
+Python ContextVars during real backward and compares gradients, model/buffer
+state, full Ranger/scaler state and RNG exactly against an unaudited step.
+Real thread/context exception tests, absent-evidence rejections and an isolated
+updated-observer bundle test also pass. These are local software checks, not
+executed A100/NCCL admission. The combined verification command was:
+
+```powershell
+$relationalTests = rg --files tests -g 'test_part_ev_relational_template*.py'
+& .tmp/regression-py310/Scripts/python.exe -B -m pytest $relationalTests tests/test_part_ev_relational_autograd_observers.py tests/test_part_ev_relational_shape_diagnostic.py -q --disable-warnings --maxfail=3
+```
+
 **Shared Slurm log-path correction:** scalar/vector benchmark 22226680
 demonstrated that this installation's `sacct` retains the submitted
 `logs/%x_%j.out` / `logs/%x_%j.err` patterns. This port shared the checker that
@@ -16,21 +62,20 @@ summary and independent queued-dispatch gate.
 
 **Allocation-metadata follow-up (job 22226692):** the first audited learning
 attempt stopped with `Malformed relational allocation witness`. The traceback
-did not retain the rejected record, so its precise GPU dtype/operator/shape is
-still unknown. The allocation-metadata predicate incorrectly assumed a
+did not retain the rejected record; diagnostic 22226853 subsequently identified
+the scalar witness described above. The allocation-metadata predicate assumed a
 non-scalar shape, a short dtype list and an `aten` operator. Metadata validation
 now accepts scalar shapes and verifies canonical dtypes and operator overloads
 against the installed Torch registry. Neural FP16, sensitive FP32/FP64,
 gradient, geometry, allocation-size and actual memory gates are unchanged.
 Future rejection messages include phase, reason and the complete small witness.
 
-Use the diagnostic below to capture the exact old-snapshot failure and check
-that same trace with the updated validator before another full pipeline. It
-queues one 15-minute, same-node two-A100 job using the original frozen model,
-first synthetic learnable batch and AMP/DDP step. It preserves the original
-failed audit and only wraps it to retain metadata. The updated precision and
-shape validators are separately frozen beside the diagnostic and run on the
-captured trace. No ROOT data or checkpoint payloads are opened; no weights,
+Use the diagnostic below before another full pipeline. It queues one 15-minute,
+same-node two-A100 job using the original frozen model and first synthetic
+learnable batch. The original failed audit is wrapped to retain metadata; the
+updated precision/shape/checkpoint observers then execute on a separate fresh
+model, with the old offline verdict retained. No ROOT data or checkpoint
+payloads are opened; no weights,
 prediction payloads or production chain are saved/submitted. Each rank's
 actual disposable optimizer-update count is reported.
 
@@ -38,15 +83,17 @@ The first diagnostic launcher attempt failed during file creation because the
 submit host's default Python did not support `Path.write_text(newline=...)`.
 That occurred before preflight or `sbatch`; no job was submitted. File creation
 now uses an exclusive `Path.open` with explicit LF and fsync. Keep that partial
-`diagnostics/relational_shape_22226692_v1` directory intact and use the fresh
-`v2` output below. The recorded Conda interpreter can also run the launcher.
+`diagnostics/relational_shape_22226692_v1` directory intact. Fresh `v2` output
+was then collected as job 22226853. The next observer diagnostic
+must use fresh `v3` output. Use the recorded Conda interpreter below.
 
 ```bash
-python3 scripts/submit_part_ev_relational_shape_diagnostic.py \
+/home/ryreu/miniconda3/envs/part_ev_screen_sporc/bin/python \
+  scripts/submit_part_ev_relational_shape_diagnostic.py \
   --campaign checkpoints/part_ev_relational_template_sporc/relational_2a100_s101_nativeauditfix1 \
-  --output diagnostics/relational_shape_22226692_v2 --submit
+  --output diagnostics/relational_shape_22226692_v3 --submit
 # After the diagnostic job finishes:
-cat diagnostics/relational_shape_22226692_v2/report.json
+cat diagnostics/relational_shape_22226692_v3/report.json
 ```
 
 Omitting `--submit` prints a read-only proposal. An existing diagnostic output
