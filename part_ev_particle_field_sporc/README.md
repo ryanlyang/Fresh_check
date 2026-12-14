@@ -1,5 +1,61 @@
 # Particle-field replacement on SPORC
 
+**Loader teardown investigation (job 22227083):** this `logpathfix1` benchmark
+failed in `replay_timing`, while the root's background validation-replay cleanup
+was running. Both 4,200-update timing workloads and the candidate stress/finite
+reader work had run; the candidate record had not returned. This is an incomplete
+engineering benchmark, not a scientific training result. The supplied accounting
+reports about 98.8 GiB MaxRSS against 128G; that does not identify the abort's cause
+or establish the allocation's aggregate peak. An
+[upstream explicit-shutdown crash report](https://github.com/Lightning-AI/pytorch-lightning/issues/21703)
+has similar symptoms, but does not establish the same cause here. Worker errors
+must not be suppressed.
+
+An isolated, **unverified on A100** loader diagnostic now tests cleanup ownership
+without changing production code. It authenticates the failed frozen source,
+environment and prepared train/validation inventory; creates the native spawned,
+persistent, pinned loaders (train 256/one worker per rank, validation 512/two
+workers on root); and repeats the 20/64/128/64 replay batches twice. Equivalent
+primary streams stay alive during replay. Selected input fingerprints and private
+generator hashes must match across fresh cycles. Every closed worker must have a
+zero exit code and the pin-memory thread must stop. Per-rank event JSONL is flushed
+before cleanup so a failure retains its location.
+
+The default `main_thread_close` probe closes the validation replay loader on the
+rank's main thread through coordinated `all_call`; `--mode original` retains the
+existing background `root_call` cleanup for comparison. Neither mode changes
+worker counts, pinning, spawn, sampling, preprocessing or seeds. The probe runs
+no model updates and opens approved train/validation payloads only. It cannot
+reproduce the full model's memory pressure or prove that a timing-dependent race
+is absent. A passing diagnostic does not pass production admission: any eventual
+correction still needs a fresh complete benchmark, summary and queued dispatcher.
+Existing campaigns and jobs remain unchanged.
+
+Local verification: `python -B -m pytest -q
+tests/test_part_ev_particle_field_loader_diagnostic.py
+tests/test_part_ev_particle_field_sporc_benchmark.py` passed **28 tests** in
+116.32 seconds (five upstream warnings). Both cleanup modes use real spawned
+workers and generated ROOT fixtures with reduced local replay counts. These
+Windows/CPU results do not exercise Linux SIGCHLD, CUDA pinning or NCCL.
+
+After committing/pushing and pulling this checkout on `sporcsubmit`, queue only
+the short diagnostic (two A100s, 15 minutes, 8 CPUs, 128G):
+
+```bash
+/home/ryreu/miniconda3/envs/part_ev_screen_sporc/bin/python \
+  scripts/submit_part_ev_particle_field_loader_diagnostic.py \
+  --campaign checkpoints/part_ev_particle_field_sporc/particle_field_2a100_s101_logpathfix1 \
+  --output diagnostics/particle_field_loader_22227083_v1 \
+  --mode main_thread_close --submit
+# After completion:
+cat diagnostics/particle_field_loader_22227083_v1/report.json
+```
+
+Omit `--submit` for a read-only preview. Use fresh diagnostic output; an unknown
+submission acknowledgement remains recorded and must not be blindly retried.
+If no report is produced, inspect `rank_*_events.jsonl` and `diagnostic_*.err` in
+that directory. This command has no automatic production path.
+
 **Shared autograd observer correction:** scalar/vector job 22226985 confirmed
 the same lost Python-context pattern as the relational diagnostic: actual
 backward GEMMs were labelled forward and checkpoint sensitive records were
