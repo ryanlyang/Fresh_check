@@ -109,10 +109,18 @@ def pending_chain(tmp_path,monkeypatch):
         if argv[0]=='scancel':cancelled.update(argv[1:]);return ''
         if argv[:3]==['scontrol','show','job']:
             row=next(r for r in S.journal(output,'production') if r['job']==argv[3]);name='evscalarvector_sporc_'+row['phase']
-            fields=dict(JobId=row['job'],JobName=name,UserId='fixture(123)',Account='fixture',Partition='tier3',JobState='PENDING',
-                RunTime='00:00:00',Restarts='0',Reason='JobHeldUser' if row['job'] in held else 'Dependency',
-                StdOut=str(output/f'logs/{name}_{row["job"]}.out'),StdErr=str(output/f'logs/{name}_{row["job"]}.err'),
-                SubmitLine=shlex.join(row['request']))
+            # Match the real scontrol field ordering from job 22227369:
+            # punctuated keys follow Partition/NumTasks, and SubmitLine has
+            # further top-level fields after it. These details exposed the bug.
+            fields=dict(JobId=row['job'],JobName=name,UserId='fixture(123)',GroupId='fixture(5005)',Account='fixture',
+                QOS='fixture_qos',JobState='PENDING',Reason='JobHeldUser' if row['job'] in held else 'Dependency',
+                Dependency='(null)',Requeue='0',Restarts='0',BatchFlag='1',ExitCode='0:0',RunTime='00:00:00',
+                StartTime='Unknown',Partition='tier3')
+            fields.update({'AllocNode:Sid':'submit-host:406499','ReqNodeList':'(null)','NodeList':'','NumTasks':'1',
+                'CPUs/Task':'8','ReqB:S:C:T':'0:0:*:*','NtasksPerN:B:S:C':'0:0:*:*'})
+            fields.update(Command=row['request'][-3],SubmitLine=shlex.join(row['request']),WorkDir=str(output),
+                StdErr=str(output/f'logs/{name}_{row["job"]}.err'),StdIn='/dev/null',
+                StdOut=str(output/f'logs/{name}_{row["job"]}.out'),KillOnInvalidDependent='Yes',TresPerNode='gres/gpu:a100:2')
             fields.update({k:v for k,v in faults.items() if k!='after_hold'})
             return ' '.join(k+'='+v for k,v in fields.items())
         pytest.fail('Unexpected scheduler command '+repr(argv))
@@ -141,7 +149,8 @@ def test_cancellation_preview_only_reads_and_explicit_cancel_holds_then_cancels_
     ('UserId','other(999)'),('Account','foreign'),('JobName','another_campaign'),('SubmitLine','sbatch foreign.sh'),('StdOut','/foreign/log')])
 def test_foreign_changed_or_started_jobs_are_not_held_or_cancelled(pending_chain,key,value):
     output,ids,calls,held,cancelled,faults=pending_chain;faults[key]=value
-    with pytest.raises(ValueError):X.cancel(output,ids)
+    with pytest.raises(ValueError) as exc:X.cancel(output,ids)
+    if key!='StdOut':assert ids[0] in str(exc.value) and key in str(exc.value)
     assert not held and not cancelled
 
 
@@ -167,3 +176,24 @@ def test_uncertain_cancellation_never_retries_or_queues_replacement(pending_chai
     with pytest.raises(RuntimeError,match='Replacement not submitted'):X.cancel(output,ids)
     assert cancelled==set(ids) and sum(c[0]=='scancel' for c in calls)==1
     assert not any(c[0]=='sbatch' for c in calls)
+
+
+def test_real_scontrol_punctuation_boundaries_preserve_full_submit_argv():
+    argv=['sbatch','--parsable','--job-name=evscalarvector_sporc_train_000','--account=fixture',
+        '--export=ALL','--signal=B:TERM@900','/frozen/worker.sh','/campaign','train_000']
+    record=('JobId=22227369 JobName=evscalarvector_sporc_train_000 UserId=fixture(123) '
+        'JobState=PENDING Restarts=0 RunTime=00:00:00 Partition=tier3 AllocNode:Sid=submit-host:406499 '
+        'ReqNodeList=(null) NodeList= NumTasks=1 CPUs/Task=8 ReqB:S:C:T=0:0:*:* '
+        'NtasksPerN:B:S:C=0:0:*:* Command=/frozen/worker.sh SubmitLine='+shlex.join(argv)+
+        ' WorkDir=/campaign StdErr=/campaign/job.err StdIn=/dev/null StdOut=/campaign/job.out')
+    fields=X.parse_scontrol(record)
+    assert fields['Partition']=='tier3' and fields['AllocNode:Sid']=='submit-host:406499'
+    assert fields['NumTasks']=='1' and fields['CPUs/Task']=='8' and fields['ReqB:S:C:T']=='0:0:*:*'
+    assert fields['NtasksPerN:B:S:C']=='0:0:*:*' and fields['NodeList']==''
+    assert fields['WorkDir']=='/campaign' and fields['StdOut']=='/campaign/job.out'
+    assert shlex.split(fields['SubmitLine'])==argv
+
+
+def test_ambiguous_duplicate_scontrol_fields_are_rejected():
+    with pytest.raises(ValueError,match='Duplicate Slurm metadata'):
+        X.parse_scontrol('JobId=1 Partition=foreign Partition=tier3 JobState=PENDING')

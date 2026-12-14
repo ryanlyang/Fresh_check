@@ -15,6 +15,16 @@ from part_ev_scalar_vector_sporc.continuation import production_order
 ROOT=Path(__file__).resolve().parents[1]
 
 
+def parse_scontrol(text):
+    # Real records contain keys such as AllocNode:Sid, CPUs/Task and
+    # ReqB:S:C:T. Treating only \w+ as a key silently appends these fields to
+    # their predecessor (notably Partition) and rejects an otherwise exact job.
+    key=r'[A-Za-z][A-Za-z0-9_:/]*'
+    pairs=[(m.group(1),m.group(2).strip()) for m in re.finditer(r'(?:^|\s)('+key+r')=(.*?)(?=\s'+key+r'=|$)',text)]
+    if len({k for k,_ in pairs})!=len(pairs):raise ValueError('Duplicate Slurm metadata field')
+    return dict(pairs)
+
+
 def inspect(campaign,expected,*,held=False):
     launch=P.load_launch(campaign);plan=P.checked(campaign/'production.json')
     if (plan.get('authorizes_training') is not True or plan.get('launch_sha256')!=launch['content_hash']
@@ -34,13 +44,18 @@ def inspect(campaign,expected,*,held=False):
                 or row['request']!=S.request(campaign,launch,row['phase'],dependency=dep,plan=plan)):
             raise ValueError('Recorded chain request or dependency changed')
         text=S.command(['scontrol','show','job',row['job'],'-o'])
-        fields={m.group(1):m.group(2).strip() for m in re.finditer(r'(?:^|\s)(\w+)=(.*?)(?=\s\w+=|$)',text)}
+        fields=parse_scontrol(text)
         name='evscalarvector_sporc_'+row['phase']
-        if (any(fields.get(k)!=v for k,v in dict(JobId=row['job'],JobName=name,Account=launch['account'],
-                    Partition='tier3',JobState='PENDING',RunTime='00:00:00',Restarts='0').items())
-                or not fields.get('UserId','').endswith('('+str(os.getuid())+')')
-                or shlex.split(fields.get('SubmitLine',''))!=row['request']):
-            raise ValueError('Every target must be the exact owned PENDING job and must never have run')
+        required=dict(JobId=row['job'],JobName=name,Account=launch['account'],Partition='tier3',
+            JobState='PENDING',RunTime='00:00:00',Restarts='0')
+        mismatches={k:dict(actual=fields.get(k),expected=v) for k,v in required.items() if fields.get(k)!=v}
+        uid='('+str(os.getuid())+')'
+        if not fields.get('UserId','').endswith(uid):mismatches['UserId']=dict(actual=fields.get('UserId'),expected_uid_suffix=uid)
+        try:submitted=shlex.split(fields.get('SubmitLine',''))
+        except ValueError:submitted=None
+        if submitted!=row['request']:mismatches['SubmitLine']=dict(actual=fields.get('SubmitLine'),expected=row['request'])
+        if mismatches:
+            raise ValueError('Refusing job '+row['job']+': exact owned PENDING/never-run checks failed: '+json.dumps(mismatches,sort_keys=True))
         if held and fields.get('Reason')!='JobHeldUser':raise ValueError('Every target must remain user-held before cancellation')
         S.verify_log_paths(campaign,name,row['job'],row['request'],fields.get('StdOut'),fields.get('StdErr'))
         observed.append(dict(job=row['job'],phase=row['phase'],state=fields['JobState'],reason=fields.get('Reason')))

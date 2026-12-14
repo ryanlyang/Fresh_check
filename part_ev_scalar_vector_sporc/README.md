@@ -88,6 +88,25 @@ claimed. Command in the existing local test environment:
 python -B -m pytest -q tests/test_part_ev_scalar_vector_single_allocation.py tests/test_part_ev_scalar_vector_sporc_continuation.py tests/test_part_ev_scalar_vector_sporc_launcher.py tests/test_part_ev_scalar_vector_sporc_runtime.py
 ```
 
+**Cancellation-reader follow-up:** the first replacement attempt stopped during
+the initial read-only check, before any hold/cancel command. The supplied live
+record for job 22227369 contains `Partition=tier3 AllocNode:Sid=...`; the original
+word-only key parser incorrectly appended `AllocNode:Sid` to the partition value.
+It also mishandled keys such as `CPUs/Task` and `ReqB:S:C:T`. The corrected parser
+recognizes these boundaries, preserves the complete submitted argument list and
+rejects duplicate fields. Exact identity, pending/never-run, ownership, paths and
+progress checks remain mandatory. Errors now identify the job and mismatched
+fields. The exact supplied record passes local parsing and submission-command
+comparison with its accounting row. All seven accounting rows were pending with
+zero elapsed time and zero restarts; no remote mutation is claimed by this fix.
+
+The revised tests reproduce the real field order, including fields following
+`SubmitLine`, and retain all rejection/race/uncertain-cancellation cases.
+**64 tests passed** in 18.00 seconds across the single-allocation, continuation
+and launcher suites. Commit/push/pull these reader/test/documentation updates,
+then repeat the same guarded replacement commands above. The first failed
+attempt did not submit the fresh `singlealloc1` pipeline.
+
 **Autograd observer correction (job 22226985):** `logpathfix1` reached final
 proof validation after recording all ten check families and both timing arms.
 Both ranks' saved training/stress records label candidate GEMMs only as
