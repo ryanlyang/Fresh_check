@@ -1,5 +1,62 @@
 # Relational graph-template matching on SPORC: two A100s
 
+**One full training allocation (2026-12-14):** the new
+`--single-training-allocation` option requires dispatch to submit one training
+job covering all 1,000,000 attempted updates. Use `--allocation-hours 480`
+with the existing `--max-train-hours 480` ceiling. The actual request is the
+complete benchmark recommendation in minutes, including the unchanged 30%
+margin and shutdown allowance; 480 hours is a ceiling, not an automatic request.
+The supplied tier3 metadata reports a 20-day maximum. The launcher resolves the
+live limit and summary/dispatch still verify actual measured feasibility,
+account/QoS, storage and scheduler test-only admission. No complete relational
+benchmark has yet established that this candidate fits that limit.
+
+Single-allocation admission fails if the full run cannot fit. It never falls
+back to shorter segments, clamps a measured request or increases the reviewed
+aggregate cost ceiling. The frozen launch records the boolean choice; both
+summary and the already-queued dispatcher independently reconstruct it from
+raw evidence. A valid single request must have one allocation and update
+boundaries `[0,1000000]`. Dispatch still queues exactly one candidate trajectory,
+followed by full completion, evaluation and reporting. Failed or missing
+benchmark evidence remains blocking.
+
+This changes allocation planning only. Model/CE/Ranger/LR, batch/exposure/checks,
+precision, tolerances, input information and scientific controls are unchanged.
+Full-state checkpoints, the existing 15-minute warning and reviewed terminal-job
+recovery remain available if the job stops early. Planned intermediate update
+stops disappear in this mode. Defaults without the new option retain five-day
+caps and bounded continuation. Existing frozen campaigns and jobs are unchanged;
+the choice must be made for a fresh initial pipeline, not by editing its launch
+JSON or adding the flag to recovery. After committing/pushing and pulling:
+
+```bash
+cd /home/ryreu/atlas/Fresh_check
+git pull --ff-only
+
+python3 scripts/submit_part_ev_relational_template_sporc.py \
+  --mode pipeline --platform sporc --reviewed \
+  --single-training-allocation \
+  --allocation-hours 480 --max-train-hours 480 \
+  --output checkpoints/part_ev_relational_template_sporc/relational_2a100_s101_stressinput_singlealloc1
+```
+
+This includes preparation, benchmark, summary and dependent dispatch; a second
+manual dispatch command is unnecessary. `--mode plan` with the same flags
+provides a read-only preview. Local scheduling tests are metadata/controller
+fixtures, not GPU performance or production-admission evidence.
+
+Verification: **22 new single-allocation tests passed**, plus **53 existing
+continuation, launcher and admission tests passed**. Coverage includes the full
+requested walltime and update boundary, unchanged margin/validation-commit
+allowance, infeasible cost/live limits, malformed or segmented authority,
+legacy launches, frozen recovery choices, summary reconstruction after raw
+validation, initial dependent dispatch, exactly one training root and duplicate
+submission prevention.
+
+```text
+python -B -m pytest -q tests/test_part_ev_relational_single_allocation.py tests/test_part_ev_relational_template_sporc_continuation.py tests/test_part_ev_relational_template_sporc_launcher.py tests/test_part_ev_relational_template_sporc_admission.py
+```
+
 **Native stress-input correction (job 22227314):** `stressfix1` contains the
 rank-consistent activation fix below and passed the exact snapshot immediately
 before the pathological cases. Both timing arms completed their 4,200 measured
@@ -308,7 +365,8 @@ full control training. `--mode benchmark` deliberately omits automatic dispatch.
 
 ## Walltime and progress recovery
 
-The default per-allocation ceiling is **120 hours (five days)**. A request may
+Without `--single-training-allocation`, the default per-allocation ceiling is
+**120 hours (five days)**. A request may
 be shorter. Measured worst-case training, validation, checkpoints, source audits,
 increasing raw-stream replay and all four adversarial stresses determine the
 actual requests. If necessary, admission chooses a serial continuation chain
@@ -316,6 +374,12 @@ with at most nine allocations (eight continuations), subject also to the
 reviewed aggregate 480-hour training ceiling and live partition limit. It
 rejects infeasibility instead of truncating the scientific budget or runtime
 estimate. A five-day ceiling does not guarantee avoidance of maintenance.
+
+For the explicitly requested single-allocation mode, use the full-run command
+at the top of this document. That mode requires one complete measured request
+within both the frozen/live per-allocation and aggregate limits; it disables
+automatic segmented fallback. It does not disable progress checkpointing or
+reviewed recovery.
 
 Training saves at initialization, every 1,000 attempted updates, around each
 validation transaction, and at a controlled stop. It retains two complete

@@ -124,6 +124,8 @@ def load_launch(output,*,worker=False):
         raise ValueError('Relational-template launch/location/authority changed')
     if 'allocation_limit_hours' in row and (type(row['allocation_limit_hours']) is not int or row['allocation_limit_hours']<1):
         raise ValueError('Invalid reviewed per-allocation ceiling')
+    if type(row.get('single_training_allocation',False)) is not bool:
+        raise ValueError('Invalid reviewed single-training-allocation choice')
     if worker:
         verify_host(row)
         if Path(__file__).resolve().parents[1]!=output/'source':

@@ -3,12 +3,14 @@ import math
 from .config import POLICY
 
 def recommend(timing,validation,io,cold,replay,metric_seconds,finite,launch,*,audit_seconds):
+    single=launch.get('single_training_allocation',False)
+    if type(single) is not bool:raise ValueError('Single-training-allocation policy must be boolean')
     tau=max(max(w['seconds']/w['steps'] for w in timing['training']['windows']),
             timing['stress']['seconds']/timing['stress']['measured_steps']+replay['train_seconds_per_batch'])
     tv=validation['seconds'];tr=io['restart_seconds'];tw=io['weights_seconds']
     limit=launch.get('allocation_limit_hours',launch['max_train_hours'])*3600
     chosen=None
-    for segments in range(1,POLICY['max_resumes']+2):
+    for segments in range(1,2 if single else POLICY['max_resumes']+2):
         boundaries=[math.ceil(i*1000000/segments) for i in range(segments+1)]
         replay_seconds=[];allocations=[]
         for start,stop in zip(boundaries,boundaries[1:]):
@@ -32,7 +34,9 @@ def recommend(timing,validation,io,cold,replay,metric_seconds,finite,launch,*,au
                 validation_commit_seconds=1.30*(10*tv+tr+tw),
                 admission_audit_seconds=audit_seconds,write_seconds=(1105+3*m)*tr+51*tw)
             break
-    if chosen is None:raise ValueError('Full schedule infeasible within reviewed cost and bounded allocation limits; never clamp')
+    if chosen is None:
+        if single:raise ValueError('Full schedule infeasible in one reviewed allocation; no segmented fallback or shortened training')
+        raise ValueError('Full schedule infeasible within reviewed cost and bounded allocation limits; never clamp')
     evaluation=max(5000000/128000*(validation['seconds']-validation['metric_seconds']),50*finite['processing_seconds'])
     evaluation+=50*(finite['write_seconds']+finite['read_seconds'])+io['weights_load_seconds']+metric_seconds+cold+audit_seconds
     evaluation=1.30*evaluation
