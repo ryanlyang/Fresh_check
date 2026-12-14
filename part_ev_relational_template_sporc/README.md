@@ -1,5 +1,62 @@
 # Relational graph-template matching on SPORC: two A100s
 
+**Stress-fixture correction (job 22227071):** the `observerfix1` traceback
+reached the save immediately before the first pathological stress. The control
+arm had returned; candidate training timing (20 warmup plus 4,200 measured
+attempts), checkpoint-I/O round trips, validation timing and ordinary stress
+(10 warmup plus 40 measured attempts) had run. The exact replica gate then
+rejected shared model/Ranger/canonical state. This is incomplete benchmark
+evidence, not a production training or architecture-performance result.
+
+The disposable `V.activate` helper randomly rewrites eight State-EV output
+tensors and eight relational-head tensors. Calling it after startup RNG has
+become `101 + rank` assigns different weights to the two existing replicas;
+ordinary shared gradient updates do not repair that starting disagreement.
+Local reproduction starts with identical full models and obtains differences
+in exactly those 16 tensors immediately after the old activation, without any
+training update. This establishes a benchmark-fixture defect consistent with
+the observed failure location; the failed run did not record per-component
+replica differences.
+
+Only this port's ordinary stress setup changes. `activate_stress` first runs
+the existing exact shared-state snapshot check, then calls the same activation
+function with common seed 101 inside a temporary CPU/current-GPU RNG fork.
+Both ranks therefore draw the same disposable stress weights. The fork restores
+their distinct incoming RNG streams; it does not reset production or subsequent
+dropout streams. A second exact shared-state snapshot must agree, and Ranger,
+canonical counters, every rank's RNG/modes/scaler and stored health must match
+the pre-activation values exactly. An existing mismatch is rejected before any
+weights can be rewritten. Raw arm records retain the activation evidence.
+
+This changes the random realization of the already-planned disposable stress
+override. It does not change the candidate's fresh initialization, architecture,
+equations, gradient flow, precision, numerical tolerances, production recipe,
+resource/recovery policies or completion/evaluation requirements. The original
+replica gate remains unchanged. Scalar/vector and particle-field stress
+activation helpers are no-ops and are unaffected. Existing snapshots, campaigns
+and jobs remain untouched; a retry requires fresh source and output, such as
+`relational_2a100_s101_stressfix1`.
+
+Focused local verification passed **9 tests** in 48.82 seconds. Real full CPU
+models and populated Ranger state verify the original defect, both corrected
+arms, exact RNG/state preservation, exception cleanup and rejection before/after
+activation. Two CPU replicas remain exactly equal through 50 genuine updates
+with explicitly averaged gradients, crossing eight Lookahead boundaries. These
+small-input local tests do not certify NCCL/CUDA. A separate optional two-A100
+test exercises the old rejection, corrected activation, 50 actual DDP attempts
+and exact shared snapshot/restoration. Actual A100 verification remains pending;
+the fresh complete benchmark, summary and independently queued dispatcher still
+must pass before production.
+
+Combined targeted regression passed **76 tests, with 2 actual-A100/NCCL
+availability skips**, in 213.67 seconds (21 upstream warnings). It includes
+generated-ROOT continuation, complete Ranger restart, admission rejection and
+the shared timing collector. Command in the existing local test environment:
+
+```text
+python -B -m pytest -q tests/test_part_ev_relational_stress_activation.py tests/test_part_ev_relational_template_sporc_benchmark.py tests/test_part_ev_relational_template_sporc_runtime.py tests/test_part_ev_relational_template_sporc_distributed.py tests/test_part_ev_relational_template_sporc_admission.py tests/test_part_ev_sporc_timing_records.py
+```
+
 **Autograd observer follow-up (diagnostic 22226853):** the old audit rejected
 an ordinary one-element FP32 scalar (`shape=[]`, `aten.full.default`) on both
 ranks. This confirms the structural-metadata correction below. Collection
@@ -164,12 +221,12 @@ git pull --ff-only
 
 python3 scripts/submit_part_ev_relational_template_sporc.py \
   --mode plan --platform sporc \
-  --output checkpoints/part_ev_relational_template_sporc/relational_2a100_s101_metadatafix2
+  --output checkpoints/part_ev_relational_template_sporc/relational_2a100_s101_stressfix1
 
 python3 scripts/submit_part_ev_relational_template_sporc.py \
   --mode pipeline --platform sporc --reviewed \
   --allocation-hours 120 \
-  --output checkpoints/part_ev_relational_template_sporc/relational_2a100_s101_metadatafix2
+  --output checkpoints/part_ev_relational_template_sporc/relational_2a100_s101_stressfix1
 ```
 
 `plan` is read-only. Initial submission checks the actual existing environment,
@@ -219,11 +276,11 @@ recovery uses the existing frozen execution:
 ```bash
 python3 scripts/submit_part_ev_relational_template_sporc.py \
   --mode status \
-  --output checkpoints/part_ev_relational_template_sporc/relational_2a100_s101_metadatafix2
+  --output checkpoints/part_ev_relational_template_sporc/relational_2a100_s101_stressfix1
 
 python3 scripts/submit_part_ev_relational_template_sporc.py \
   --mode resume --reviewed \
-  --output checkpoints/part_ev_relational_template_sporc/relational_2a100_s101_metadatafix2
+  --output checkpoints/part_ev_relational_template_sporc/relational_2a100_s101_stressfix1
 ```
 
 Resume authenticates the complete state, old scheduler records and original

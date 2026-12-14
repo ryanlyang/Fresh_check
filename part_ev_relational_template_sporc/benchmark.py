@@ -20,6 +20,34 @@ from part_ev_relational_template.observations import raw_capture
 from .restart import health_raw
 
 
+def activate_stress(ctx,base,opt,scaler,state,world):
+    """Disposable stress weights agree across ranks without consuming rank RNG.
+
+    DDP construction already happened; a later rank-local random parameter
+    rewrite is not synchronized by ordinary gradient reduction. Keep both
+    exact shared-state checks, including the check BEFORE any fixture mutation.
+    Production never calls this helper.
+    """
+    R,S=ctx.runtime,ctx.restart;device=next(base.parameters()).device
+    authority=dict(probe='relational_sporc_stress_activation_v1',seed=101)
+    before=S.snapshot(base,opt,scaler,state,authority,loader_generators={},world=world)
+    devices=[device.index] if device.type=='cuda' else []
+    with torch.random.fork_rng(devices=devices):
+        torch.random.default_generator.manual_seed(101)
+        if device.type=='cuda':
+            with torch.cuda.device(device):torch.cuda.manual_seed(101)
+        ctx.verification.activate(base)
+    after=S.snapshot(base,opt,scaler,state,authority,loader_generators={},world=world)
+    for key in before['shared']:
+        if key!='model':S.compare(after['shared'][key],before['shared'][key],exact=True)
+    S.compare(after['rank_states'],before['rank_states'],exact=True)
+    changed=sorted(n for n,v in before['shared']['model'].items() if not torch.equal(v,after['shared']['model'][n]))
+    return dict(disposable_only=True,seed=101,replicas_exact_before=True,replicas_exact_after=True,
+        rng_modes_scaler_exact=True,optimizer_exact=True,canonical_state_exact=True,changed=changed,
+        model_before_sha256=R.state_digest(before['shared']['model']),
+        model_after_sha256=R.state_digest(after['shared']['model']))
+
+
 def create(ctx):
     cfg=ctx.config;P=ctx.protocol;R=ctx.runtime;S=ctx.restart;V=ctx.verification;E=ctx.engine
 
@@ -208,7 +236,8 @@ def create(ctx):
             with trace.phase('validation',cleanup=False):
                 validation=E.validate(base,holders.get('val'),device,rank,world,128000,audit=True)
                 if validation is None:raise TimeoutError('Incomplete streaming validation timing')
-            V.activate(base);trimmer=base.trimmer if hasattr(base,'trimmer') else base.mod.trimmer;trim=trimmer.enabled;trimmer.enabled=False
+            stress_activation=activate_stress(ctx,base,opt,scaler,state,world)
+            trimmer=base.trimmer if hasattr(base,'trimmer') else base.mod.trimmer;trim=trimmer.enabled;trimmer.enabled=False
             with trace.phase('stress'):
                 stress=measure(base,model,opt,scaler,lambda i:fixed('real',rank,world),device,rank,world,warmup=10,steps=40,windows=[40])
             for update in stress['warmup_history']+stress['attempts']:
@@ -251,6 +280,7 @@ def create(ctx):
             return dict(arm=arm,parameters=cfg.COUNTS[arm],initial_parameter_sha256=initial,cold_start_seconds=getattr(R,'ENTRY_SECONDS',0)+cold_seconds+max(R.gather(timing['first_fetch_seconds'],world)),
                 training=R.gather(timing,world),stress=R.gather(stress,world),validation=validation,inference=inf,
                 io=io,finite_file=finite,pathological=R.gather(pathological,world),memory=R.gather(peak,world),
+                stress_activation=R.gather(stress_activation,world),
                 memory_trace=R.gather(observed,world),freed_live_bytes=R.gather(freed,world),replay_timing=replay_timing(ctx,spec,device,rank,world) if arm=='candidate' else None)
         finally:
             for loader in loaders.values():shutdown_loader(loader)
