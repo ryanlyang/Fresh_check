@@ -2,6 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
+import json
 import shutil
 import threading
 import pytest
@@ -89,7 +90,11 @@ def test_actual_generated_root_two_cycles_preserve_streams_and_clean_workers(syn
     assert all(not w['alive'] and w['exitcode']==0 for e in closed for w in e['workers'])
     for e in events:
         if e['stage']=='shutdown_action':
-            assert e['main_thread'] is (e['role']=='retained' or e['split']=='train' or mode=='main_thread_close')
+            assert e['main_thread'] is (e['role']=='retained' or e['split']=='train' or mode!='original')
+    if mode=='cooperative':
+        exhausted=[e for e in events if e['stage']=='retirement_exhausted']
+        assert len(exhausted)==8 and all(e['drained_batches']<=e['prefetch_bound'] for e in exhausted)
+        assert all(e['all_workers_exhausted'] and e['private_generator_exact'] for e in exhausted)
 
 
 def campaign(tmp_path):
@@ -139,3 +144,106 @@ def test_frozen_payload_durable_intent_and_no_duplicate_submission(tmp_path,monk
     assert b'\r\n' not in wrapper and b'--mode main_thread_close' in wrapper
     assert b'--max_restarts=0' in wrapper and b'sha256sum --quiet -c diagnostic.sha256' in wrapper
     assert not (old/'production.json').exists() and L.P.verify_snapshot(old)==L.P.checked(old/'launch.json')['source_sha256']
+
+
+class CounterDataset(torch.utils.data.IterableDataset):
+    def __iter__(self):
+        for i in range(100):yield i
+
+
+def test_retiring_wrapper_has_exact_active_prefix_and_stops_only_on_request():
+    event=threading.Event();stream=iter(D.RetiringDataset(CounterDataset(),event))
+    assert [next(stream) for _ in range(13)]==list(range(13))
+    event.set()
+    with pytest.raises(StopIteration):next(stream)
+
+
+@pytest.mark.parametrize('split,workers,batch',[('train',1,256),('val',2,512)])
+def test_cooperative_native_generated_root_prefix_generator_and_rng_are_exact(synthetic_root,split,workers,batch):
+    from part_ev_fullscale.data import build_loader,shutdown_loader
+    from part_ev_screen.data import batch_fingerprint
+    def build():return build_loader(split,synthetic_root,batch,workers=workers,seed=101)[0]
+    native=build()
+    try:
+        iterator=iter(native);expected=[batch_fingerprint(next(iterator)) for _ in range(20)]
+        generator=native.generator.get_state().clone()
+    finally:shutdown_loader(native)
+    original=build();global_rng=torch.get_rng_state().clone();loader=D.cooperative_loader(original)
+    assert loader.generator is original.generator
+    for name in ('batch_size','num_workers','pin_memory','drop_last','prefetch_factor','persistent_workers','worker_init_fn','collate_fn'):
+        assert getattr(loader,name)==getattr(original,name)
+    events=[]
+    try:
+        raw=iter(loader);logical=D.FingerprintedIterator(raw,batch_fingerprint)
+        assert [batch_fingerprint(next(logical)) for _ in range(20)]==expected
+        assert torch.equal(loader.generator.get_state(),generator)
+        row=D.close_loader(LocalCalls(),loader,split,torch.device('cpu'),0,1,'cooperative',shutdown_loader,
+            lambda **v:events.append(v),logical=logical)
+        assert logical.consumed==20 and row['retirement']['all_workers_exhausted']
+        assert row['retirement']['private_generator_exact'] and row['clean']
+        assert all(w['exitcode']==0 for w in row['after'])
+        assert torch.equal(torch.get_rng_state(),global_rng)
+    finally:shutdown_loader(loader)
+
+
+@pytest.mark.parametrize('fault',['unbounded','generator','missing_exhaustion','worker_error'])
+def test_cooperative_retirement_never_accepts_missing_or_faulty_evidence(fault):
+    generator=torch.Generator().manual_seed(101)
+    class Iterator:
+        _workers_status=[False]
+        def __iter__(self):
+            if fault=='worker_error':raise RuntimeError('Injected worker ABRT')
+            if fault=='generator':generator.manual_seed(999)
+            if fault=='unbounded':yield from range(3)
+    iterator=Iterator()
+    if fault=='missing_exhaustion':iterator._workers_status=[True]
+    loader=SimpleNamespace(_iterator=iterator,generator=generator,prefetch_factor=2,num_workers=1,
+        _diagnostic_retirement=threading.Event())
+    with pytest.raises((ValueError,RuntimeError)):D.retire(loader,lambda **_:None)
+
+
+def baseline(tmp_path,old):
+    P=L.P;output=old.parents[2]/'diagnostics/baseline';output.mkdir(parents=True)
+    identity=dict(campaign=str(old),output=str(output),source_sha256=P.verify_snapshot(old),mode='main_thread_close',
+        replay_windows=[20,64,128,64],model_updates=0)
+    P.write(output/'request.json',identity);P.write(output/'submission.json',dict(identity,status='recorded',job_id='22227261'))
+    for name in ('worker.py','worker.sh'):(output/name).write_text('# frozen identity fixture only\n')
+    (output/'diagnostic.sha256').write_text(''.join(P.sha(output/n)+'  '+n+'\n' for n in ('worker.py','worker.sh','request.json')))
+    for rank in (0,1):
+        row=dict(rank=rank,stage='all_replay_windows_complete',split='train',stream=dict(consumed=276,
+            hashes={str(i):'a'*64 for i in (1,20,84,212,276)},generator_sha256='b'*64))
+        (output/f'rank_{rank}_events.jsonl').write_text(json.dumps(row)+'\n')
+    return output
+
+
+def test_cooperative_baseline_requires_exact_old_source_payload_and_complete_prefix(tmp_path):
+    _,old=campaign(tmp_path);path=baseline(tmp_path,old)
+    identity=D.baseline_identity(path,old,L.P)
+    assert identity['job_id']=='22227261' and set(identity['files'])>={'rank_0_events.jsonl','rank_1_events.jsonl'}
+    assert D.baseline_train(path,0)['consumed']==276
+    (path/'worker.py').write_text('# modified old evidence\n')
+    with pytest.raises(ValueError,match='Baseline frozen payload changed'):D.baseline_identity(path,old,L.P)
+
+
+def test_cooperative_freeze_records_45_minute_request_baseline_and_no_model_updates(tmp_path,monkeypatch):
+    live=L.ROOT;root,old=campaign(tmp_path);path=baseline(tmp_path,old);output=root/'diagnostics/cooperative'
+    worker=root/'scripts/diagnose_part_ev_particle_field_loader.py';worker.parent.mkdir()
+    shutil.copyfile(live/'scripts'/worker.name,worker);monkeypatch.setattr(L,'ROOT',root)
+    identity=L.freeze(old,output,L.P.checked(old/'launch.json'),'cooperative',path)
+    assert identity['model_updates']==0 and not identity['authorizes_training']
+    assert '--time=45' in identity['request'] and identity['baseline_identity']==D.baseline_identity(path,old,L.P)
+    assert '--baseline' in (output/'worker.sh').read_text()
+    assert '--time=15' in L.request(output,L.P.checked(old/'launch.json'),'main_thread_close')
+    assert D.baseline_identity(path,old,L.P)==identity['baseline_identity']
+
+
+@pytest.mark.parametrize('fault',['missing_rank_prefix','bad_generator','short_prefix'])
+def test_incomplete_preserved_baseline_blocks_freeze_before_any_job_or_output(tmp_path,monkeypatch,fault):
+    root,old=campaign(tmp_path);path=baseline(tmp_path,old);output=root/'diagnostics/new'
+    event=path/'rank_1_events.jsonl';row=json.loads(event.read_text())
+    if fault=='missing_rank_prefix':row['stage']='diagnostic_failed'
+    elif fault=='bad_generator':row['stream']['generator_sha256']='bad'
+    else:row['stream']['consumed']=275
+    event.write_text(json.dumps(row)+'\n')
+    with pytest.raises(ValueError):L.freeze(old,output,L.P.checked(old/'launch.json'),'cooperative',path)
+    assert not output.exists()

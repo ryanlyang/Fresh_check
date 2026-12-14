@@ -1,5 +1,78 @@
 # Particle-field replacement on SPORC
 
+**Loader diagnostic follow-up (job 22227261):** `main_thread_close` failed
+after 9m48s. Rank 1's replay-training worker returned exit code `-6` (SIGABRT)
+from cleanup; rank 0's corresponding worker and both ranks' retained workers
+exited zero, and the observed pin-memory threads stopped. The exact clean-exit
+gate correctly rejected this. Moving cleanup to the main thread alone is
+insufficient. No model/optimizer updates occurred. The supplied MaxRSS does not
+establish an OOM cause. Keep the failed `particle_field_loader_22227083_v1`
+directory and original benchmark unchanged.
+
+The next isolated hypothesis is **cooperative iterator retirement**, available
+as diagnostic mode `cooperative`. It reconstructs a diagnostic loader from the
+same native iterable dataset and copies batch size, worker count, spawn context,
+collation, pinning, persistence, prefetch, timeout, worker initialization,
+ordering and the same private generator. Its wrapper delegates every active
+sample to the native stream until cleanup explicitly sets a shared stop event.
+The parent then drains outstanding prefetched batches through the original raw
+iterator until every worker's exhaustion is acknowledged, and invokes the
+existing native shutdown. Drained batches enter no model, metrics or logical
+replay cursor. Drain count must fit the configured outstanding-prefetch window;
+private generator state and logical counters/hashes must remain exact. Every
+worker must still exit zero and every pin thread must stop. RuntimeErrors,
+signals and incomplete exhaustion are never suppressed or marked successful.
+
+This tests quiescence before shutdown using the
+[PyTorch iterable-worker exhaustion protocol](https://github.com/pytorch/pytorch/blob/main/torch/utils/data/_utils/worker.py).
+It does not establish the low-level cause of SIGABRT or prove a production fix.
+**Production loading, replay and training code remain unchanged.** The wrapper
+exists only in the frozen diagnostic worker. Both complete native replay cycles
+and retained primary streams are preserved. Selected training-prefix hashes,
+consumed count and private-generator hash must match the failed v1 records on
+both ranks. Fresh cycles must also match each other for train and validation.
+The old diagnostic's payload manifest/source and event-file hashes are bound
+into the fresh request and rechecked by the worker; incomplete baseline evidence
+blocks submission. Replay/retirement exceptions also produce separate per-rank
+failure JSON, alongside the existing event log and stderr.
+
+This new diagnostic requests **45 minutes**, since v1 spent almost ten minutes
+before validation replay or the second cycle. Original modes retain their
+15-minute requests. Two A100s, eight CPUs and 128G memory are unchanged; this
+standalone request does not change any production resource policy. The existing
+interpreter/environment and frozen train/validation inputs are reused, with
+zero model updates and no independent-test access. Actual A100 outcome is pending.
+
+After committing/pushing/pulling the four worker/launcher/README/test updates, use
+fresh output v2 (omit `--submit` for a read-only proposal/baseline check):
+
+```bash
+/home/ryreu/miniconda3/envs/part_ev_screen_sporc/bin/python \
+  scripts/submit_part_ev_particle_field_loader_diagnostic.py \
+  --campaign checkpoints/part_ev_particle_field_sporc/particle_field_2a100_s101_logpathfix1 \
+  --output diagnostics/particle_field_loader_22227083_v2 \
+  --mode cooperative \
+  --baseline diagnostics/particle_field_loader_22227083_v1 --submit
+# After completion:
+cat diagnostics/particle_field_loader_22227083_v2/report.json
+```
+
+If it fails, read `rank_*_failure.json`, `rank_*_events.jsonl` and Slurm stderr
+from v2. Neither mode can admit or submit production. Any eventual production
+correction still requires full value/stream/restart verification and fresh
+benchmark, summary and independent queued-dispatch admission.
+
+Local verification passed **41 tests** in 259.01 seconds (eight upstream
+warnings): `python -B -m pytest -q
+tests/test_part_ev_particle_field_loader_diagnostic.py
+tests/test_part_ev_particle_field_sporc_benchmark.py`. Generated ROOT tests use
+real spawned workers and compare 20 complete native/cooperative batches for
+both train and validation, private generators and parent Torch RNG. They cover
+two fresh cycles, all three cleanup modes, strict worker-error/exhaustion/drain
+rejection, baseline integrity, frozen requests and continuation regressions.
+These Windows/CPU results do not exercise Linux SIGCHLD, CUDA pinning or NCCL;
+they do not establish that the observed A100 abort is resolved.
+
 **Loader teardown investigation (job 22227083):** this `logpathfix1` benchmark
 failed in `replay_timing`, while the root's background validation-replay cleanup
 was running. Both 4,200-update timing workloads and the candidate stress/finite
@@ -38,8 +111,8 @@ tests/test_part_ev_particle_field_sporc_benchmark.py` passed **28 tests** in
 workers and generated ROOT fixtures with reduced local replay counts. These
 Windows/CPU results do not exercise Linux SIGCHLD, CUDA pinning or NCCL.
 
-After committing/pushing and pulling this checkout on `sporcsubmit`, queue only
-the short diagnostic (two A100s, 15 minutes, 8 CPUs, 128G):
+Original main-thread diagnostic invocation (executed as failed job 22227261;
+preserve v1 rather than resubmitting it):
 
 ```bash
 /home/ryreu/miniconda3/envs/part_ev_screen_sporc/bin/python \
