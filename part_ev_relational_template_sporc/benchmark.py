@@ -248,6 +248,7 @@ def create(ctx):
             if arm=='candidate':
                 from part_ev_relational_template.benchmark import stress_batch
                 for kind in ('seam_tails','mixed_multiplicity','slack_extreme','near_symmetric'):
+                    if rank==0:R.log('pathological_stress_begin',kind=kind,global_batch=512,particles=128)
                     private=dict(train=loaders['train'].generator.get_state(),val=R.root_call(lambda:loaders['val'].generator.get_state(),rank,world))
                     auth={'probe':'stress_restore_only'}
                     saved=S.snapshot(base,opt,scaler,state,auth,loader_generators=private,world=world)

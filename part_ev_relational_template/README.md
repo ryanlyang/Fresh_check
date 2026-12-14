@@ -14,6 +14,16 @@ The locked production recipe is seed 101, original train/validation information 
 
 ## Later Tigris use
 
+The disposable `seam_tails` fixture is shared with SPORC. Following benchmark
+22227314, its zero-energy inputs now zero the entire four-vector, and energy
+tails rescale complete timelike vectors over `1e-12` to `1e6`. The former
+energy-only edits produced invalid native rapidities and FP32 pair-mass
+overflow at `1e30`; they remain negative rejection tests. This is a declared
+positive-fixture domain correction, not a change to real inputs or model
+arithmetic. All four maximum-shape cases and their backward/health/runtime
+gates remain required. See the [causal evidence and scope](../part_ev_relational_template_sporc/README.md).
+Frozen campaigns are unchanged; fresh GH200 admission is still required.
+
 Commit the remaining candidate changes (package, scripts, wrappers, tests and documentation), push, then pull that exact revision into `/home/ryreu/atlas/Fresh_check`. Submission refuses relevant dirty/uncommitted source; an interim commit alone is insufficient. Use the existing aarch64 environment; do not install or modify it. A fresh output is mandatory.
 
 ```bash

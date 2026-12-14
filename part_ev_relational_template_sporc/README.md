@@ -1,5 +1,60 @@
 # Relational graph-template matching on SPORC: two A100s
 
+**Native stress-input correction (job 22227314):** `stressfix1` contains the
+rank-consistent activation fix below and passed the exact snapshot immediately
+before the pathological cases. Both timing arms completed their 4,200 measured
+training attempts and ordinary stress; the candidate then failed in the first
+`seam_tails` forward with `Invalid processed detector views`. That combined
+guard also checks native hidden features. Local full-model reproduction finds
+finite processed detector inputs but nonfinite retained-backbone hidden/context
+features, before matching. This is incomplete disposable benchmark evidence,
+not production training or an architecture-performance result. The separate
+loader termination warnings do not establish the cause of this explicit error.
+
+The old synthetic input changed **energy alone**: some jets had zero energy
+with nonzero momentum, and others used energies through `1e30`. The pinned
+native rapidity formula can then take a logarithm outside its domain; native
+FP32 pair-mass squares can overflow. These defects reproduce separately in the
+actual Weaver pair-feature function, despite finite public input numbers.
+
+The shared disposable fixture now sets **all four components** to zero for its
+zero-energy jets and scales complete timelike four-vectors to energies from
+`1e-12` through `1e6`. This is an explicit correction to the positive fixture's
+domain and upper endpoint; it preserves direction/velocity ratios and leaves
+the ordinary-energy third of jets intact. Even a pair of maximum-energy inputs
+has a squared energy at most `4e12`, well within FP32 range. Angular seam
+crossings, eta tails, exact bounded tracking endpoints, all four cases, global
+512/max-128 shapes, 10 settling/40 measured attempts, active-head overrides,
+exact restoration, precision and numerical-health requirements remain in force.
+Case names are now logged before execution.
+
+Regression tests retain each original malformed input as a **negative** case:
+the actual full model must still reject it before backward/Ranger, preserving
+parameters, optimizer and scaler state and clearing transient caches. Training
+BatchNorm buffers can already have observed that rejected forward; this does
+not promise buffer rollback. All four corrected positive cases must complete
+actual CE/backward/Ranger on full models with six jets and 128 constituents,
+finite gradients and an active matching head. These CPU checks do not certify
+global-512 A100 AMP execution, which remains a mandatory fresh benchmark gate.
+
+This helper is shared by future Tigris and SPORC benchmarks. It does not alter
+production preprocessing or sanitize real data. Architectures, initialization,
+gradient flow, training recipe, numerical tolerances, resource/continuation
+policies and completion/evaluation gates are unchanged. Existing frozen
+campaigns and jobs remain untouched. Use fresh source and an output such as
+`relational_2a100_s101_stressinputfix1`; no failed campaign authorizes training.
+
+Local verification: **69 passed, 2 actual-A100/NCCL availability skips**, in
+227.94 seconds (27 upstream warnings). The seven new stress-input checks cover
+the corrected domain, all four full-length positive backward cases and both
+original negative cases. Combined coverage also includes generated-ROOT stream
+replay/continuation, the isolated synthetic 5M metric reducer, exact activation,
+populated checkpoint I/O, transaction/admission rejection and timing records:
+
+```text
+python -B -m pytest -q tests/test_part_ev_relational_stress_inputs.py tests/test_part_ev_relational_stress_activation.py tests/test_part_ev_relational_template_benchmark.py tests/test_part_ev_relational_template_sporc_benchmark.py tests/test_part_ev_relational_template_sporc_admission.py tests/test_part_ev_relational_template_sporc_distributed.py tests/test_part_ev_sporc_timing_records.py
+```
+
 **Stress-fixture correction (job 22227071):** the `observerfix1` traceback
 reached the save immediately before the first pathological stress. The control
 arm had returned; candidate training timing (20 warmup plus 4,200 measured
@@ -44,9 +99,10 @@ activation. Two CPU replicas remain exactly equal through 50 genuine updates
 with explicitly averaged gradients, crossing eight Lookahead boundaries. These
 small-input local tests do not certify NCCL/CUDA. A separate optional two-A100
 test exercises the old rejection, corrected activation, 50 actual DDP attempts
-and exact shared snapshot/restoration. Actual A100 verification remains pending;
-the fresh complete benchmark, summary and independently queued dispatcher still
-must pass before production.
+and exact shared snapshot/restoration. Job 22227314 subsequently passed the
+actual pre-pathological exact snapshot, then reached the different input defect
+described above. The fresh complete benchmark, summary and independently queued
+dispatcher still must pass before production.
 
 Combined targeted regression passed **76 tests, with 2 actual-A100/NCCL
 availability skips**, in 213.67 seconds (21 upstream warnings). It includes
@@ -208,8 +264,9 @@ cross-platform checkpoint transfer or score-based platform selection is allowed.
 
 ## Queue from sporcsubmit
 
-First inspect the short metadata diagnostic described above. A complete new
-benchmark is still required after its updated audit passes.
+The observer diagnostic passed, but the subsequent full benchmark exposed the
+stress-input defect described above. A complete new benchmark with the corrected
+fixture is required; earlier partial timing records cannot authorize production.
 
 Commit and push these files locally, then pull that commit into the SPORC
 checkout. The launcher refuses dirty relevant source. Use a new output name;
@@ -221,12 +278,12 @@ git pull --ff-only
 
 python3 scripts/submit_part_ev_relational_template_sporc.py \
   --mode plan --platform sporc \
-  --output checkpoints/part_ev_relational_template_sporc/relational_2a100_s101_stressfix1
+  --output checkpoints/part_ev_relational_template_sporc/relational_2a100_s101_stressinputfix1
 
 python3 scripts/submit_part_ev_relational_template_sporc.py \
   --mode pipeline --platform sporc --reviewed \
   --allocation-hours 120 \
-  --output checkpoints/part_ev_relational_template_sporc/relational_2a100_s101_stressfix1
+  --output checkpoints/part_ev_relational_template_sporc/relational_2a100_s101_stressinputfix1
 ```
 
 `plan` is read-only. Initial submission checks the actual existing environment,
@@ -276,11 +333,11 @@ recovery uses the existing frozen execution:
 ```bash
 python3 scripts/submit_part_ev_relational_template_sporc.py \
   --mode status \
-  --output checkpoints/part_ev_relational_template_sporc/relational_2a100_s101_stressfix1
+  --output checkpoints/part_ev_relational_template_sporc/relational_2a100_s101_stressinputfix1
 
 python3 scripts/submit_part_ev_relational_template_sporc.py \
   --mode resume --reviewed \
-  --output checkpoints/part_ev_relational_template_sporc/relational_2a100_s101_stressfix1
+  --output checkpoints/part_ev_relational_template_sporc/relational_2a100_s101_stressinputfix1
 ```
 
 Resume authenticates the complete state, old scheduler records and original

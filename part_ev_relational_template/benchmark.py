@@ -21,6 +21,13 @@ from .precision import audit_precision
 from .metrics import classification_metrics
 
 def stress_batch(kind):
+    """Disposable full-capacity inputs, within native FP32 kinematic domains.
+
+    Zero-energy particles have zero momentum. Tail four-vectors are rescaled
+    together, preserving their timelike direction; 1e6 (not 1e30) keeps native
+    squared pair masses representable. The rejected former inputs remain
+    explicit negative regression cases, never production input sanitization.
+    """
     raw=R.fixed_batch(512,128)
     if kind=='seam_tails':
         import math
@@ -28,8 +35,10 @@ def stress_batch(kind):
         raw[0]['pf_features'][:,16]=math.pi+torch.linspace(-1e-5,1e-5,128)
         raw[0]['pf_features'][:,11]=torch.linspace(-1.,1.,128)
         raw[0]['pf_features'][:,13]=torch.linspace(1.,-1.,128)
-        raw[0]['pf_vectors'][::3,3]=0
-        raw[0]['pf_vectors'][1::3,3]=torch.logspace(-12,30,128)
+        vectors=raw[0]['pf_vectors']
+        vectors[::3]=0
+        tails=vectors[1::3]
+        tails.mul_(torch.logspace(-12,6,128)[None,None,:]/tails[:,3:4])
     elif kind=='slack_extreme':
         raw[0]['pf_features'][:,11]=torch.linspace(-1.,1.,128)
         raw[0]['pf_features'][:,13]=torch.linspace(1.,-1.,128)
@@ -343,6 +352,7 @@ def run_arm(output,spec,launch,arm,device):
         adversarial={}
         if arm=='candidate':
             for kind in ('seam_tails','mixed_multiplicity','slack_extreme','near_symmetric'):
+                R.log('pathological_stress_begin',kind=kind,global_batch=512,particles=128)
                 saved=S.snapshot(model,opt,scaler,initial_state(),{'probe':'stress_restore_only'})
                 if kind=='slack_extreme':
                     with torch.no_grad():
