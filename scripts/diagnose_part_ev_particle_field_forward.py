@@ -248,26 +248,32 @@ def block_propagation(model, fp32, amp, device):
     return rows
 
 
-def run(source=ROOT, *, device='cpu', cases=CASES, expected_manifest_sha256=None, progress=None, case_sink=None):
+def run(source=ROOT, *, device='cpu', cases=CASES, expected_manifest_sha256=None, progress=None, case_sink=None,gpu_family='A100'):
     started = time.monotonic()
     cases = tuple(cases)
     if not cases or len(set(cases)) != len(cases) or any(c not in CASES for c in cases):
         raise ValueError('Use distinct cases from the fixed diagnostic population')
     device = torch.device(device)
+    if gpu_family not in ('A100','GH200'):raise ValueError('Explicit supported diagnostic GPU family required')
     if device.type not in ('cpu', 'cuda'):
         raise ValueError('CPU emulation or allocated CUDA only')
     if device.type == 'cuda':
         if not torch.cuda.is_available():
-            raise ValueError('Allocate one A100 before CUDA diagnosis')
+            raise ValueError('Allocate one '+gpu_family+' before CUDA diagnosis')
         device = torch.device('cuda', 0) if device.index is None else device
         torch.cuda.set_device(device)
-        if 'A100' not in torch.cuda.get_device_name(device):
-            raise ValueError('This diagnostic is scoped to the A100 forward failure')
+        if gpu_family not in torch.cuda.get_device_name(device):
+            raise ValueError('This diagnostic requires the declared '+gpu_family+' GPU')
+        if gpu_family=='GH200' and (torch.cuda.device_count()!=1 or torch.cuda.get_device_capability(device)!=(9,0)):
+            raise ValueError('Exactly one visible GH200 with capability 9.0 is required')
+        if gpu_family=='GH200' and torch.backends.cuda.matmul.allow_fp16_reduced_precision_reduction is not True:
+            raise ValueError('The original FP16 reduced-precision reduction setting must remain True')
     (models, fixtures, oracle, config, observations), hashes, manifest = D.source_modules(
         source, expected_manifest_sha256=expected_manifest_sha256)
     report = dict(schema='particle_field_forward_diagnostic_v1', diagnostic_only=True, authorizes_training=False,
         optimizer_updates=0, backward_calls=0, root_data_opened=False,
-        execution='actual_A100' if device.type == 'cuda' else 'cpu_fp16_emulation_not_GPU_evidence',
+        execution='actual_'+gpu_family if device.type == 'cuda' else 'cpu_fp16_emulation_not_GPU_evidence',
+        requested_gpu_family=gpu_family,
         source=str(Path(source).resolve()), source_sha256=hashes, source_manifest_sha256=manifest,
         diagnostic_sha256=D.sha(__file__), support_sha256=D.sha(D.__file__),
         torch_version=str(torch.__version__), cuda_version=torch.version.cuda, python=sys.version,
@@ -387,6 +393,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', type=Path, default=ROOT)
     parser.add_argument('--device', choices=('cpu', 'cuda'), default='cpu')
+    parser.add_argument('--gpu-family',choices=('A100','GH200'),default='A100')
     parser.add_argument('--threads', type=int, default=2)
     parser.add_argument('--expected-manifest-sha256')
     parser.add_argument('--output', type=Path, required=True)
@@ -400,7 +407,7 @@ def main(argv=None):
     previous_threads = torch.get_num_threads()
     try:
         torch.set_num_threads(args.threads)
-        report = run(args.source, device=args.device, expected_manifest_sha256=args.expected_manifest_sha256,
+        report = run(args.source, device=args.device, expected_manifest_sha256=args.expected_manifest_sha256,gpu_family=args.gpu_family,
             progress=lambda row: print(json.dumps(row), flush=True),
             case_sink=lambda row: write_new_json(case_directory / f"n{row['n']}_s{row['seed']}.json", row))
     finally:

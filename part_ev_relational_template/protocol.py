@@ -20,6 +20,7 @@ SOURCE_FILES = ('scripts/run_part_ev_relational_template.py','scripts/submit_par
     'part_ev_state_compare/RELATIONAL_GRAPH_TEMPLATE_MATCHING_PLAN.md',
     'part_ev_state_compare/LOCKED_JETCLASS_COMPARISON_CONTRACT.md',
     'part_ev_state_compare/TIGRIS_FULL_WALLTIME_REQUEUE.md',
+    'part_ev_state_compare/TIGRIS_ADMISSION_FAILURES_20261215.md',
     'part_ev_state_compare/GEOMETRIC_FIELD_GRAPH_FOREST_OVERVIEW.md',
     'part_ev_state_compare/ARCHITECTURE_RESEARCH_HANDOFF.md','part_ev_relational_template/README.md',
     'part_ev_relational_template/IMPLEMENTATION_DECISIONS.md','particle_transformer/data/JetClass/JetClass_full.yaml')

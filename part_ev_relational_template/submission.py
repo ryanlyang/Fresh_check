@@ -15,7 +15,7 @@ from .continuation import production_order
 
 JOB_ID=r'[1-9][0-9]*'
 TERMINAL={'COMPLETED','FAILED','CANCELLED','TIMEOUT','OUT_OF_MEMORY','NODE_FAIL','PREEMPTED','BOOT_FAIL','DEADLINE','REVOKED'}
-REQUIRED_FILES={'part_ev_relational_template/'+name+'.py' for name in (
+REQUIRED_FILES={'part_ev_relational_template/'+name+'.py' for name in ('shape_audit',
     '__init__','config','head','relations','objective','matching','summaries','math_verification','model','oracle','fixtures','verification',
     'precision','observations','runtime','protocol','evidence','benchmark','quality','health','continuation',
     'restart','retention','engine','metrics','submission','status','diagnostics')}

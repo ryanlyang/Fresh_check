@@ -1,0 +1,183 @@
+# Tigris admission follow-up, 2026-12-15
+
+All four failed jobs were disposable GH200 benchmarks. Their summaries failed
+and the dependent dispatchers could not admit production. The older modes and
+regression evaluation/report completions concern separate campaigns. The empty
+user queue is not evidence that these four candidates completed full training.
+
+| Candidate | Failed benchmark | Observed blocker | Prospective action |
+| --- | --- | --- | --- |
+| Scalar/four-vector | 1425634 | Settled restart probe skipped | Single-GH200 bounded native-skip restart proof |
+| Particle-field | 1425642 | AMP forward v3 fails for n=3, seed 618 | Frozen-source GH200 forward diagnostic; admission stays blocked |
+| Latent forest | 1425133 | Forbidden forest tensor allocation | Shared pair-output-view audit correction already implemented |
+| Relational template | 1425650 | Forbidden replicated pair/atom-pair tensor | Port proven native-module/autograd provenance audit |
+
+No architecture, initialization, processed input, gradient, precision scope,
+optimizer/LR, batch, 1M-attempt/50-check exposure, checkpoint selection, resource
+ceiling, full-walltime policy or production continuation policy changes here.
+Old source snapshots and campaigns are retained. No remote command/job,
+environment change or independent-test access was performed by this follow-up.
+Fresh native source closures include this note and all new proof/audit modules.
+
+## Scalar/four-vector restart
+
+The original GH200 probe required twelve attempts with no AMP skips, even though
+the unchanged native scaler can skip after the fixture changes from learning to
+continuation. The already-approved SPORC revision is ported into an independent
+single-GH200 namespace, with its own versioned policy and raw proof binding.
+Production arithmetic and scaler initialization/backoff/growth are unchanged.
+
+The new benchmark path requires twelve successful updates within at most 64
+attempts in each uninterrupted/repeat/disk/resumed trial. It uses the same
+attempt-indexed synthetic sequence, splits after three successes and performs
+FP32 diagnostic validation after four successes. A skip must preserve every
+model/master parameter and Ranger moment/cache/slow weight/counter exactly,
+while the native scaler backs off and attempted/RNG/trimmer clocks advance.
+There is no manual scale reduction, clipped gradient, discarded attempt or
+replacement fixture. Production's independent skip/health limits remain intact.
+
+Source/job/science/environment/GPU-bound content-addressed numeric banks retain
+the complete model/Ranger state; typed metadata retain modes, RNG, scaler,
+counters and every attempt's independently validated health. The controller
+reopens the full raw proof and reconstructs its clocks, skip decisions, scale
+progression, exact restores, population, fixture hashes, disk/validation
+boundaries and original CE/rolling-state bounds. Missing/forged states or green
+summaries cannot admit. State/transcript storage remains bounded and the original
+overall disposable-probe ceiling still applies. CPU proofs explicitly cannot
+claim GH200 authority. The composite admission/science hash changes because it
+now binds this restart policy; the model/scientific recipe dictionaries do not.
+The legacy local probe interface remains for existing CPU fixtures, and its
+old result alone cannot satisfy the new actual benchmark admission path.
+
+## Relational allocation observation
+
+The Tigris observer was missing the native module/autograd provenance already
+used by the working SPORC observer. Local full-length reproduction shows it
+applying the strict new-head allocation bound to the retained native all-eight
+pair stem. The port observes actual
+registered native scopes, captures native-logit ancestors for backward,
+separates native/head/whole-model maxima, and uses actual autograd-node phase
+observation when Python ContextVars are not inherited. Existing checkpoint
+recorder propagation is retained. No tensor computation changes.
+
+All existing native and relational size/dtype/layout limits remain enforced;
+head allocations do not receive a shape-based native exemption. The GH200
+observer has no DDP-bucket allowance. Actual tensor metadata must be well-formed,
+operators/dtypes registered, geometry/provenance authentic, and whole maxima
+consistent. CPU full-length tests compare actual gradients/RNG exactly with the
+unaudited graph and reject oversized heads and forged native records. Existing
+SPORC execution code and admitted/failed source snapshots are unchanged.
+The failed GH200 JSON does not identify the individual allocation; corrected
+actual-GH200 observation remains mandatory. Forest likewise needs a fresh
+GH200 benchmark to establish whether its earlier prospective pair-view fix
+resolves this frozen campaign's allocation failure.
+
+The complete SPORC relational benchmark is a separate resource result: its
+measured single-allocation recommendation was about 715.5 hours against frozen
+480-hour per-allocation and aggregate ceilings. These are not GH200 timings and
+do not authorize increasing cost ceilings or dividing a requested single job.
+
+## Particle-field numerical diagnosis
+
+The supplied raw summary confirms a real failure under the frozen per-jet AMP
+forward v3 rule: the first n=3, seed-618 jet has AMP/FP32 logit L2 error
+0.00948989 against limit 0.00713327 (ratio 1.33037). AMP/FP64 agrees with that
+finding. FP32/FP64 logits agree within about 9.46e-7 maximum coordinate error;
+CE comparisons and both n=7 forward comparisons pass. Those passing comparisons
+do not excuse the failed n=3 vector or complete production admission.
+
+No tolerance, logit centering/rescaling, learned GEMM precision or native FP16
+reduced-precision reduction setting is changed. A new detached launcher runs
+the existing full-population forward localization tool on exactly one GH200,
+using the failed campaign's original source/interpreter and checking the original
+manifest. It records local operator rounded-operand witnesses, layer propagation,
+native repeats and diagnostic rounded-linear counterfactuals. The original
+native outputs are preserved and the counterfactual is labelled diagnostic.
+It requires the native reduction flag to remain True. It performs no backward,
+optimizer updates, ROOT reads, checkpoint loading or production submission.
+It records actual hardware/software versions; this is descriptive diagnosis,
+not a replacement for the frozen environment and full admission checks.
+
+After commit/push/pull, preview on Tigris (no `--submit`):
+
+```bash
+cd /home/ryreu/atlas/Fresh_check
+python3 scripts/submit_part_ev_particle_field_tigris_forward_diagnostic.py \
+  --campaign checkpoints/part_ev_particle_field/particle_field_s101_fullwalltime1 \
+  --output diagnostics/particle_field_gh200_forward_1425642_v1
+```
+
+Add `--submit` to queue exactly one 30-minute GH200 diagnostic. Reports are
+`report.json`, `cases/*.json` and `diagnostic_JOBID.out/.err` inside that fresh
+directory. Durable unknown acknowledgements and existing outputs block blind
+retries. A diagnostic completion never authorizes training or loosens any gate.
+
+## Fresh pipelines
+
+After local verification and commit/push/pull, scalar/vector and relational
+retries need new outputs, for example `scalar_vector_s101_restartproof1` and
+`relational_template_s101_nativeauditfix1`. Forest requires the earlier shared
+audit fix in a new output such as `forest_gh200_s101_pairviewfix1`. Use each
+native launcher's reviewed `--mode pipeline`: preparation, benchmark, summary
+and dependent dispatch are queued together. Native full measured production
+walltime in one allocation remains the default, conditional on all actual
+correctness, numerical, storage, restart, memory and runtime admission gates.
+No old failed campaign is edited or used as a substitute for fresh admission.
+Particle-field remains diagnostic-only until its genuine numerical failure is
+understood. New scientific/numerical exceptions require explicit review.
+
+## Local verification
+
+The existing local Python 3.10.22 / PyTorch 2.10.0+cpu / Weaver-core 0.4.17
+environment was reused. The broad combined regression passed **1,046 tests,
+with five skips**, in 2,361.09 seconds. The skipped checks require actual CUDA
+hardware (single GH200 or two A100s/NCCL), or a usable CPU Gloo transport; they
+remain unpassed remote requirements. The final audit/closure pass, after adding
+the explicit no-DDP guard, real-autograd context-loss test and frozen note,
+passed **90 tests** in 40.78 seconds. These counts overlap and are not summed.
+
+```powershell
+$triTests = @(rg --files tests `
+  -g 'test_part_ev_scalar_vector*.py' `
+  -g 'test_part_ev_relational*.py' `
+  -g 'test_part_ev_tigris*.py' `
+  -g 'test_part_ev_particle_field*diagnostic.py' `
+  -g 'test_part_ev_particle_field_forward_policy.py' `
+  -g 'test_part_ev_particle_field_forward_analysis.py' `
+  -g 'test_part_ev_particle_field_reduction_pair.py')
+& .tmp/regression-py310/Scripts/python.exe -B -m pytest -q $triTests
+
+& .tmp/regression-py310/Scripts/python.exe -B -m pytest -q `
+  tests/test_part_ev_relational_template_tigris_audit.py `
+  tests/test_part_ev_scalar_vector_launcher.py `
+  tests/test_part_ev_relational_template_launcher.py `
+  tests/test_part_ev_particle_field_launcher.py -ra
+```
+
+Coverage includes complete native CPU FP16-emulation skip/restart trials and
+independent raw-state reconstruction; actual injected overflow after disk
+restore; exact rejection of tiny changed parameters/moments on a skip; changed
+scale/growth/LR/input/RNG/counters/validation/split/profile/source; missing or
+changed raw files and all-overflow exhaustion. These are software proofs, not
+GH200 numerical qualification. Relational tests compare full-length audited
+and unaudited loss, all parameter gradients and RNG exactly; exercise real
+autograd nodes with the Python phase deliberately lost; and reject forged
+provenance, oversized heads, missing whole-model phases and DDP allowances in
+either timing arm. Diagnostic tests cover frozen source, one-GH200 requests,
+read-only preview, unknown acknowledgements/duplicate prevention, wrong
+hardware/backend rejection and non-admitting CPU execution.
+
+An initial synthetic controller fixture lacked the newly required native
+provenance metadata. Its explicitly labelled synthetic records were corrected;
+no model or bound was changed to accommodate it. Existing native API/profiler
+warnings remain descriptive and do not replace assertions. The final static
+check parses all **21 changed Python files**, verifies unchanged scientific,
+recipe and resource dictionaries for all four candidates and unchanged content
+of **23 protected model/runtime/training files**, and confirms complete native
+source lists. The scalar/vector composite hash intentionally changes to bind
+the new restart profile. Git whitespace checks pass.
+
+S1 software verification does not establish S2 live submission feasibility or
+S3 actual GH200 correctness, memory, numerical health, restart or measured full
+runtime. Those gates remain mandatory. No new full training or scientific
+performance outcome has been measured here.

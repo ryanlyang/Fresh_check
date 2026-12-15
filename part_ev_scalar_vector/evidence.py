@@ -1,4 +1,5 @@
 """Independent S3 arithmetic over authenticated raw cases, never green flags alone."""
+from pathlib import Path
 import math
 from part_ev_fullscale.protocol import digest
 from .config import SCHEMA,COUNTS,POLICY,PARITY,PLATFORM,PROFILE_SCOPES
@@ -143,27 +144,10 @@ def validate_checks(checks,spec,*,packet_root=None,job_id=None,gpu=None):
     require(learned['attempts']-skipped==16,'Actual attempted/successful learning accounting')
     require(len(losses)==16 and learned['initial_loss_mean']==sum(losses[:4])/4 and learned['final_loss_mean']==sum(losses[-4:])/4,'Raw learning losses')
     precision(learned['history'][0]['precision'],'torch.float16','candidate',spec,backward=True)
-    restart=checks['restart'];require(restart['updates']==12 and restart['full_state'] is True and len(restart['trials'])==4,'Populated twelve-update continuation')
-    require(restart['health_compared'] is True,'Actual restart health comparison')
-    start=learned['attempts'];require((restart['initial_attempt'],restart['initial_successful_updates'],restart['initial_skipped'])==(start,16,start-16),'Actual populated attempt/skip history')
-    require({r['trial'] for r in restart['trials']}=={'uninterrupted','repeat','disk','resumed'},'Separate repeat/resume verdicts')
-    for trial in restart['trials']:
-        require(trial['exact_restore'] is True and len(trial['updates'])==12,'Complete immediate restore')
-        health_check(trial['health'])
-        require(trial.get('max_tolerance_ratio',0)<=1 and trial.get('max_error',0)<=1e-4,'Original rolling state bounds')
-        require([r['attempt'] for r in trial['updates']]==list(range(start+1,start+13)),'Twelve post-learning attempted positions')
-        for update in trial['updates']:
-            require(finite(update['loss']) and update['skipped']==0 and update['lookahead']==(16+update['attempt']-start)%6
-                    and update['lr']==.001 and update['scale']==learned['history'][-1]['scale'] and hash_string(update['input_sha256']),
-                    'Raw continuation bookkeeping/health')
-    reference=next(t for t in restart['trials'] if t['trial']=='uninterrupted')['updates']
-    from .health import compare_observations
-    reference_health=next(t for t in restart['trials'] if t['trial']=='uninterrupted')['health']
-    for trial in restart['trials']:
-        compare_observations(trial['health'],reference_health)
-        for actual,expected in zip(trial['updates'],reference):
-            require(all(actual[k]==expected[k] for k in ('attempt','skipped','lookahead','scale','lr','input_sha256')),'Exact recomputed discrete state')
-            require(abs(actual['loss']-expected['loss'])<=min(2e-4,1e-4+1e-5*abs(expected['loss'])),'Original continuation CE bounds')
+    from .restart_packets import binding as restart_binding
+    from .restart_evidence import validate as validate_restart
+    validate_restart(checks['restart'],None if packet_root is None else Path(packet_root)/'probes/restart',
+        restart_binding(spec,job_id,gpu),learned,cuda_bytes=gpu['cuda_rng_state_bytes'],actual=True)
     replay=checks['stream_replay'];require(replay['real_root_stream'] is True and set(replay['splits'])=={'train','val'},'Both actual continuous ROOT streams')
     for item in replay['splits'].values():require(item['next_input_sha256']==item['reference_input_sha256'] and item['private_generator_exact'] is True and item['batch']==512 and item['workers']==2,'Actual private-stream replay')
     cont=replay['model_continuation'];require(cont['full_state'] is True and cont['exact_restore'] is True and cont['first_input_sha256']==cont['reference_input_sha256'] and cont.get('max_tolerance_ratio',0)<=1,'Actual ROOT model continuation')

@@ -1,5 +1,16 @@
 # Coupled scalar/four-vector replacement
 
+**GH200 restart follow-up (2026-12-15, job 1425634):** the old no-skip synthetic
+restart requirement is superseded for fresh benchmarks by the versioned bounded
+native-skip proof already approved for SPORC, now independently implemented for
+one GH200. It requires twelve successes within 64 attempts in all four trials,
+retains exact model/Ranger state on skips and native scaler progression, and
+independently reopens complete raw states at summary/dispatch. Production AMP
+and all original numerical/state bounds are unchanged. Missing or forged proof
+still blocks training. This changes admission authority, so prepare a fresh
+output; old frozen results cannot be relabelled. See the
+[Tigris follow-up](../part_ev_state_compare/TIGRIS_ADMISSION_FAILURES_20261215.md).
+
 **Full training walltime:** new Tigris pipelines require the complete measured
 training recommendation in one allocation, with the unchanged margin. Infeasible
 requests block admission. See [policy and guarded pending-pipeline replacement](../part_ev_state_compare/TIGRIS_FULL_WALLTIME_REQUEUE.md).

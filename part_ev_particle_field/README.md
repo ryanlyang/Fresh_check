@@ -1,5 +1,14 @@
 # Particle–field neural operator replacement
 
+**GH200 numerical follow-up (2026-12-15, job 1425642):** the AMP-gradient
+packet's n=3 forward comparison fails the existing per-jet v3 limit (ratio
+1.33037), despite passing FP32/FP64 and CE comparisons. The gate stays blocking.
+A detached, frozen-source one-GH200 forward diagnostic is available; it performs
+zero optimizer updates/backward/ROOT reads and retains native FP16 reduction
+settings. Its rounded-linear experiments are diagnostic counterfactuals, not a
+production precision change. See commands and interpretation in the
+[Tigris follow-up](../part_ev_state_compare/TIGRIS_ADMISSION_FAILURES_20261215.md).
+
 **Full training walltime:** new Tigris pipelines require the complete measured
 training recommendation in one allocation, with the unchanged margin. Infeasible
 requests block admission. See [policy and guarded pending-pipeline replacement](../part_ev_state_compare/TIGRIS_FULL_WALLTIME_REQUEUE.md).

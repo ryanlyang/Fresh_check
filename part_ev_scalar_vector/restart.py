@@ -176,8 +176,11 @@ def restore(row,model,opt,scaler,authority,*,apply_rng=True,cuda_bytes=None):
         compare(modes(model),row['modes'],exact=True)
     return deepcopy(row['state'])
 
-def probe(model,opt,scaler,device,directory,*,learning=None):
+def probe(model,opt,scaler,device,directory,*,learning=None,proof_binding=None):
     """Populated full Ranger/RNG trials with a diagnostic validation boundary."""
+    if proof_binding is not None:
+        from .restart_probe import run
+        return run(model,opt,scaler,device,directory,learning,proof_binding=proof_binding)
     from part_ev_screen.data import batch_fingerprint
     from part_ev_screen.precision import model_precision
     directory=Path(directory);directory.mkdir(parents=True,exist_ok=True)

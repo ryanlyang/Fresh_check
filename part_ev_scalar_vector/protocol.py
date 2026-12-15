@@ -9,7 +9,7 @@ import sys
 import sysconfig
 from part_ev_fullscale.protocol import digest, file_sha256 as sha, read_json as read
 from part_ev_fullscale.protocol import write_json, file_lock
-from .config import (SCHEMA,SCIENCE,COUNTS,TASK,PLATFORM,POLICY,PARITY,AMP_GRADIENT_POLICY,
+from .config import (SCHEMA,SCIENCE,COUNTS,TASK,PLATFORM,POLICY,PARITY,AMP_GRADIENT_POLICY,RESTART_PROBE_POLICY,
                      recipe,science_hash,budget)
 
 SOURCE_PACKAGES = ('part_ev_scalar_vector','part_ev_fullscale','part_ev_state_compare',
@@ -20,6 +20,7 @@ SOURCE_FILES = ('scripts/run_part_ev_scalar_vector.py','scripts/submit_part_ev_s
     'part_ev_state_compare/COUPLED_SCALAR_VECTOR_BACKBONE_PLAN.md',
     'part_ev_state_compare/LOCKED_JETCLASS_COMPARISON_CONTRACT.md',
     'part_ev_state_compare/TIGRIS_FULL_WALLTIME_REQUEUE.md',
+    'part_ev_state_compare/TIGRIS_ADMISSION_FAILURES_20261215.md',
     'part_ev_state_compare/GEOMETRIC_FIELD_GRAPH_FOREST_OVERVIEW.md',
     'part_ev_state_compare/ARCHITECTURE_RESEARCH_HANDOFF.md','part_ev_scalar_vector/README.md',
     'part_ev_scalar_vector/IMPLEMENTATION_DECISIONS.md','part_ev_scalar_vector_sporc/AMP_GRADIENT_ADMISSION_REVIEW.md',
@@ -162,6 +163,7 @@ def prepare(output):
         science=SCIENCE,science_sha256=science_hash(),parameters=COUNTS,tasks=[TASK],
         recipes={'ranger_full_v1':recipe()},policy=POLICY,parity=PARITY,resources=PLATFORM,
         amp_gradient_policy=AMP_GRADIENT_POLICY,amp_gradient_fixtures=amp_fixtures(),
+        restart_probe_policy=RESTART_PROBE_POLICY,
         environment=env,inventory=data,data_contents=contents,data_contents_sha256=digest(contents),
         data_config_sha256=sha(DATA_CONFIG),model_inventories=inventories,buffer_inventories=buffers,
         linear_inventories=linears,initial_parameter_sha256=initial,cpu_math=mathematical,
@@ -174,6 +176,7 @@ def load(output,*,worker=False,environment=True):
         science=SCIENCE,science_sha256=science_hash(),parameters=COUNTS,tasks=[TASK],
         recipes={'ranger_full_v1':recipe()},policy=POLICY,parity=PARITY,resources=PLATFORM,
         amp_gradient_policy=AMP_GRADIENT_POLICY,amp_gradient_fixtures=amp_fixtures(),
+        restart_probe_policy=RESTART_PROBE_POLICY,
         authorizes_training=False)
     if any(row.get(k)!=v for k,v in fixed.items()):raise ValueError('Prepared scalar/vector contract changed')
     if digest(row['data_contents'])!=row['data_contents_sha256']:

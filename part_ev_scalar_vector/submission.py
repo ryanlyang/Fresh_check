@@ -15,7 +15,7 @@ from .continuation import production_order
 
 JOB_ID=r'[1-9][0-9]*'
 TERMINAL={'COMPLETED','FAILED','CANCELLED','TIMEOUT','OUT_OF_MEMORY','NODE_FAIL','PREEMPTED','BOOT_FAIL','DEADLINE','REVOKED'}
-REQUIRED_FILES={'part_ev_scalar_vector/'+name+'.py' for name in (
+REQUIRED_FILES={'part_ev_scalar_vector/'+name+'.py' for name in ('restart_policy','restart_packets','restart_probe','restart_evidence',
     '__init__','config','geometry','norm','attention','block','model','oracle','fixtures','verification','amp_policy','amp_verification','frozen_route',
     'precision','observations','runtime','protocol','evidence','benchmark','quality','health','continuation',
     'restart','retention','engine','metrics','submission','status','diagnostics')}

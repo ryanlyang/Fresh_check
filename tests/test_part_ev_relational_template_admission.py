@@ -39,6 +39,13 @@ def synthetic_controller():
             row['shapes']['forward'].update(directions=[[batch,n,32]],masses=[[batch,n]],powers=[[batch,2,5,n]],moments=[[10,4,9,9]],
                 quadratic=[[batch,10,4]],relation_gradient=[[batch,10,n,9]],summaries=[[batch,10,8,42]],objectives=[[batch,10,12]],
                 pool=[[batch,10,32]],correction=[[batch,10],[batch,10,64]])
+            row['native_shapes']=[[batch,n]]
+            row['native_largest']['forward']=dict(elements=batch*128*n*n,shape=[batch,128,n,n],operator='aten.zeros.default',
+                dtype=dtype,provenance='registered_native_module',module='mod.pair_embed',batch=batch,particles=n)
+            for record in row['native_largest'].values():record.update(batch=batch,particles=n)
+            for phase in set(row['largest'])|set(row['native_largest']):
+                maximum=max([bank[phase] for bank in (row['largest'],row['native_largest']) if phase in bank],key=lambda w:w['elements'])
+                row['whole_model_largest'][phase]={k:deepcopy(maximum[k]) for k in ('elements','shape','operator','dtype')}
         for p in ('forward','backward','recompute'):
             row['kernels'].setdefault(p,{})
             for d in ('torch.float16','torch.float32','torch.float64'):row['kernels'][p]['SYNTHETIC_TEST_ONLY->'+d]=1

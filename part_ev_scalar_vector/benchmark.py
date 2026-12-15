@@ -472,7 +472,9 @@ def run(output,spec,launch,device,runtime):
         checks['execution']=V.execution(device);checks['failure_detection']=V.failures(device)
         checks['overflow']=V.overflow(device)
         model,opt,scaler,checks['learning']=V.learning(device)
-        checks['restart']=S.probe(model,opt,scaler,device,output/'probes/restart',learning=checks['learning'])
+        from .restart_packets import binding as restart_binding
+        checks['restart']=S.probe(model,opt,scaler,device,output/'probes/restart',learning=checks['learning'],
+            proof_binding=restart_binding(spec,evidence['job_id'],runtime['gpu']))
         del model,opt,scaler;gc.collect();torch.cuda.empty_cache()
         checks['stream_replay']=stream_replay(spec,device,output)
         checks['retention']=transaction_probe(output);checks['submission']=submission_probe(output);checks['profile']=D.profile(device)

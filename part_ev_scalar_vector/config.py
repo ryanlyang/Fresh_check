@@ -2,6 +2,7 @@
 from copy import deepcopy
 from part_ev_fullscale.protocol import RECIPE, digest
 from .amp_policy import PROFILE as AMP_GRADIENT_POLICY
+from .restart_policy import PROFILE as RESTART_PROBE_POLICY
 
 SCHEMA = 'part_ev_scalar_vector_v2'
 CLASSES = ['QCD','Hbb','Hcc','Hgg','H4q','Hqql','Zqq','Wqq','Tbqq','Tbl']
@@ -47,7 +48,8 @@ def recipe():
 
 def science_hash():
     return digest(dict(science=SCIENCE,counts=COUNTS,task=TASK,recipe=recipe(),
-                       parity=PARITY,policy=POLICY,amp_gradient_policy=AMP_GRADIENT_POLICY))
+                       parity=PARITY,policy=POLICY,amp_gradient_policy=AMP_GRADIENT_POLICY,
+                       restart_probe_policy=RESTART_PROBE_POLICY))
 
 def production_bytes(parameters=COUNTS['candidate']):
     return (4*(8*parameters+2*2**20)+3*(24*parameters+16*2**20)+5000000*48

@@ -1,5 +1,15 @@
 # Relational graph-template pathway
 
+**GH200 allocation-audit follow-up (2026-12-15, job 1425650):** Tigris now uses
+the native module/autograd provenance already established on SPORC. It separates
+the retained native pair stem and its backward ancestors from the unchanged
+strict relational-head bound; whole-model maxima remain reconstructed. Actual
+autograd-node observation also preserves backward phases across thread hops.
+No DDP-storage exemption is introduced for the single GPU, and no model, dtype,
+gradient or tolerance change is made. Fresh source/output and actual GH200
+admission are still required. See the
+[Tigris follow-up](../part_ev_state_compare/TIGRIS_ADMISSION_FAILURES_20261215.md).
+
 **Full training walltime:** new Tigris pipelines require the complete measured
 training recommendation in one allocation, with the unchanged margin. Infeasible
 requests block admission. See [policy and guarded pending-pipeline replacement](../part_ev_state_compare/TIGRIS_FULL_WALLTIME_REQUEUE.md).
