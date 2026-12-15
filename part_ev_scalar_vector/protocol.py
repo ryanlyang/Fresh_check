@@ -19,6 +19,7 @@ SOURCE_FILES = ('scripts/run_part_ev_scalar_vector.py','scripts/submit_part_ev_s
     'sbatch/run_part_ev_scalar_vector.sh','sbatch/submit_part_ev_scalar_vector.sh',
     'part_ev_state_compare/COUPLED_SCALAR_VECTOR_BACKBONE_PLAN.md',
     'part_ev_state_compare/LOCKED_JETCLASS_COMPARISON_CONTRACT.md',
+    'part_ev_state_compare/TIGRIS_FULL_WALLTIME_REQUEUE.md',
     'part_ev_state_compare/GEOMETRIC_FIELD_GRAPH_FOREST_OVERVIEW.md',
     'part_ev_state_compare/ARCHITECTURE_RESEARCH_HANDOFF.md','part_ev_scalar_vector/README.md',
     'part_ev_scalar_vector/IMPLEMENTATION_DECISIONS.md','part_ev_scalar_vector_sporc/AMP_GRADIENT_ADMISSION_REVIEW.md',
@@ -105,6 +106,8 @@ def load_launch(output,*,worker=False):
         raise ValueError('Scalar/vector launch/location/authority changed')
     if 'allocation_limit_hours' in row and (type(row['allocation_limit_hours']) is not int or row['allocation_limit_hours']<1):
         raise ValueError('Invalid reviewed per-allocation ceiling')
+    if type(row.get('single_training_allocation',False)) is not bool:
+        raise ValueError('Invalid reviewed single-training-allocation choice')
     if worker:
         verify_host(row)
         if Path(__file__).resolve().parents[1]!=output/'source':

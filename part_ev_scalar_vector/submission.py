@@ -46,6 +46,11 @@ def request(output,launch,phase,*,dependency=None,plan=None,script=None):
     if train or phase=='evaluate':
         if plan is None or plan.get('authorizes_training') is not True or plan.get('tasks')!=[TASK]:
             raise ValueError('Unadmitted production request')
+        if train and launch.get('single_training_allocation',False):
+            rec=plan['recommendation']
+            if (phase!='train' or rec.get('segments')!=1 or rec.get('continuation_attempt_boundaries')!=[0,1000000]
+                    or not isinstance(rec.get('train_allocations_minutes'),list) or len(rec['train_allocations_minutes'])!=1):
+                raise ValueError('Full-walltime production authority forbids segmented or incomplete requests')
         if train and plan['recommendation'].get('train_allocations_minutes'):
             if phase not in production_order(plan):raise ValueError('Undeclared train segment')
             index=0 if phase=='train' else int(phase[-3:])
@@ -103,7 +108,7 @@ def allocation_limit(launch):
     """S2 bound for later planning; scheduler test-only still checks each real request."""
     fields=dict(x.split('=',1) for x in command(['scontrol','show','partition','tigris','-o']).split() if '=' in x)
     if fields.get('State')!='UP':raise ValueError('Tigris partition is not UP')
-    declared=launch['allocation_limit_hours'];value=fields.get('MaxTime','')
+    declared=launch['allocation_limit_hours'] or launch['max_train_hours'];value=fields.get('MaxTime','')
     if value=='UNLIMITED':return declared
     match=re.fullmatch(r'(?:(\d+)-)?(\d+):(\d+):(\d+)',value)
     if not match:raise ValueError('Unknown live allocation limit')

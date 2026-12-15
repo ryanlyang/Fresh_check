@@ -33,16 +33,18 @@ def test_requests_have_one_gpu_no_extra_controls_and_cpu_summary(tmp_path,launch
     with pytest.raises(ValueError):S.request(tmp_path,launch,'benchmark',dependency='afterok:1;bad')
 
 
-def test_new_launch_defaults_to_five_days_independently_of_aggregate_cost(monkeypatch,tmp_path):
+def test_new_launch_defaults_to_full_allocation_independently_of_aggregate_cost(monkeypatch,tmp_path):
     monkeypatch.setattr(CLI,'ROOT',tmp_path)
     output=tmp_path/'checkpoints/part_ev_particle_field/five_day_candidate'
     args=CLI.parse(['--mode','pipeline','--reviewed','--output',str(output)])
     proposal=CLI.proposal(args,inspect_environment=False)
-    assert args.allocation_hours==120 and proposal['allocation_limit_hours']==120
+    assert args.allocation_hours is None and proposal['allocation_limit_hours'] is None
+    assert proposal['single_training_allocation'] is True
     assert proposal['max_train_hours']==480 and proposal['auto_production'] is True
     args=CLI.parse(['--mode','plan','--output',str(output),'--max-train-hours','600'])
     proposal=CLI.proposal(args,inspect_environment=False)
-    assert proposal['allocation_limit_hours']==120 and proposal['max_train_hours']==600
+    assert proposal['allocation_limit_hours'] is None and proposal['max_train_hours']==600
+    assert proposal['single_training_allocation'] is True
 
 
 def test_per_job_five_day_ceiling_is_enforced_without_truncating_work(tmp_path,launch):
@@ -175,7 +177,8 @@ def test_plan_is_read_only_and_does_not_need_torch(tmp_path):
         '--mode','plan','--output',str(output)],text=True,capture_output=True)
     assert result.returncode==0,result.stderr
     assert 'Read-only' in result.stdout and not output.exists()
-    assert '"requested_allocation_limit_hours": 120' in result.stdout
+    assert '"requested_allocation_limit_hours": null' in result.stdout
+    assert '"single_training_allocation": true' in result.stdout
     assert '"aggregate_train_cost_limit_hours": 480' in result.stdout
     code='import sys; from part_ev_particle_field import protocol,submission,evidence; assert "torch" not in sys.modules'
     result=subprocess.run([os.sys.executable,'-B','-c',code],cwd=root,text=True,capture_output=True)

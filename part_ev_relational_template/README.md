@@ -1,5 +1,9 @@
 # Relational graph-template pathway
 
+**Full training walltime:** new Tigris pipelines require the complete measured
+training recommendation in one allocation, with the unchanged margin. Infeasible
+requests block admission. See [policy and guarded pending-pipeline replacement](../part_ev_state_compare/TIGRIS_FULL_WALLTIME_REQUEUE.md).
+
 Independent implementation of [the frozen plan](../part_ev_state_compare/RELATIONAL_GRAPH_TEMPLATE_MATCHING_PLAN.md) and [comparison contract](../part_ev_state_compare/LOCKED_JETCLASS_COMPARISON_CONTRACT.md). This is a late addition to the full all-eight layerwise State-EV reference. No existing campaign is imported as admission evidence.
 
 The native model executes once. Aligned post-trim features and contextual states supply four observed relations. Each of ten class hypotheses uses eight foreground atoms and bounded background, with one coupling paying both node and relation costs. The finite computation is eight proximal updates of 32 attached log sweeps. Complete background moments, distinct-source pairs, within-atom dispersion, finite mass terms, conditional summaries and independent-retrieval contrast are retained. Added parameters: **30,771 / 24 tensors**; total: **2,358,233 / 309 tensors**.
@@ -37,9 +41,9 @@ OUT="$PWD/checkpoints/part_ev_relational_template/relational_gh200_s101_v1"
 "$PY" -B scripts/submit_part_ev_relational_template.py --mode review --output "$OUT"
 ```
 
-The pipeline queues `prepare -> benchmark -> summary -> dispatch` together. Summary runs after any benchmark termination and fails if evidence is incomplete. The already queued dispatcher independently reconstructs raw evidence and authenticates owned accounting before submitting exactly one candidate chain: training (or bounded serial continuations), completion gate, evaluation, reporting. No second manual command is needed after admission. There is no native/unary full training task.
+The pipeline queues `prepare -> benchmark -> summary -> dispatch` together. Summary runs after any benchmark termination and fails if evidence is incomplete. The already queued dispatcher independently reconstructs raw evidence and authenticates owned accounting before submitting exactly one candidate chain: training (or explicitly selected bounded continuations), completion gate, evaluation, reporting. No second manual command is needed after admission. There is no native/unary full training task.
 
-Measured requests must fit actual live limits; they are never truncated. By default the preflight resolves the smaller live partition limit and reviewed aggregate ceiling, preferring one allocation. An explicit `--allocation-hours 120` caps each allocation at five days. The reviewed aggregate ceiling defaults to 480 hours; neither value asserts feasibility. At most eight planned continuations are allowed. Unexpected terminal recovery remains reviewed.
+Measured requests must fit actual live limits; they are never truncated. New pipelines require the full measured schedule in one allocation, with unchanged safety margins. Preflight resolves the smaller live partition limit and reviewed aggregate ceiling (normally 480 hours). An explicit allocation cap does not permit shortening or splitting the request: infeasible full work blocks admission. At most eight planned continuations remain available only with an explicit initial `--allow-bounded-continuation` choice. Existing frozen policies and reviewed terminal recovery remain unchanged.
 
 ```bash
 # After reviewing terminal accounting and committed full state:

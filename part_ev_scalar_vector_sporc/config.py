@@ -1,10 +1,12 @@
 """Same architecture/optimization exposure; separately declared distributed execution."""
 from copy import deepcopy
-from part_ev_scalar_vector.config import SCIENCE as MODEL_SCIENCE, COUNTS, PARITY, MINUTES, DEFAULT_ALLOCATION_HOURS
+from part_ev_scalar_vector.config import SCIENCE as MODEL_SCIENCE, COUNTS, PARITY, MINUTES
 from part_ev_scalar_vector.config import POLICY as BASE_POLICY, recipe as source_recipe, production_bytes
 from part_ev_fullscale.protocol import digest
 from part_ev_scalar_vector.config import AMP_GRADIENT_POLICY
 from .restart_policy import PROFILE as RESTART_PROBE_POLICY
+
+DEFAULT_ALLOCATION_HOURS=120  # Preserve this port's policy independently of new Tigris defaults.
 
 SCHEMA='part_ev_scalar_vector_sporc_v3'
 TASK=dict(architecture='candidate',run_id='COUPLED_SCALAR_VECTOR_SPORC_RANGER',seed=101,recipe='ranger_full_v1')

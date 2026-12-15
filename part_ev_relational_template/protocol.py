@@ -19,6 +19,7 @@ SOURCE_FILES = ('scripts/run_part_ev_relational_template.py','scripts/submit_par
     'sbatch/run_part_ev_relational_template.sh','sbatch/submit_part_ev_relational_template.sh',
     'part_ev_state_compare/RELATIONAL_GRAPH_TEMPLATE_MATCHING_PLAN.md',
     'part_ev_state_compare/LOCKED_JETCLASS_COMPARISON_CONTRACT.md',
+    'part_ev_state_compare/TIGRIS_FULL_WALLTIME_REQUEUE.md',
     'part_ev_state_compare/GEOMETRIC_FIELD_GRAPH_FOREST_OVERVIEW.md',
     'part_ev_state_compare/ARCHITECTURE_RESEARCH_HANDOFF.md','part_ev_relational_template/README.md',
     'part_ev_relational_template/IMPLEMENTATION_DECISIONS.md','particle_transformer/data/JetClass/JetClass_full.yaml')
@@ -121,6 +122,8 @@ def load_launch(output,*,worker=False):
         raise ValueError('Relational-template launch/location/authority changed')
     if 'allocation_limit_hours' in row and (type(row['allocation_limit_hours']) is not int or row['allocation_limit_hours']<1):
         raise ValueError('Invalid reviewed per-allocation ceiling')
+    if type(row.get('single_training_allocation',False)) is not bool:
+        raise ValueError('Invalid reviewed single-training-allocation choice')
     if worker:
         verify_host(row)
         if Path(__file__).resolve().parents[1]!=output/'source':

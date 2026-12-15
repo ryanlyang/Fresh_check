@@ -39,7 +39,7 @@ PARITY=dict(math_rtol=1e-8,math_atol=1e-10,math_gradient_rtol=1e-7,math_gradient
     gradcheck_eps=1e-6,gradcheck_rtol=1e-3,gradcheck_atol=1e-5,
     directional_steps=[1e-4,1e-5,1e-6],cancellation='rounded_operands_absolute_summand_envelope_v1')
 MINUTES=dict(prepare=120,benchmark=330,summary=15,dispatch=30,complete=30,report=60)
-DEFAULT_ALLOCATION_HOURS=120
+DEFAULT_ALLOCATION_HOURS=None
 PROFILE_SCOPES={'particle_field.geometry','particle_field.basis','particle_field.measures',
     'particle_field.analysis','particle_field.filter','particle_field.return','particle_field.local',
     'particle_field.normalization','particle_field.block','particle_field.ffn','particle_field.readout',

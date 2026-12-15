@@ -34,7 +34,7 @@ PARITY = dict(math_rtol=1e-8,math_atol=1e-10,math_gradient_rtol=1e-7,math_gradie
     restart_absolute=1e-4,restart_atol=1e-5,restart_rtol=1e-4,
     loss_absolute=2e-4,loss_atol=1e-4,loss_rtol=1e-5)
 MINUTES = dict(prepare=120,benchmark=330,summary=15,dispatch=30,complete=30,report=60)
-DEFAULT_ALLOCATION_HOURS = 120  # Five-day ceiling per future allocation, independent of total cost.
+DEFAULT_ALLOCATION_HOURS = None  # Resolve live/reviewed ceiling; new launches require one full allocation.
 PROFILE_SCOPES={'scalar_vector.block','scalar_vector.attention','scalar_vector.vector_linear','scalar_vector.scalar_norm',
     'scalar_vector.vector_norm','scalar_vector.scalar_projection','scalar_vector.logits','scalar_vector.softmax',
     'scalar_vector.value_sums','scalar_vector.ffn','scalar_vector.readout','scalar_vector.recompute','backward','optimizer'}

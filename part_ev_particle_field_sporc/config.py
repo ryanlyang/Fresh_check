@@ -1,10 +1,12 @@
 """Same architecture/optimization exposure; separately declared distributed execution."""
 from copy import deepcopy
-from part_ev_particle_field.config import SCIENCE as MODEL_SCIENCE, COUNTS, PARITY, MINUTES, DEFAULT_ALLOCATION_HOURS
+from part_ev_particle_field.config import SCIENCE as MODEL_SCIENCE, COUNTS, PARITY, MINUTES
 from part_ev_particle_field.config import POLICY as BASE_POLICY, recipe as source_recipe, production_bytes
 from part_ev_fullscale.protocol import digest
 from part_ev_particle_field.amp_policy import PROFILE as AMP_GRADIENT_POLICY
 from part_ev_particle_field.forward_policy import PROFILE as AMP_FORWARD_POLICY
+
+DEFAULT_ALLOCATION_HOURS=120  # Preserve this port's policy independently of new Tigris defaults.
 
 SCHEMA='part_ev_particle_field_sporc_v3'
 TASK=dict(architecture='candidate',run_id='PARTICLE_FIELD_OPERATOR_SPORC_RANGER',seed=101,recipe='ranger_full_v1')

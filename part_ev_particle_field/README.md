@@ -1,5 +1,9 @@
 # Particle–field neural operator replacement
 
+**Full training walltime:** new Tigris pipelines require the complete measured
+training recommendation in one allocation, with the unchanged margin. Infeasible
+requests block admission. See [policy and guarded pending-pipeline replacement](../part_ev_state_compare/TIGRIS_FULL_WALLTIME_REQUEUE.md).
+
 Implements the primary design in
 [`PARTICLE_FIELD_NEURAL_OPERATOR_PLAN.md`](../part_ev_state_compare/PARTICLE_FIELD_NEURAL_OPERATOR_PLAN.md)
 under the locked JetClass comparison contract. This is an independent package
@@ -103,7 +107,7 @@ Actual full training and actual complete evaluation occur at S4/S5 respectively.
 The initial submission includes **prepare -> benchmark -> summary -> dispatch**.
 After admission, the already-queued dispatcher independently reconstructs raw
 proof and owned completed Slurm allocations, then submits exactly one fresh
-candidate trajectory: **train (or bounded serial continuations) -> complete ->
+candidate trajectory: **train (or explicitly selected bounded continuations) -> complete ->
 evaluate -> report**. There is no second manual dispatch command in that workflow.
 Missing/failed raw proof or accounting blocks production even with a green saved
 summary or Slurm `COMPLETED` label.
@@ -132,7 +136,7 @@ evpf_output=checkpoints/part_ev_particle_field/particle_field_s101_v1
 "$evpf_python" scripts/submit_part_ev_particle_field.py \
   --mode plan --platform tigris --output "$evpf_output"
 "$evpf_python" scripts/submit_part_ev_particle_field.py \
-  --mode pipeline --platform tigris --reviewed --allocation-hours 120 \
+  --mode pipeline --platform tigris --reviewed \
   --output "$evpf_output"
 "$evpf_python" scripts/submit_part_ev_particle_field.py \
   --mode review --output "$evpf_output"
@@ -143,11 +147,13 @@ evpf_output=checkpoints/part_ev_particle_field/particle_field_s101_v1
 Defaults use account `reu-aisocial`, partition `tigris`, one GH200, 12 CPUs,
 128 GiB host memory, two workers and four compute threads for GPU phases. S2
 verifies actual limits and existing environment compatibility; no installation
-or environment modification is performed. The default five-day allocation cap
-is separate from the declared 480/24-hour training/evaluation cost ceilings.
-These are reviewed request limits, not measured runtime predictions or current
-site limits. Measured requests can be shorter; longer full training needs the
-tested bounded continuation policy. Infeasibility fails admission.
+or environment modification is performed. New pipelines require the full measured
+training request in one allocation, including the unchanged margin; the live and
+reviewed ceilings must both fit. The 480/24-hour training/evaluation ceilings
+are limits, not runtime predictions or established site limits. There is no
+shortened or segmented fallback. The existing finite chain requires an explicit
+initial `--allow-bounded-continuation` choice. Existing frozen policies and
+complete-state recovery remain unchanged. Infeasibility fails admission.
 
 ## Recovery, identity and storage
 
