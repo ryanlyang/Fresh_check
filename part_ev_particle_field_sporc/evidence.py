@@ -6,6 +6,7 @@ from part_ev_particle_field.config import PROFILE_SCOPES
 from .config import SCHEMA,PLATFORM,COUNTS,POLICY,DDP_GRADIENT_CASES
 from .continuation import recommend
 from .memory_evidence import validate as memory_trace
+from .loader_evidence import validate_group,validate_shutdown
 from part_ev_particle_field import amp_policy as A,forward_policy as F
 
 CHECKS={'independent','gradients','failures','learning','restart','stream_replay','actual_model_continuation','profile','metrics','software'}
@@ -156,6 +157,30 @@ def host(records):
         if type(r.get('memory.max')) is int and type(r.get('memory.peak')) is int:peak=max(peak,r['memory.peak'])
     require(peak<.90*128*2**30,'Complete joint host high-water bound')
 
+def validate_loader_evidence(row):
+    """Summary and dispatch require new real lifecycle proofs, never the diagnostic."""
+    for rank,p in enumerate(row['checks']['stream_replay']):
+        for split in ('train','val'):
+            rows=p['splits'][split]['loader_shutdown']
+            require(isinstance(rows,list) and len(rows)==2,'Both fresh replay loader shutdowns')
+            for proof in rows:
+                if split=='val' and rank==1:require(proof is None,'Peer must not own a validation loader')
+                else:validate_shutdown(proof,1 if split=='train' else 2)
+    for rank,p in enumerate(row['checks']['actual_model_continuation']):
+        rows=p['loader_shutdown']
+        require(isinstance(rows,list) and len(rows)==2,'Uninterrupted and resumed loader shutdowns')
+        for proof in rows:validate_group(proof,rank)
+    margin=max(900,row['models']['candidate']['io']['restart_seconds'])
+    for m in row['models'].values():
+        rows=m['loader_shutdown']
+        require(isinstance(rows,list) and len(rows)==2,'Both timing-arm loader shutdown ranks')
+        for rank,proof in enumerate(rows):
+            validate_group(proof,rank)
+            require(sum(r['seconds'] for r in proof.values())<=margin,'Measured cleanup exceeds existing shutdown allowance')
+    rows=row['models']['candidate']['replay_timing']['loader_shutdown']
+    require(isinstance(rows,list) and len(rows)==2,'Both replay-timing loader shutdown ranks')
+    for rank,proof in enumerate(rows):validate_group(proof,rank)
+
 def validate(row,spec,launch,*,packet_root=None):
     from part_ev_fullscale.protocol import digest
     require(row.get('content_hash')==digest({k:v for k,v in row.items() if k!='content_hash'}),'Raw proof checksum')
@@ -170,6 +195,7 @@ def validate(row,spec,launch,*,packet_root=None):
         and 'A100' in gpu['name'] and gpu['capability']==[8,0] and positive(gpu['total_memory']) and gpu['cuda_rng_state_bytes']>0,'Actual two-A100 execution')
     validate_checks(row['checks'],spec,packet_root=packet_root,job_id=row['job_id'],gpu=gpu)
     require(set(row['models'])=={'control','candidate'},'Both disposable timing arms')
+    validate_loader_evidence(row)
     ranks(row['memory']);require(all(r['host'].get('samples',0)>0 for r in row['memory']),'Continuous host sampling required')
     host([r['host'] for r in row['memory']])
     require(len(row['verification_memory'])==2,'Both verification memory peaks')

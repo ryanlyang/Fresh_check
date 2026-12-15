@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import numpy as np
 import torch
 from part_ev_fullscale.checkpoint import atomic_torch_save,trusted_load
-from part_ev_fullscale.data import build_loader,shutdown_loader
+from .loaders import build_loader,shutdown_loaders
 from part_ev_screen.data import batch_fingerprint,finite_validation_loader
 from part_ev_screen.precision import model_precision
 from .population import empty_counts,add_counts,count_scope,counts_from
@@ -62,26 +62,32 @@ def create(ctx):
             precision=precision,first_batch_sha256=first_hash,first_fetch_seconds=first_fetch,health_samples=health)
 
     def stream_replay(spec,device,rank,world):
-        loaders=[];result={}
+        loaders={};result={}
         try:
             for split in ('train','val'):
-                def check():
+                def first():
                     settings=dict(rank=rank,world_size=world,workers=1) if split=='train' else dict(workers=2)
                     batch=256 if split=='train' else 512
-                    a,_=build_loader(split,spec['inventory'],batch,seed=101,**settings);loaders.append(a);first=iter(a)
-                    hashes=[batch_fingerprint(next(first)) for _ in range(3)];gen=a.generator.get_state().clone()
-                    shutdown_loader(loaders.pop())
-                    b,_=build_loader(split,spec['inventory'],batch,seed=101,**settings);loaders.append(b);second=iter(b)
-                    for _ in range(2):next(second)
-                    observed=batch_fingerprint(next(second));S.compare(b.generator.get_state(),gen,exact=True)
-                    shutdown_loader(loaders.pop())
+                    a,_=build_loader(split,spec['inventory'],batch,seed=101,**settings);loaders[split]=a;iterator=iter(a)
+                    hashes=[batch_fingerprint(next(iterator)) for _ in range(3)]
+                    return hashes,a.generator.get_state().clone()
+                hashes,gen=R.all_call(first,world) if split=='train' else R.root_call(first,rank,world)
+                closed_first=shutdown_loaders(loaders,R,world);loaders.clear()
+                def second():
+                    settings=dict(rank=rank,world_size=world,workers=1) if split=='train' else dict(workers=2)
+                    batch=256 if split=='train' else 512
+                    b,_=build_loader(split,spec['inventory'],batch,seed=101,**settings);loaders[split]=b;iterator=iter(b)
+                    for _ in range(2):next(iterator)
+                    observed=batch_fingerprint(next(iterator));S.compare(b.generator.get_state(),gen,exact=True)
                     if observed!=hashes[2]:raise ValueError('Distributed raw ROOT cursor replay differs')
                     return dict(passed=True,replayed=2,next_input_sha256=observed,reference_input_sha256=hashes[2],
                         private_generator_exact=True,batch=batch,workers=settings['workers'])
-                result[split]=R.all_call(check,world) if split=='train' else R.root_call(check,rank,world)
+                row=R.all_call(second,world) if split=='train' else R.root_call(second,rank,world)
+                closed_second=shutdown_loaders(loaders,R,world);loaders.clear()
+                result[split]=dict(row,loader_shutdown=[closed_first.get(split),closed_second.get(split)])
             return dict(passed=True,rank=rank,world_size=world,real_root_stream=True,splits=result)
         finally:
-            for loader in loaders:shutdown_loader(loader)
+            shutdown_loaders(loaders,R,world)
 
     def fixed(kind,rank,world):
         raw=R.fixed_batch(512,128)
@@ -233,30 +239,33 @@ def create(ctx):
                     finite=R.root_call(lambda:finite_file(base,spec,output,device),rank,world)
             observed=dict(rank=rank,**trace.finish())
             peak=dict(rank=rank,allocated=observed['final']['peak_allocated'],reserved=observed['final']['peak_reserved'],host=memory())
-            return dict(arm=arm,parameters=cfg.COUNTS[arm],initial_parameter_sha256=initial,cold_start_seconds=getattr(R,'ENTRY_SECONDS',0)+cold_seconds+max(R.gather(timing['first_fetch_seconds'],world)),
+            result=dict(arm=arm,parameters=cfg.COUNTS[arm],initial_parameter_sha256=initial,cold_start_seconds=getattr(R,'ENTRY_SECONDS',0)+cold_seconds+max(R.gather(timing['first_fetch_seconds'],world)),
                 training=R.gather(timing,world),stress=R.gather(stress,world),validation=validation,inference=inf,
                 io=io,finite_file=finite,pathological=R.gather(pathological,world),memory=R.gather(peak,world),
                 memory_trace=R.gather(observed,world),freed_live_bytes=R.gather(freed,world),replay_timing=replay_timing(ctx,spec,device,rank,world) if arm=='candidate' else None)
         finally:
-            for loader in loaders.values():shutdown_loader(loader)
-            if base is not None:ctx.model.close(base)
-            del base;gc.collect();torch.cuda.empty_cache()
+            try:closed=shutdown_loaders(loaders,R,world)
+            finally:
+                if base is not None:ctx.model.close(base)
+                del base;gc.collect();torch.cuda.empty_cache()
+        result['loader_shutdown']=R.gather(closed,world)
+        return result
 
     return SimpleNamespace(measure=measure,stream_replay=stream_replay,
         inference=inference,io_probe=io_probe,finite_file=finite_file,profile=profile,run_arm=run_arm)
 
 
 def replay_timing(ctx,spec,device,rank,world):
-    R=ctx.runtime;result={}
+    R=ctx.runtime;result={};closed={}
     for split in ('train','val'):
         holders={}
         def make():
             opts=dict(rank=rank,world_size=world,workers=1) if split=='train' else dict(workers=2)
             holders['loader'],_=build_loader(split,spec['inventory'],256 if split=='train' else 512,seed=101,**opts)
             holders['iterator']=iter(holders['loader'])
-        if split=='train':R.all_call(make,world)
-        else:R.root_call(make,rank,world)
         try:
+            if split=='train':R.all_call(make,world)
+            else:R.root_call(make,rank,world)
             R.replay(holders.get('iterator'),20,device,rank,world,root_only=split=='val')
             windows=[]
             for count in (64,128,64):
@@ -265,8 +274,8 @@ def replay_timing(ctx,spec,device,rank,world):
                 windows.append(dict(batches=count,seconds=max(R.gather(time.monotonic()-start,world))))
             result[split+'_windows']=windows;result[split+'_seconds_per_batch']=max(r['seconds']/r['batches'] for r in windows)
         finally:
-            if split=='train':R.all_call(lambda:shutdown_loader(holders['loader']),world)
-            else:R.root_call(lambda:shutdown_loader(holders['loader']),rank,world)
+            closed.update(shutdown_loaders({split:holders['loader']} if 'loader' in holders else {},R,world))
+    result['loader_shutdown']=R.gather(closed,world)
     return result
 
 
@@ -274,7 +283,7 @@ def real_boundary(ctx,spec,output,device,rank,world,*,audit_health=True):
     """Actual train/validation private-loader replay across a populated DDP save."""
     R=ctx.runtime;S=ctx.restart;E=ctx.engine;loaders={};holders={};base=None
     auth={'probe':'actual_sporc_root_train_val_v1'}
-    state=E.initial_state();state['probe_validation_batches']=0
+    state=E.initial_state();state['probe_validation_batches']=0;cleanups=[]
     def make():
         loaders['train'],_=R.all_call(lambda:build_loader('train',spec['inventory'],256,rank=rank,world_size=world,workers=1,seed=101),world)
         holders['train']=iter(loaders['train'])
@@ -303,7 +312,7 @@ def real_boundary(ctx,spec,output,device,rank,world,*,audit_health=True):
             rows.append(dict(input_sha256=batch_fingerprint(raw),**{k:row[k] for k in ('loss','skipped','lookahead','scale','growth_tracker','learning_rate')}))
         return rows,val_hash
     def close():
-        for loader in loaders.values():shutdown_loader(loader)
+        cleanups.append(shutdown_loaders(loaders,R,world))
         loaders.clear();holders.clear()
     try:
         base,model,opt,scaler=R.fresh('candidate',device,world);make();R.seed_everything(101+rank)
@@ -327,12 +336,13 @@ def real_boundary(ctx,spec,output,device,rank,world,*,audit_health=True):
             if any(a[k]!=b[k] for k in ('input_sha256','skipped','lookahead','scale','growth_tracker','learning_rate')):raise ValueError('ROOT discrete continuation changed')
             if abs(a['loss']-b['loss'])>min(2e-4,1e-4+1e-5*abs(b['loss'])):raise ValueError('ROOT continuation CE bound')
         if actual_val!=reference_val:raise ValueError('Actual ROOT validation cursor changed')
-        return dict(passed=True,rank=rank,world_size=world,updates=3,full_state=True,exact_restore=True,validation_boundary=True,
+        result=dict(passed=True,rank=rank,world_size=world,updates=3,full_state=True,exact_restore=True,validation_boundary=True,
             validation_batches=1,validation_input_sha256=actual_val,reference_validation_input_sha256=reference_val,
             first_input_sha256=actual[0]['input_sha256'],reference_input_sha256=reference[0]['input_sha256'],
             health_compared=audit_health,actual_health=observed['rank_states'][rank]['last_health'],
-            reference_health=expected['rank_states'][rank]['last_health'],**errors)
+            reference_health=expected['rank_states'][rank]['last_health'],loader_shutdown=cleanups,**errors)
     finally:close()
+    return result
 
 
 def software_probe(ctx,output):

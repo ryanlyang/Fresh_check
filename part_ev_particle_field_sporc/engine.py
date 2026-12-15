@@ -14,7 +14,7 @@ import numpy as np
 import torch
 from part_ev_fullscale.checkpoint import atomic_torch_save,trusted_load
 from part_ev_fullscale.optimizer import optimizer_metadata
-from part_ev_fullscale.data import build_loader,shutdown_loader
+from .loaders import build_loader,shutdown_loaders
 from part_ev_screen.data import finite_validation_loader
 from part_ev_screen.precision import model_precision
 from part_ev_particle_field.engine import load_selected
@@ -25,6 +25,18 @@ from part_ev_frontier_sporc.memory_lifecycle import Phase
 
 
 from . import protocol as P
+
+
+def close_training_loaders(loaders,runtime,rank,world,run,spec):
+    """A teardown failure must also block a post-budget completion audit."""
+    try:
+        rows=shutdown_loaders(loaders,runtime,world)
+    except Exception as error:
+        message=type(error).__name__+': '+str(error)
+        runtime.root_call(lambda:P.write(Path(run)/'loader_failure.json',P.hashed(dict(
+            production_sha256=spec['content_hash'],error=message,requires_review=True))),rank,world)
+        raise
+    return rows
 
 
 def continuation_record(output,state,spec,*,replay_seconds=None):
@@ -126,6 +138,7 @@ def create(ctx):
 
     def audit_training(output,spec):
         run=P.run_directory(output);done=P.checked(run/'training_complete.json')
+        if (run/'loader_failure.json').exists():raise ValueError('Loader shutdown failure requires review')
         if done.get('complete') is not True or done.get('task')!=TASK or done.get('production_sha256')!=spec['content_hash']:
             raise ValueError('Wrong completion authority')
         store=CheckpointStore(run,spec['content_hash']);row=store.load();state=row['state']
@@ -157,6 +170,7 @@ def create(ctx):
         with ExitStack() as guard:
             R.root_call(lambda:guard.enter_context(P.file_lock(run/'.training.lock',blocking=False)) and None,rank,world)
             if R.root_call(lambda:(run/'health_failure.json').exists(),rank,world):raise ValueError('Numerical health failure requires review')
+            if R.root_call(lambda:(run/'loader_failure.json').exists(),rank,world):raise ValueError('Loader shutdown failure requires review')
             if R.root_call(lambda:(run/'training_complete.json').exists(),rank,world):
                 R.root_call(lambda:audit_training(output,spec),rank,world);return
             base,model,opt,scaler=R.fresh('candidate',device,world)
@@ -276,7 +290,7 @@ def create(ctx):
                         save(store,base,opt,scaler,state,spec,loaders,rank,world)
                         if rank==0 and result['diagnostics']:R.log('mechanism',step=state['step'],observations=result['diagnostics'])
             finally:
-                for loader in loaders.values():shutdown_loader(loader)
+                close_training_loaders(loaders,R,rank,world,run,spec)
     def initial_state():
         return dict(step=0,successful_updates=0,amp_skipped_steps=0,validated_checks=0,
             train_batches_consumed=0,validation_batches_consumed=0,phase='train',checks=[],

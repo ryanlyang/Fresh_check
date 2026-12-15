@@ -1,5 +1,76 @@
 # Particle-field replacement on SPORC
 
+**Cooperative shutdown integration (2026-12-14):** supplied diagnostic job
+`22229821`, output `diagnostics/particle_field_loader_22227083_v2`, completed
+two clean cycles on each A100 rank. Its cooperative mode matched the preserved
+training prefixes from job `22227261` exactly and matched the failed benchmark's
+GPU configuration. It performed zero model updates and opened no independent
+test data. This supports the retirement mechanism; it neither identifies the
+low-level SIGABRT cause nor admits production.
+
+Fresh SPORC particle-field campaigns now use `loaders.py` for all continuous
+benchmark, replay, model-restart and production streams. Active loading delegates
+to the native dataset with the same public DataLoader settings, generator,
+batching, sharding and worker seeds. Only final cleanup sets the stop event,
+drains bounded outstanding prefetch through the raw iterator, observes every
+worker's exhaustion, and invokes native shutdown. Those discarded batches enter
+no model, metrics or committed cursor. Both rank-local training and root-only
+validation loaders close on each rank's main thread through coordinated error
+handling. Every worker must exit zero and the pin-memory thread must stop;
+worker errors, excess draining and changed private generators still fail.
+
+Raw benchmark evidence now includes both fresh stream-replay shutdowns, both
+model-restart lifetimes, both arms' primary loaders and candidate replay timing.
+Summary and the already-queued dispatcher independently reconstruct worker,
+prefetch, generator, thread and rank ownership checks. Measured primary cleanup
+must fit the existing shutdown allowance; runtime formulas and margins are not
+reduced. A production cleanup failure leaves `loader_failure.json`, blocking
+automatic completion/evaluation and re-entry even if the last checkpoint already
+contains the full update budget. Its cause requires review; do not delete it to
+bypass the gate. A clean coordinated stop still saves the existing complete
+restart state before teardown and exits through the original recovery protocol.
+
+The fresh-retry commands below explicitly request **one full measured training
+allocation**, matching the scalar/vector and relational setup options. Admission
+must fit the full million attempts, all checks, I/O and margins inside the live
+and reviewed limits; it fails rather than shortening or splitting that request.
+Actual requested minutes come from the benchmark, not a fixed 480-hour request.
+The numerical/scientific recipe, aggregate ceiling, checkpoint cadence and
+recovery rules are unchanged. Old frozen sources/campaigns remain untouched;
+the diagnostic itself is never accepted as benchmark admission. Use fresh output
+`particle_field_2a100_s101_cooperativefix1` after committing/pushing/pulling.
+Full A100/NCCL benchmark, summary and dispatch admission remain pending.
+
+Local integration verification: **172 passed, one unavailable Gloo-transport
+skip**, 12 upstream warnings, in 438.26 seconds. Generated ROOT tests compare
+20 complete native/cooperative batches per stream, private generators and parent
+Torch RNG. A reduced CPU model's populated native/cooperative checkpoint payloads
+match exactly, including Ranger, scaler, RNG, modes and both loader cursors;
+both execute their uninterrupted/resumed validation-boundary checks. Full-model
+CPU learning/continuation, malformed-cleanup rejection, durable failure blocking,
+frozen source closure, read-only planning and idempotent full-walltime dispatch
+also pass. The scientific configuration hash remains
+`f1741fc9006790296a647376d1c709438caab44d2c682c439ca70bd3170cae5c`.
+This local run does not exercise Linux SIGCHLD, CUDA pinning or actual NCCL;
+the earlier A100 diagnostic does not replace a fresh integrated benchmark.
+The combined command used the existing environment:
+
+```powershell
+.tmp/regression-py310/Scripts/python.exe -B -m pytest -q `
+  tests/test_part_ev_particle_field_sporc_loaders.py `
+  tests/test_part_ev_particle_field_single_allocation.py `
+  tests/test_part_ev_particle_field_sporc_benchmark.py `
+  tests/test_part_ev_particle_field_loader_diagnostic.py `
+  tests/test_part_ev_particle_field_sporc_launcher.py `
+  tests/test_part_ev_particle_field_sporc_continuation.py `
+  tests/test_part_ev_particle_field_sporc_runtime.py `
+  tests/test_part_ev_particle_field_sporc_wrappers.py `
+  tests/test_part_ev_particle_field_sporc_distributed.py `
+  tests/test_part_ev_particle_field_sporc_precision.py `
+  tests/test_part_ev_particle_field_sporc_health.py `
+  tests/test_part_ev_particle_field_sporc_gradient_fixtures.py
+```
+
 **Loader diagnostic follow-up (job 22227261):** `main_thread_close` failed
 after 9m48s. Rank 1's replay-training worker returned exit code `-6` (SIGABRT)
 from cleanup; rank 0's corresponding worker and both ranks' retained workers
@@ -9,7 +80,7 @@ insufficient. No model/optimizer updates occurred. The supplied MaxRSS does not
 establish an OOM cause. Keep the failed `particle_field_loader_22227083_v1`
 directory and original benchmark unchanged.
 
-The next isolated hypothesis is **cooperative iterator retirement**, available
+The next isolated hypothesis at that stage was **cooperative iterator retirement**, available
 as diagnostic mode `cooperative`. It reconstructs a diagnostic loader from the
 same native iterable dataset and copies batch size, worker count, spawn context,
 collation, pinning, persistence, prefetch, timeout, worker initialization,
@@ -26,8 +97,9 @@ signals and incomplete exhaustion are never suppressed or marked successful.
 This tests quiescence before shutdown using the
 [PyTorch iterable-worker exhaustion protocol](https://github.com/pytorch/pytorch/blob/main/torch/utils/data/_utils/worker.py).
 It does not establish the low-level cause of SIGABRT or prove a production fix.
-**Production loading, replay and training code remain unchanged.** The wrapper
-exists only in the frozen diagnostic worker. Both complete native replay cycles
+**At diagnostic creation, production loading, replay and training were left
+unchanged.** Its wrapper exists in the frozen diagnostic worker; the subsequently
+qualified integration is described above. Both complete native replay cycles
 and retained primary streams are preserved. Selected training-prefix hashes,
 consumed count and private-generator hash must match the failed v1 records on
 both ranks. Fresh cycles must also match each other for train and validation.
@@ -41,10 +113,11 @@ before validation replay or the second cycle. Original modes retain their
 15-minute requests. Two A100s, eight CPUs and 128G memory are unchanged; this
 standalone request does not change any production resource policy. The existing
 interpreter/environment and frozen train/validation inputs are reused, with
-zero model updates and no independent-test access. Actual A100 outcome is pending.
+zero model updates and no independent-test access. The subsequent A100 outcome
+is recorded above; full benchmark admission remains pending.
 
-After committing/pushing/pulling the four worker/launcher/README/test updates, use
-fresh output v2 (omit `--submit` for a read-only proposal/baseline check):
+Historical v2 diagnostic invocation (already completed as `22229821`; retain
+these outputs rather than resubmitting into v2):
 
 ```bash
 /home/ryreu/miniconda3/envs/part_ev_screen_sporc/bin/python \
@@ -84,8 +157,8 @@ or establish the allocation's aggregate peak. An
 has similar symptoms, but does not establish the same cause here. Worker errors
 must not be suppressed.
 
-An isolated, **unverified on A100** loader diagnostic now tests cleanup ownership
-without changing production code. It authenticates the failed frozen source,
+A historical isolated loader diagnostic tested cleanup ownership without
+changing production code. It authenticates the failed frozen source,
 environment and prepared train/validation inventory; creates the native spawned,
 persistent, pinned loaders (train 256/one worker per rank, validation 512/two
 workers on root); and repeats the 20/64/128/64 replay batches twice. Equivalent
@@ -288,10 +361,12 @@ git pull --ff-only
 pf_sporc_python=/home/ryreu/miniconda3/envs/part_ev_screen_sporc/bin/python
 "$pf_sporc_python" scripts/submit_part_ev_particle_field_sporc.py \
   --mode plan --platform sporc \
-  --output checkpoints/part_ev_particle_field_sporc/particle_field_2a100_s101_observerfix1
+  --single-training-allocation --allocation-hours 480 \
+  --output checkpoints/part_ev_particle_field_sporc/particle_field_2a100_s101_cooperativefix1
 "$pf_sporc_python" scripts/submit_part_ev_particle_field_sporc.py \
-  --mode pipeline --platform sporc --reviewed --allocation-hours 120 \
-  --output checkpoints/part_ev_particle_field_sporc/particle_field_2a100_s101_observerfix1
+  --mode pipeline --platform sporc --reviewed \
+  --single-training-allocation --allocation-hours 480 \
+  --output checkpoints/part_ev_particle_field_sporc/particle_field_2a100_s101_cooperativefix1
 ```
 
 Defaults: account `reu-aisocial`, partition `tier3`, existing interpreter
@@ -302,26 +377,29 @@ Preflight must verify these against the actual installation and account.
 
 The initial command queues `prepare -> benchmark -> summary -> dispatch`.
 After admission, dispatch automatically submits exactly one candidate training
-trajectory (one allocation or its measured bounded continuation chain), then
+trajectory (one full measured allocation with the commands above), then
 `complete -> evaluate -> report`. A second dispatch command is unnecessary.
 The native reference is a disposable benchmark arm, not another full training.
 
-`--allocation-hours 120` caps each job at five days. Measured requests can be
-shorter; work is never truncated to fit. The separate default aggregate training
-ceiling is 480 projected training wall-hours with two allocated GPUs. If measured full training, replay, checkpoint and safety
-costs cannot fit the authorized ceiling and bounded chain, admission fails.
+`--allocation-hours 480` is a reviewed per-job ceiling, further limited by the
+live partition/account/QoS. With `--single-training-allocation`, no segmented
+fallback is permitted. The separate aggregate ceiling remains 480 projected
+training wall-hours with two allocated GPUs. If the full schedule cannot fit,
+admission fails. For compatibility, omitting the explicit single-allocation
+option retains the original 120-hour default and bounded-chain planner; existing
+frozen launches are not rewritten. Use the explicit options above for this retry.
 
 ## Progress and recovery
 
 ```bash
 pf_sporc_python=/home/ryreu/miniconda3/envs/part_ev_screen_sporc/bin/python
 "$pf_sporc_python" scripts/submit_part_ev_particle_field_sporc.py --mode status \
-  --output checkpoints/part_ev_particle_field_sporc/particle_field_2a100_s101_observerfix1
+  --output checkpoints/part_ev_particle_field_sporc/particle_field_2a100_s101_cooperativefix1
 "$pf_sporc_python" scripts/submit_part_ev_particle_field_sporc.py --mode review \
-  --output checkpoints/part_ev_particle_field_sporc/particle_field_2a100_s101_observerfix1
+  --output checkpoints/part_ev_particle_field_sporc/particle_field_2a100_s101_cooperativefix1
 # Only after an unexpected interruption, with all old chain jobs terminal:
 "$pf_sporc_python" scripts/submit_part_ev_particle_field_sporc.py --mode resume --reviewed \
-  --output checkpoints/part_ev_particle_field_sporc/particle_field_2a100_s101_observerfix1
+  --output checkpoints/part_ev_particle_field_sporc/particle_field_2a100_s101_cooperativefix1
 ```
 
 Training commits a complete restart every 1,000 attempted updates, before and

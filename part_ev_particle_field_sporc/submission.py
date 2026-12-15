@@ -15,7 +15,7 @@ from .continuation import production_order
 
 JOB_ID=r'[1-9][0-9]*'
 TERMINAL={'COMPLETED','FAILED','CANCELLED','TIMEOUT','OUT_OF_MEMORY','NODE_FAIL','PREEMPTED','BOOT_FAIL','DEADLINE','REVOKED'}
-REQUIRED_FILES={'part_ev_particle_field_sporc/'+name+'.py' for name in ('__init__','context','config','precision','model','runtime','protocol','evidence','memory_evidence','benchmark','verification','population','restart','retention','engine','submission','status','continuation')}
+REQUIRED_FILES={'part_ev_particle_field_sporc/'+name+'.py' for name in ('__init__','context','config','precision','model','runtime','protocol','evidence','memory_evidence','benchmark','verification','population','restart','retention','engine','submission','status','continuation','loaders','loader_evidence')}
 REQUIRED_FILES|={'part_ev_particle_field/'+name+'.py' for name in ('amp_policy','amp_verification','forward_policy','forward_verification','frozen_route')}
 
 
@@ -46,6 +46,11 @@ def request(output,launch,phase,*,dependency=None,plan=None,script=None):
     if train or phase=='evaluate':
         if plan is None or plan.get('authorizes_training') is not True or plan.get('tasks')!=[TASK]:
             raise ValueError('Unadmitted production request')
+        if train and launch.get('single_training_allocation',False):
+            rec=plan['recommendation']
+            if (phase!='train' or rec.get('segments')!=1 or rec.get('continuation_attempt_boundaries')!=[0,1000000]
+                    or not isinstance(rec.get('train_allocations_minutes'),list) or len(rec['train_allocations_minutes'])!=1):
+                raise ValueError('Single-allocation policy forbids segmented or incomplete training requests')
         if train and plan['recommendation'].get('train_allocations_minutes'):
             if phase not in production_order(plan):raise ValueError('Undeclared train segment')
             index=0 if phase=='train' else int(phase[-3:])
