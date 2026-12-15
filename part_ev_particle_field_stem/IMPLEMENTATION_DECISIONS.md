@@ -1,0 +1,96 @@
+# Tigris stem-FP32 implementation record
+
+User approval covers only the exact stem precision exception. Independent
+source/output authority preserves original Tigris/SPORC behavior. Mathematical
+components are explicit shared imports. The model factory reuses the original
+private initializer and original parameter/buffer objects; persistent classes
+scope the two stem linears without additional initialization/RNG draws. FP32
+and FP64 evaluation mathematics is unchanged. Other 75 scalar maps remain AMP.
+
+Pipeline modules derive from the existing particle-field implementation, with
+independent namespace/schema/task/job/stop identities. All original substantive
+gates and cost policies remain. Additional bindings encode the precision
+manifest, fresh numerical seeds and named actual GEMM evidence. Runtime/engine,
+completion/evaluation and full-walltime controls are preserved. No existing
+campaign/source snapshot or environment is edited.
+
+## Verification and limits
+
+The existing Python 3.10.22 / PyTorch 2.10.0+cpu / Weaver-core 0.4.17 environment
+was reused. No environment was installed or modified.
+
+The combined independent-family and original/SPORC regression passed **283
+tests, with two actual-GH200 tests skipped**, in 390.56 seconds. Five upstream
+TorchScript/CPU-pinned-memory warnings were reported. The final profile and
+template-guard pass passed **27 tests** in 7.62 seconds (two upstream warnings).
+Those counts overlap and are not added. The final pass covers the additional
+launch-manifest rejection case and corrected identity normalization in the
+template comparison; no production implementation changed after the main run.
+
+```powershell
+$stemTests = @(rg --files tests -g 'test_part_ev_particle_field_stem*.py')
+& .tmp/regression-py310/Scripts/python.exe -B -m pytest -q $stemTests `
+  tests/test_part_ev_particle_field_model.py `
+  tests/test_part_ev_particle_field_forward_policy.py `
+  tests/test_part_ev_particle_field_sporc_runtime.py `
+  tests/test_part_ev_particle_field_sporc_precision.py -ra
+
+& .tmp/regression-py310/Scripts/python.exe -B -m pytest -q `
+  tests/test_part_ev_particle_field_stem_template_guards.py `
+  tests/test_part_ev_particle_field_stem_profile.py -ra
+```
+
+Coverage includes initial tensor-byte/inventory identity, exact FP32 and FP64
+values/all parameter/input gradients/RNG against the original, actual CPU AMP
+scope observation, all 77 named scalar GEMMs and 72 checkpointed recomputation
+GEMMs, exact GELUs, wrong/extra/missing precision evidence, original-model and
+SPORC-profile rejection, full raw forward/CE/gradient-bank reconstruction,
+forged/resealed proofs, native Ranger learning/overflow, exact serialization and
+twelve-update continuation, generated toy ROOT/private-loader continuation,
+validation/selection/prediction transactions, completion/evaluation rejection,
+full measured single-allocation planning, fake-Slurm duplicate/unknown handling,
+real local Bash wrappers and a fully frozen source-only subprocess that imports
+every required module and builds the model without the live checkout. Toy and
+synthetic controller records do not constitute JetClass or hardware evidence.
+
+Template guards compare inherited runtime, benchmark, verification, evidence,
+continuation, retention, metric and selected training/submission functions with
+the original AST after normalizing only namespace/job/stop and checkpoint-profile
+identities. Shared mathematical code is imported directly. This supplements,
+rather than replaces, executed numerical/transaction tests. All previously
+tracked source files, including original Tigris and SPORC code, remain unchanged.
+
+An initial inherited frozen-launch fixture omitted the newly mandatory training
+precision manifest. That labelled fixture was corrected; the actual load gate
+was kept strict. The template test initially needed to include retention's class
+definition and normalize the intentionally changed checkpoint precision identity;
+these testing-harness corrections did not change candidate behavior or bounds.
+
+## Numerical finding retained
+
+The frozen prospective CPU-emulation population contains **one failing jet**:
+n=3, input seed 8713, first jet, input SHA256
+`ca26155d8c6b8bf7da23c752d057850641741cc6e34466ff67003b1949d44658`.
+Its maximum AMP/FP32 per-jet ratio is **1.029228927814448**, also failing against
+independent FP64. All sixteen cases/32 jets were collected and all required
+small-case strict FP32/FP64 checks passed. Both original cotangent and CE
+derivative cases have complete passing AMP/FP32/FP64 banks for all 227 parameters.
+The failure remains in raw packets/summary; independent reconstruction rejects
+production. Software tests deliberately accept collection of a numerical failure
+while proving it cannot admit training. No scope, fixture seed, tolerance,
+backend or optimizer was retuned after obtaining these outputs.
+
+CPU FP16 emulation does not establish the GH200 outcome. The earlier GH200
+four-way development diagnostic supports the proposed scope on its existing
+fixtures; it is not prospective qualification on these new seeds and cannot
+waive this failure or any other gate. The actual GH200 benchmark must qualify
+all new fixtures, gradients, full-shape/restart/stream/health and measured cost.
+Any actual failure blocks summary/automatic production.
+
+S1 software is implemented and locally verified, with the CPU numerical limit
+above explicitly retained. S2 actual remote preflight and S3 fresh preparation/
+GH200 admission remain pending. S4/S5 rejection software is verified; full
+training and evaluation have not occurred. No remote checks, job submission,
+cancellation, campaign mutation, independent-test access or classification
+performance result is part of this implementation. No additional full control
+training is authorized.
