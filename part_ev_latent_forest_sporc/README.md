@@ -1,8 +1,37 @@
 # Latent-forest connectivity on SPORC: two A100s
 
+**Allocation-audit correction, 2026-12-15 (job `22231589`):** the first audited
+real-data update in `actual_model_continuation` was rejected before Ranger
+stepped. Both ranks raised `Forbidden forest tensor allocation`; no timing arms
+were recorded. Full-model CPU reproduction with three 128-constituent jets shows
+the missing provenance: the native pair output's `aten.view.default` reshape to
+`[24,128,128]` occurs after its module hooks close. The audit wrongly charged its
+393,216 elements against the forest-only bound of 262,144 in that fixture.
+Smaller previous fixtures hid this gap. This is an engineering audit failure,
+not a scientific training result.
+
+The shared forest audit now records only the exact native pair-output view:
+it binds the actual output object, eight-head source/result layouts, exact
+operator, same dtype and verified shared storage. Clones, detached aliases,
+head/recompute operations and arbitrary shape matches do not qualify. Typed
+view witnesses are mandatory in independently reconstructed admission evidence;
+all original size, dtype, gradient and numerical limits remain unchanged.
+Future allocation errors also retain the phase, operator, shape, dtype, bound
+and rejection reason. No mathematical operation or training recipe changes.
+This affects future snapshots on both platforms; existing frozen campaigns,
+including queued Tigris jobs, keep their original sources.
+
+The stderr's earlier `terminate called without an active exception` messages
+remain a separate loader-health concern; this correction neither identifies
+their cause nor suppresses them. Full A100/NCCL benchmark admission remains
+pending. After committing/pushing/pulling, use fresh output
+`forest_2a100_s101_pairviewfix1`; never edit or reuse the failed v1 campaign.
+Full measured production walltime in one allocation remains the default.
+See [verification details](IMPLEMENTATION_DECISIONS.md).
+
 Independent execution port of the [latent-forest candidate](../part_ev_latent_forest/README.md)
 and its [scientific plan](../part_ev_state_compare/LATENT_FOREST_CONNECTIVITY_PLAN.md).
-The queued Tigris implementation, frozen campaigns and environments are unchanged.
+Existing queued Tigris snapshots, frozen campaigns and environments are unchanged.
 The exact forest model, oracle, equations, 23 new tensors/56,228 new parameters,
 2,383,690 total parameters, initialization, FP16/FP32/FP64 scopes and numerical
 tolerances are shared with Tigris. This package does not replace forest dependence
@@ -29,7 +58,8 @@ No additional full control is queued; benchmark arms are disposable.
 suite passed 118 tests with two A100-only skips. A further optional CPU Gloo
 integration check is skipped because this installed build cannot create a Gloo
 transport device; it did not exercise a distributed model. Actual A100/NCCL
-execution has not been run for this port. S1 is software verification; S2 checks the actual existing SPORC
+admission has not passed for this correction; the failed first benchmark is
+described above. S1 is software verification; S2 checks the actual existing SPORC
 environment, source, quota/free storage and live scheduler initial requests before
 submission. S3 requires complete preparation/benchmark correctness, rank agreement,
 precision, learning/restart, numerical health, transient capacity and measured
@@ -68,11 +98,11 @@ git pull --ff-only
 
 python3 scripts/submit_part_ev_latent_forest_sporc.py \
   --mode plan --platform sporc \
-  --output checkpoints/part_ev_latent_forest_sporc/forest_2a100_s101_v1
+  --output checkpoints/part_ev_latent_forest_sporc/forest_2a100_s101_pairviewfix1
 
 python3 scripts/submit_part_ev_latent_forest_sporc.py \
   --mode pipeline --platform sporc --reviewed \
-  --output checkpoints/part_ev_latent_forest_sporc/forest_2a100_s101_v1
+  --output checkpoints/part_ev_latent_forest_sporc/forest_2a100_s101_pairviewfix1
 ```
 
 The initial CPU launcher can use system Python; frozen workers use the recorded
@@ -80,9 +110,9 @@ existing interpreter. Read-only monitoring:
 
 ```bash
 python3 scripts/submit_part_ev_latent_forest_sporc.py --mode review \
-  --output checkpoints/part_ev_latent_forest_sporc/forest_2a100_s101_v1
+  --output checkpoints/part_ev_latent_forest_sporc/forest_2a100_s101_pairviewfix1
 python3 scripts/submit_part_ev_latent_forest_sporc.py --mode status \
-  --output checkpoints/part_ev_latent_forest_sporc/forest_2a100_s101_v1
+  --output checkpoints/part_ev_latent_forest_sporc/forest_2a100_s101_pairviewfix1
 squeue --me -o '%.18i %.40j %.12T %.12l %R'
 ```
 

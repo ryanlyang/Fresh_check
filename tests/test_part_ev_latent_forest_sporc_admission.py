@@ -33,6 +33,8 @@ def distributed_controller(synthetic_controller):
             row['native_largest']['forward']=dict(elements=b*128*n*n,shape=[b,128,n,n],operator='aten.zeros.default',
                 dtype=row['expected_activation_dtype'],provenance='registered_native_module',module='mod.pair_embed',batch=b,particles=n)
             for w in row['native_largest'].values():w.update(batch=b,particles=n)
+            for view in row['native_pair_views']:
+                view.update(batch=b,particles=n,source_shape=[b,8,n,n],shape=[b*8,n,n],elements=b*8*n*n)
             for key in set(row['largest'])|set(row['native_largest']):
                 values=[r[key] for r in (row['largest'],row['native_largest']) if key in r]
                 largest=max(values,key=lambda w:w['elements'])

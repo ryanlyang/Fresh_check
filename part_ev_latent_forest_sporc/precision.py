@@ -31,7 +31,7 @@ def audit_precision(model,*,expected_dtype,gradient_buckets=()):
     names={id(m.weight):n for n,m in modules.items() if isinstance(m,nn.Linear)}
     row=dict(passed=False,candidate=candidate,expected_activation_dtype=str(expected_dtype),parameter_dtypes=['torch.float32'],
         observed_activations={},gelus={},sensitive={},shapes={},kernels={},factor_operations={},largest={},gradient_buckets=list(gradient_buckets),gradient_storage={},
-        shape_accounting=shape_audit.POLICY,native_shapes=[],native_largest={},whole_model_largest={})
+        shape_accounting=shape_audit.POLICY,native_shapes=[],native_largest={},whole_model_largest={},native_pair_views=[])
     native=shape_audit.NativeProvenance(model);handles=[];last=[None]
     def record(name,value):
         row['observed_activations'].setdefault(observed_phase(),{})[name]=str(value.dtype);last[0]=name
@@ -61,7 +61,7 @@ def audit_precision(model,*,expected_dtype,gradient_buckets=()):
                     bank=row['gradient_storage'].setdefault(phase,{})
                     bank[key]=bank.get(key,0)+1
                     continue
-                origin=native.classify(phase)
+                origin=native.classify(phase,operator=func,args=args,result=value)
                 target=row['native_largest'] if origin is not None else row['largest']
                 if origin is not None:
                     if value.numel()>shape_audit.native_bound(origin['batch'],origin['particles']):raise ValueError('Native layout bound exceeded')
@@ -81,7 +81,7 @@ def audit_precision(model,*,expected_dtype,gradient_buckets=()):
         with Linears(),Kernels():yield row
         row['sensitive']={p:{k:sorted(v) for k,v in fields.items()} for p,fields in row['sensitive'].items()}
         row['shapes']={p:{k:[list(s) for s in sorted(v)] for k,v in fields.items()} for p,fields in row['shapes'].items()}
-        row['native_shapes']=[list(s) for s in sorted(native.shapes)];row['passed']=True
+        row['native_shapes']=[list(s) for s in sorted(native.shapes)];row['native_pair_views']=list(native.pair_views);row['passed']=True
         validate(row,str(expected_dtype),candidate=candidate,inventory=set(modules),backward=bool(row['kernels'].get('backward')))
     finally:
         native.close()
@@ -121,7 +121,10 @@ def validate(row,expected,*,candidate,inventory=None,backward=False):
             statistics={(b,6) for b,n in geometries},pool={(b,64) for b,n in geometries})
         if any(set(map(tuple,shapes.get(k,[])))!=s for k,s in required.items()):raise ValueError('Incomplete forest shape inventory')
         bound=max(512*512,max(max(b*n*n,b*n*128,b*238) for b,n in geometries))
-        if any(not shape_audit.valid_tensor(w) or w['elements']>bound for w in row['largest'].values()):raise ValueError('Forbidden forest tensor allocation')
+        for phase,witness in row['largest'].items():
+            reason=shape_audit.tensor_issue(witness)
+            if reason is not None or witness['elements']>bound:
+                raise ValueError('Forbidden forest tensor allocation: '+str(dict(witness,phase=phase,bound=bound,reason=reason or 'above_forest_bound')))
         shape_audit.validate(row,geometries)
         phases=('forward','recompute') if backward else ('forward',)
         for phase in phases:

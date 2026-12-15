@@ -41,6 +41,8 @@ def synthetic_controller():
             row['shapes']['forward']=shapes
             row['native_shapes']=[[batch,n]]
             for records in row['native_largest'].values():records.update(batch=batch,particles=n)
+            for view in row['native_pair_views']:
+                view.update(batch=batch,particles=n,source_shape=[batch,8,n,n],shape=[batch*8,n,n],elements=batch*8*n*n)
         for phase in ('forward','backward','recompute'):
             row['kernels'].setdefault(phase,{})
             for dtype0 in (('torch.float64',) if phase=='recompute' else ('torch.float16','torch.float32','torch.float64')):

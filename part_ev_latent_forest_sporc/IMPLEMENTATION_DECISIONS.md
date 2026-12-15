@@ -1,5 +1,54 @@
 # SPORC forest port: decisions and verification
 
+## 2026-12-15: native pair-output view provenance
+
+User-supplied benchmark `22231589` reached the first real-data audited
+continuation update, then both ranks rejected a tensor before Ranger stepped.
+The stderr did not retain the rejected witness. Full-model CPU reproduction
+with B=3, N=128 produces the same guard error: `aten.view.default`, FP32,
+`[24,128,128]`, 393,216 elements. The view belongs to the native pair encoder's
+eight-head output; module hooks have already closed when the backbone calls
+`.view(-1,N,N)`. It had been charged against the unchanged forest bound of
+262,144 in that fixture. This deterministic gap also applies at the actual
+B=256, N=128 layout; no measured A100 allocation witness is invented here.
+
+The shared auditor classifies only this exact native output object's shape/dtype/
+storage-preserving `aten.view.default`. Its typed raw witness binds source and
+result layouts, geometry, source identity and verified storage alias. The
+source-bound observer computes those checks; the controller reconstructs their
+required metadata, exact geometry coverage and whole/native/forest maxima.
+The provenance policy is explicitly v2. Original size bounds, dtype gates and
+backward/recompute checks are retained. Error messages now retain rejected
+witnesses and bounds. No tensor computation changes, generic head alias waiver
+or new DDP exemption is introduced. Synthetic controller fixtures carry explicit
+view geometry and remain labelled synthetic, not measured hardware evidence.
+
+Targeted verification: **110 passed**, 13 upstream warnings, 66.50 seconds.
+Tests execute old scope logic to reproduce rejection, both full CPU models'
+corrected traces, and exact audited versus unaudited values, all gradients,
+populated Ranger/scaler/model state, module modes and RNG. They reject missing/
+forged view metadata and oversized head records. Actual tensor tests reject
+clones, detached aliases, head/recompute contexts, other operators, wrong
+layouts, dtypes and storage. Full A100/NCCL admission remains pending for fresh
+source/output. Loader termination messages in the failed stderr remain a
+separate unresolved concern. No loader changes, remote commands, jobs,
+campaign changes or environment changes were made.
+
+Full native/SPORC forest regression: **361 passed, five availability skips**,
+35 upstream warnings, 298.96 seconds. The skips cover actual GH200/A100 checks
+and this Windows wheel's unavailable Gloo transport; none supplies remote
+admission. This includes source closure, mathematical/oracle and gradient
+checks, precision observation, generated ROOT continuation, populated restarts,
+transaction/completion/evaluation rejection, storage, scheduler fixtures and
+full-allocation dispatch policies. Both scientific hashes and 46 protected
+implementation files outside the audit remain byte-identical to the pre-change
+record. Command in the existing local environment:
+
+```powershell
+$forestTestFiles = @(rg --files tests -g 'test_part_ev_latent_forest*.py')
+& .tmp/regression-py310/Scripts/python.exe -B -m pytest -q $forestTestFiles
+```
+
 This independent namespace is authorized by the user's request for two A100s.
 The complete original forest plan/contract and local implementation were reviewed;
 no architecture, precision or tolerance change is introduced. The port shares the

@@ -6,7 +6,21 @@ under the [locked comparison contract](../part_ev_state_compare/LOCKED_JETCLASS_
 It executes one full, noncompact, all-eight State-EV backbone and one
 class-independent weighted-root graph. Added parameters: **56,228 in 23
 tensors**; total: **2,383,690**. No existing campaigns or environments are
-modified. There is no SPORC port.
+modified. The [two-A100 SPORC port](../part_ev_latent_forest_sporc/README.md)
+has separate execution authority and outputs.
+
+**Native pair-view audit correction (2026-12-15):** SPORC job `22231589`
+exposed a shared provenance gap, locally reproduced with a full native model and
+three 128-constituent jets. The native `pair_embed(...).view(-1,N,N)` occurs
+outside the pair module's hooks; its eight attention heads were incorrectly
+charged against the forest-only tensor bound. The audit now binds this exact
+output object and verifies its exact aliasing reshape, retaining typed raw
+witnesses for independent admission reconstruction. Clones, detached aliases,
+head tensors and arbitrary shape matches receive no exemption. All size/dtype/
+gradient/numerical limits, computation and training policy are unchanged.
+Future snapshots on both platforms include this fix; existing Tigris jobs and
+snapshots retain their old auditor. See the
+[SPORC follow-up](../part_ev_latent_forest_sporc/README.md) and verification record.
 
 The head uses the specified bounded symmetric affinities, multiplicity scaling,
 nonuniform positive normalized roots and learned edge/root competition. A

@@ -5,7 +5,7 @@ import torch
 from part_layerwise_screen.model import LayerwisePairs,BiasHeads
 from part_ev_latent_forest.observations import PHASE
 
-POLICY='registered_native_scopes_and_logits_ancestors_v1'
+POLICY='registered_native_scopes_logits_ancestors_and_pair_output_view_v2'
 MODULES={'mod.embed','mod.pair_embed','mod.norm','mod.fc'}|{
     'mod.'+group+'.'+str(i) for group,count in (('blocks',8),('cls_blocks',2)) for i in range(count)}
 
@@ -25,8 +25,11 @@ class NativeProvenance:
             raise ValueError('Shape accounting requires the unchanged all-eight native pair layout')
         if not callable(getattr(torch._C,'_current_autograd_node',None)):
             raise ValueError('Actual autograd-node provenance support required')
+        if not callable(getattr(torch._C,'_is_alias_of',None)):
+            raise ValueError('Actual tensor storage-alias provenance support required')
         self.model=model;self.handles=[];self.stack=[];self.geometry=None
         self.shapes=set();self.nodes={};self.head_active=False
+        self.pair_output=None;self.pair_views=[]
 
     def install(self):
         modules=dict(self.model.named_modules())
@@ -46,6 +49,7 @@ class NativeProvenance:
             self.handles.append(module.register_forward_pre_hook(before))
             self.handles.append(module.register_forward_hook(after,always_call=True))
         self.handles.append(self.model.mod.fc.register_forward_hook(self.capture_graph))
+        self.handles.append(self.model.mod.pair_embed.register_forward_hook(self.capture_pair_output))
         if hasattr(self.model.mod,'latent_forest'):
             head=self.model.mod.latent_forest
             def head_before(_m,_args):
@@ -54,6 +58,12 @@ class NativeProvenance:
             def head_after(_m,_args,_out):self.head_active=False
             self.handles.append(head.register_forward_pre_hook(head_before))
             self.handles.append(head.register_forward_hook(head_after,always_call=True))
+
+    def capture_pair_output(self,_module,_args,output):
+        batch,particles=self.geometry
+        if not isinstance(output,torch.Tensor) or tuple(output.shape)!=(batch,8,particles,particles):
+            raise ValueError('Native eight-head pair output layout changed')
+        self.pair_output=output
 
     def capture_graph(self,_module,_args,logits):
         # The audited source computes these native logits before calling the
@@ -66,7 +76,7 @@ class NativeProvenance:
             self.nodes[node]=self.geometry
             pending.extend(parent for parent,_ in node.next_functions)
 
-    def classify(self,phase):
+    def classify(self,phase,*,operator=None,args=(),result=None):
         # Relational checkpoint regions always retain the original strict bound.
         if phase=='recompute':return None
         if self.stack:
@@ -76,11 +86,38 @@ class NativeProvenance:
         if node in self.nodes:
             batch,particles=self.nodes[node]
             return dict(provenance='native_logits_ancestor',module='mod.fc',node=node.name(),batch=batch,particles=particles)
+        # The backbone calls pair_embed(...).view(-1,N,N) after that module's
+        # forward hooks have closed. Attribute only this exact output object's
+        # exact aliasing view, never a tensor accepted merely by shape or size.
+        if (phase=='forward' and not self.head_active and self.pair_output is not None
+                and str(operator)=='aten.view.default' and args and args[0] is self.pair_output):
+            batch,particles=self.geometry
+            if (not isinstance(result,torch.Tensor) or tuple(result.shape)!=(8*batch,particles,particles)
+                    or result.dtype!=self.pair_output.dtype
+                    or not torch._C._is_alias_of(self.pair_output,result)):
+                raise ValueError('Native pair output view lost its exact shape/dtype/storage identity')
+            origin=dict(provenance='native_pair_output_view',module='mod.pair_embed',batch=batch,particles=particles,
+                source_shape=[batch,8,particles,particles],input_identity_exact=True,storage_alias_exact=True,phase=phase)
+            self.pair_views.append(dict(elements=result.numel(),shape=list(result.shape),operator=str(operator),dtype=str(result.dtype),**origin))
+            return origin
         return None
 
     def close(self):
         for handle in self.handles:handle.remove()
-        self.handles.clear();self.nodes.clear();self.stack.clear();self.head_active=False
+        self.handles.clear();self.nodes.clear();self.stack.clear();self.head_active=False;self.pair_output=None
+
+
+def validate_pair_view(witness,geometries):
+    batch=witness.get('batch');particles=witness.get('particles')
+    if (type(batch) is not int or type(particles) is not int or (batch,particles) not in geometries
+            or witness.get('provenance')!='native_pair_output_view' or witness.get('module')!='mod.pair_embed'
+            or witness.get('phase')!='forward' or witness.get('operator')!='aten.view.default'
+            or witness.get('dtype') not in ('torch.float16','torch.float32')
+            or witness.get('shape')!=[batch*8,particles,particles]
+            or witness.get('source_shape')!=[batch,8,particles,particles]
+            or witness.get('input_identity_exact') is not True or witness.get('storage_alias_exact') is not True
+            or not valid_tensor(witness) or witness['elements']>native_bound(batch,particles)):
+        raise ValueError('Unauthenticated native pair output view')
 
 
 def validate(row,geometries):
@@ -88,13 +125,22 @@ def validate(row,geometries):
         raise ValueError('Invalid actual native allocation geometry')
     if row.get('shape_accounting')!=POLICY:raise ValueError('Missing native/head allocation provenance policy')
     if row.get('native_shapes')!=[list(s) for s in sorted(geometries)]:raise ValueError('Native geometry differs from actual forest banks')
+    views=row.get('native_pair_views')
+    if not isinstance(views,list) or not views:raise ValueError('Missing exact native pair output view evidence')
+    for witness in views:
+        if not isinstance(witness,dict):raise ValueError('Malformed native pair output view evidence')
+        validate_pair_view(witness,geometries)
+    if {(w['batch'],w['particles']) for w in views}!=geometries:raise ValueError('Incomplete native pair view geometry coverage')
     for phase,witness in row.get('native_largest',{}).items():
         if (phase not in ('forward','backward') or type(witness.get('batch')) is not int or type(witness.get('particles')) is not int
                 or (witness.get('batch'),witness.get('particles')) not in geometries
                 or witness.get('module') not in MODULES
-                or witness.get('provenance') not in ('registered_native_module','native_logits_ancestor')
+                or witness.get('provenance') not in ('registered_native_module','native_logits_ancestor','native_pair_output_view')
                 or witness.get('provenance')=='native_logits_ancestor' and (phase!='backward' or witness['module']!='mod.fc' or not witness.get('node'))):
             raise ValueError('Unauthenticated native allocation provenance')
+        if witness['provenance']=='native_pair_output_view':
+            validate_pair_view(witness,geometries)
+            if phase!='forward' or witness not in views:raise ValueError('Unrecorded native pair output view maximum')
         if (not valid_tensor(witness) or witness['elements']>native_bound(witness['batch'],witness['particles'])):
             raise ValueError('Native allocation exceeds its existing layout bound: '+str(dict(witness,phase=phase,reason=tensor_issue(witness))))
     if not row.get('native_largest',{}).get('forward'):raise ValueError('Missing observed native allocation inventory')
