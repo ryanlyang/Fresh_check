@@ -100,6 +100,20 @@ enabled here. No extra full reference training follows automatically.
 
 ## User submission
 
+**Interpreter preflight correction (2026-12-16):** the first submission attempt
+stopped at `Existing recorded interpreter required`, before any scheduler call
+or submission intent. The original campaign launcher records a resolved path;
+the diagnostic incorrectly compared that string literally with `bin/python`.
+It now compares both resolved executable paths, as the existing worker does.
+An alias and its canonical name (for example `bin/python3.10`) are accepted only
+when they resolve to the same executable. A different executable still fails,
+and the archived runtime-environment equality check remains mandatory. Commands,
+PATH/library setup and frozen metadata retain the recorded interpreter spelling.
+No environment or archived file is changed. Preserve the failed `v1` directory
+and use fresh diagnostic output `v2` below; no job cancellation is needed for
+that preflight failure. Unknown/partial submissions still cannot be retried
+blindly.
+
 Commit/push the three new diagnostic scripts, their tests and this documentation,
 then pull on Tigris. Use the existing interpreter; do not install anything.
 Preview performs metadata/source reads only. `--submit` freezes a fresh output,
@@ -115,7 +129,7 @@ cd /home/ryreu/atlas/Fresh_check
 git pull
 PY=/home/ryreu/miniforge3-aarch64/envs/part_ev_fullscale/bin/python
 CAMPAIGN=checkpoints/part_ev_relational_template/relational_template_s101_logpathfix1
-DIAG=diagnostics/relational_gh200_scaling_1431309_v1
+DIAG=diagnostics/relational_gh200_scaling_1431309_v2
 
 "$PY" -B scripts/submit_part_ev_relational_gh_scaling_diagnostic.py \
   --campaign "$CAMPAIGN" --output "$DIAG"
@@ -139,7 +153,7 @@ resubmits a partial chain automatically.
 
 ## Local verification
 
-Final focused run: **34 passed, one skipped** in 10.76 seconds, using the
+Initial focused run: **34 passed, one skipped** in 10.76 seconds, using the
 existing local Python 3.10/Torch CPU environment. The skip is the real
 two-process Gloo test: this wheel advertises Gloo but its device constructor
 reports `makeDeviceForHostname(): unsupported gloo device`. This is not a
@@ -160,3 +174,11 @@ assertion used POSIX separators, and the tiny overflow fixture originally
 formed a squared FP16 loss whose scaled derivative overflowed. That fixture
 now uses FP32 cross-entropy, as the full diagnostic does. No production loss,
 scaler policy, precision scope or tolerance was changed to obtain a pass.
+
+After the interpreter preflight correction, the full focused suite reports
+**38 passed, one skipped** in 23.29 seconds; `git diff --check` is clean. Added
+metadata/scheduler-fixture regressions accept the resolved alias, preserve
+recorded worker argv and archive hashes, and reject a different executable or
+changed runtime environment before any submission. The same unusable local
+Gloo transport remains the only skip. Actual Tigris preflight and hardware
+execution remain pending; no remote command, job or environment was changed.

@@ -21,7 +21,7 @@ def sealed(value):return dict(value,content_hash=P.digest(value))
 
 
 @pytest.fixture
-def archived(tmp_path):
+def archived(tmp_path,request):
     campaign=tmp_path/'checkpoints/part_ev_relational_template/original';source=campaign/'source'
     source.mkdir(parents=True);(source/'example.py').write_text('archived = True\n')
     manifest={'example.py':P.sha(source/'example.py')};P.write_new(campaign/'source_manifest.json',manifest)
@@ -29,7 +29,7 @@ def archived(tmp_path):
     launch=sealed(dict(schema='part_ev_relational_template_v1',platform='tigris',
         resources=dict(machine='aarch64',gpus=1,gpu='gh200'),environment=environment,
         source_sha256=P.digest(manifest),science_sha256='science',account='example-account',
-        python='/home/ryreu/miniforge3-aarch64/envs/part_ev_fullscale/bin/python'))
+        python=getattr(request,'param',L.TIGRIS_PYTHON)))
     spec=sealed(dict(schema=launch['schema'],source_sha256=launch['source_sha256'],science_sha256='science',
         launch_sha256=launch['content_hash'],environment=environment))
     bench=sealed(dict(schema=launch['schema'],source_sha256=launch['source_sha256'],science_sha256='science',
@@ -137,20 +137,74 @@ def test_partial_or_unknown_never_blindly_retries(archived,monkeypatch,failure):
     with pytest.raises(FileExistsError):L.queue(identity,out)
 
 
-def test_actual_environment_preflight_and_test_only_both(archived,monkeypatch):
-    _,identity,out=archived;L.freeze(identity,out);calls=[]
+def mock_remote_preflight(monkeypatch,identity,*,changed_environment=False):
+    """Scheduler/environment fixtures only; no actual remote checks."""
+    calls=[]
     monkeypatch.setattr(L.platform,'system',lambda:'Linux');monkeypatch.setattr(L.platform,'machine',lambda:'aarch64')
     monkeypatch.setattr(L.shutil,'disk_usage',lambda _:SimpleNamespace(free=10*2**30))
     def command(args,**kwargs):
         calls.append(args)
         if args[0]=='scontrol':return 'PartitionName=tigris State=UP MaxNodes=UNLIMITED MaxTime=20-00:00:00'
         if args[0]=='squeue':return ''
-        if args[0]==identity['launch']['python']:return json.dumps(dict(environment=identity['spec']['environment'],nccl=True,cuda='fixture'))
-        assert args[:2]==['sbatch','--test-only'];return ''
+        if args[0]==identity['launch']['python']:
+            return json.dumps(dict(environment={'changed':True} if changed_environment else identity['spec']['environment'],nccl=True,cuda='fixture'))
+        if args[:2]==['sbatch','--test-only']:return ''
+        assert args[0]=='sbatch'
+        return str(120+sum(a[0]=='sbatch' and '--test-only' not in a for a in calls))
     monkeypatch.setattr(L,'command',command)
+    return calls
+
+
+def test_actual_environment_preflight_and_test_only_both(archived,monkeypatch):
+    _,identity,out=archived;L.freeze(identity,out);calls=mock_remote_preflight(monkeypatch,identity)
     env=L.preflight(identity,out,[L.request(out,identity['launch'],w) for w in (1,2)])
     assert sum(a[:2]==['sbatch','--test-only'] for a in calls)==2
     assert env['LD_LIBRARY_PATH'].startswith(str(Path(identity['launch']['python']).parent.parent/'lib'))
+
+
+RESOLVED_TIGRIS_PYTHON='/home/ryreu/miniforge3-aarch64/envs/part_ev_fullscale/bin/python3.10'
+
+
+def expected_alias(monkeypatch):
+    """Model Tigris's bin/python symlink without requiring Windows symlink privileges."""
+    original=Path.resolve
+    def resolve(path,*args,**kwargs):
+        return original(Path(RESOLVED_TIGRIS_PYTHON) if path==Path(L.TIGRIS_PYTHON) else path,*args,**kwargs)
+    monkeypatch.setattr(Path,'resolve',resolve)
+
+
+@pytest.mark.parametrize('archived',[RESOLVED_TIGRIS_PYTHON],indirect=True)
+def test_preflight_accepts_archive_canonical_executable_and_preserves_argv(archived,monkeypatch):
+    campaign,identity,out=archived;before={n:P.sha(campaign/n) for n in identity['evidence_files_sha256']}
+    expected_alias(monkeypatch);calls=mock_remote_preflight(monkeypatch,identity)
+    row=L.queue(identity,out)
+    assert row['jobs'] and not row['authorizes_training']
+    probes=[a for a in calls if a[0]==RESOLVED_TIGRIS_PYTHON]
+    assert len(probes)==1 and probes[0][1:3]==['-B','-c']
+    assert sum(a[:2]==['sbatch','--test-only'] for a in calls)==2
+    text=(out/'worker_2.sh').read_text()
+    assert str(Path(RESOLVED_TIGRIS_PYTHON)) in text
+    assert {n:P.sha(campaign/n) for n in before}==before
+
+
+@pytest.mark.parametrize('archived',[RESOLVED_TIGRIS_PYTHON],indirect=True)
+def test_canonical_alias_still_rejects_changed_environment_before_submission(archived,monkeypatch):
+    _,identity,out=archived;expected_alias(monkeypatch)
+    calls=mock_remote_preflight(monkeypatch,identity,changed_environment=True)
+    with pytest.raises(ValueError,match='Actual recorded environment'):L.queue(identity,out)
+    assert not any(a[0]=='sbatch' for a in calls)
+    assert not list(out.glob('*submission*'))
+
+
+@pytest.mark.parametrize('archived',[
+    '/usr/bin/python3.10',
+    '/home/ryreu/miniforge3-aarch64/envs/different_env/bin/python3.10',
+],indirect=True)
+def test_preflight_rejects_other_resolved_executables_before_scheduler(archived,monkeypatch):
+    _,identity,out=archived;L.freeze(identity,out);expected_alias(monkeypatch)
+    calls=mock_remote_preflight(monkeypatch,identity)
+    with pytest.raises(ValueError,match='Existing recorded interpreter required: recorded='):L.preflight(identity,out,[])
+    assert not calls and not list(out.glob('*submission*'))
 
 
 def test_actual_cpu_ranger_mean_gradient_and_scaler_step():

@@ -13,6 +13,7 @@ import subprocess
 import sys
 
 ROOT=Path(__file__).resolve().parents[1]
+TIGRIS_PYTHON='/home/ryreu/miniforge3-aarch64/envs/part_ev_fullscale/bin/python'
 FILES=('part_ev_relational_gh_scaling_policy.py','diagnose_part_ev_relational_gh_scaling.py',
        'submit_part_ev_relational_gh_scaling_diagnostic.py')
 
@@ -97,7 +98,13 @@ def freeze(identity,output):
 def preflight(identity,output,requests):
     P=policy();launch=identity['launch'];env=environment(launch,identity['source'])
     P.require(platform.system()=='Linux' and platform.machine()=='aarch64','Submit on Linux aarch64 Tigris')
-    P.require(launch['python']=='/home/ryreu/miniforge3-aarch64/envs/part_ev_fullscale/bin/python','Existing recorded interpreter required')
+    # The original launcher records Path(...).resolve(): bin/python can be
+    # stored as bin/python3.10. Match executable identity, as the frozen worker
+    # does, without granting a different environment or changing recorded argv.
+    recorded=Path(launch['python']).resolve();expected=Path(TIGRIS_PYTHON).resolve()
+    P.require(recorded==expected,'Existing recorded interpreter required: '
+        f'recorded={launch["python"]!r} resolves to {str(recorded)!r}; '
+        f'expected={TIGRIS_PYTHON!r} resolves to {str(expected)!r}')
     P.require(shutil.disk_usage(output).free>=4*2**30+512*2**20,'Need 4-GiB reserve plus 512-MiB diagnostic headroom')
     partition=command(['scontrol','show','partition','tigris','-o'],env=env)
     fields=dict(part.split('=',1) for part in partition.split() if '=' in part)
