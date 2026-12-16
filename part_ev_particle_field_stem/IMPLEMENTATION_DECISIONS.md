@@ -87,10 +87,49 @@ waive this failure or any other gate. The actual GH200 benchmark must qualify
 all new fixtures, gradients, full-shape/restart/stream/health and measured cost.
 Any actual failure blocks summary/automatic production.
 
-S1 software is implemented and locally verified, with the CPU numerical limit
-above explicitly retained. S2 actual remote preflight and S3 fresh preparation/
-GH200 admission remain pending. S4/S5 rejection software is verified; full
-training and evaluation have not occurred. No remote checks, job submission,
-cancellation, campaign mutation, independent-test access or classification
-performance result is part of this implementation. No additional full control
-training is authorized.
+At implementation handoff, S1 software was locally verified with the CPU
+numerical limit explicitly retained; S2/S3 were pending. S4/S5 rejection
+software was verified. That local implementation performed no remote checks,
+job submission/cancellation, campaign mutation or independent-test access.
+No additional full control training was authorized.
+
+## Reported GH200 qualification: 2026-12-15
+
+The user subsequently supplied these Slurm/benchmark/summary metadata:
+
+- Preparation **1431070** completed successfully in 17:48.
+- Benchmark **1431071** failed in 4:04. Its error reports prospective fixture
+  **n=3, seed 8713**, with `forward.amp_to_fp32` and `forward.amp_to_fp64`
+  failures. The saved proof is
+  `checkpoints/part_ev_particle_field_stem/stem_fp32_s101_v1/probes/forward_qualification/tigris_rank_0/summary.json`.
+- Benchmark `complete=false`; committed checks contain only `math`; no timing
+  models were recorded.
+- Summary **1431072** failed with `authorizes_training=false`, `passed=false`
+  and no recommendation. Production admission was not obtained.
+
+The collector writes the full fixed-population forward summary before raising
+this numerical exception. Its order places full-model FP32/AMP active-gradient,
+learning, overflow/restart, ROOT continuation, full-shape and runtime gates
+after qualification; this attempt did not establish those later GPU results.
+Previous passing CPU gradient banks remain CPU evidence only.
+
+The subsequently pasted GH200 per-jet record gives AMP/FP32 error L2
+**0.007742900787670489**, reference L2 **2.8229008100327055**, limit
+**0.007645801620065411**, ratio **1.0126996713268435**. Against independent
+FP64, the ratio is **1.0128164409898368**. All three CE comparison ratios pass
+(AMP/FP32 0.14101436, AMP/FP64 0.14099340, FP32/FP64 0.00263467). A small
+forward excess still fails the frozen rule; passing CE does not override it.
+
+The failing seed/length match CPU emulation, but the recorded GH200 input hash
+is `147d05b57b64b0f889d65b82980e846cf62faa2a847f257a8895361a90cc5fb5`,
+different from the CPU hash above. This is not an identical-input cross-platform
+comparison; the reason for the hash difference has not been established.
+Provenance here is the user's pasted metadata. Original remote packets and the
+full remote source/environment were not independently reopened in this update.
+
+The approved stem-only intervention was sufficient on the original development
+population but did not pass this prospective population. The current frozen
+variant remains unadmitted. No scope, bounds, seeds or backend settings were
+changed in response; no rerun or other job was submitted. Any further variant
+needs a principled mechanism and separate review/qualification. These findings
+provide no JetClass accuracy or class-wise rejection result.

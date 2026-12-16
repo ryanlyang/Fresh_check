@@ -49,6 +49,51 @@ now binds this restart policy; the model/scientific recipe dictionaries do not.
 The legacy local probe interface remains for existing CPU fixtures, and its
 old result alone cannot satisfy the new actual benchmark admission path.
 
+### Subsequent scalar/vector validator failure: job 1430905
+
+The user reported that `scalar_vector_s101_restartproof1` recorded both timing
+arms and all thirteen correctness check families, then failed with
+`NameError: name 'compare_observations' is not defined`. The restart-proof
+refactor had removed a local import still needed by the later ROOT-continuation
+health comparison. The correction restores that dependency at module scope in
+`evidence.py`; the comparison and its existing policy are unchanged.
+
+A regression first reproduced the exact NameError, then exercised the real
+controller branch with actual CPU model health observations. It accepts the
+existing permitted variation of finite extrema and rejects changed population,
+gradient inventory, coverage, nonfinite values and out-of-bound head norms.
+Earlier hardware/proof stages are explicitly isolated in this controller fixture;
+a mandatory stop after the health comparison prevents it from admitting anything.
+
+Before another GPU allocation, the standalone read-only CPU diagnostic can
+reconstruct the saved correctness records with the corrected current validator:
+
+```bash
+cd /home/ryreu/atlas/Fresh_check
+TIGRIS_PY=/home/ryreu/miniforge3-aarch64/envs/part_ev_fullscale/bin/python
+"$TIGRIS_PY" -B scripts/diagnose_part_ev_scalar_vector_saved_checks.py \
+  --campaign checkpoints/part_ev_scalar_vector/scalar_vector_s101_restartproof1
+```
+
+Use the updated checkout after commit/push/pull. This reads authenticated JSON,
+frozen source bytes and disposable numerical proof arrays, including saved
+model/Ranger state; it does not read ROOT events, run a model, update an optimizer,
+use a GPU or contact Slurm. It prints JSON only, retains `authorizes_training=false`
+and reports current versus frozen validator hashes. A zero exit status means
+only that the saved correctness subset reconstructed successfully. Timing arms,
+memory, recommendation, live environment/Slurm and complete benchmark admission
+are outside its scope. No complete flag, old source, campaign or admission record
+is rewritten. The failed benchmark and summary remain unadmitted; a fresh full
+benchmark is still required before automatic production can proceed.
+
+Local verification for this correction: **49 tests passed** across the new
+health-branch/diagnostic regressions and existing health/admission tests. After
+the final owned-path guard, **34 tests passed** across diagnostic and launcher
+tests; these counts overlap. Validator globals resolve, new Python files parse
+and Git whitespace checks pass. The only production-code change is the missing
+import; health logic, model, initialization, gradients, precision, tolerances,
+recipe, resource limits, continuation and full-walltime policies are unchanged.
+
 ## Relational allocation observation
 
 The Tigris observer was missing the native module/autograd provenance already

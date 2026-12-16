@@ -7,9 +7,10 @@ and FP32 evaluation are unchanged. The architecture and seed-101 parameter bytes
 are unchanged: **2,458,763 parameters / 227 tensors**. Original Tigris/SPORC
 profiles and existing campaigns are retained.
 
-Local software verification is separate from actual GH200 admission. This
-variant needs fresh preparation and its own complete benchmark; diagnostic
-success does not qualify gradients, restart, full capacity or measured cost.
+Local software verification is separate from actual GH200 admission. The first
+actual benchmark rejected this variant's prospective forward qualification;
+production remains blocked. Diagnostic success does not qualify gradients,
+restart, full capacity or measured cost.
 All original numerical constants and comparison rules remain unchanged. New
 prospective numerical input seeds are 5039/8713; the original gradient cases
 remain required. Detailed verification is recorded in
@@ -18,11 +19,25 @@ remain required. Detailed verification is recorded in
 **Current local numerical result:** prospective CPU FP16 emulation fails the
 first n=3/input-seed-8713 jet at error/limit **1.02922893** against both FP32 and
 FP64. Strict FP32-reference checks and all required gradient banks pass. This
-failure is retained; no seed, scope or bound was retuned. Actual GH200
-qualification is unknown and remains mandatory. A matching GH200 failure must
-stop the pipeline before production.
+failure is retained; no seed, scope or bound was retuned.
 
-After committing/pushing the complete source and pulling it on Tigris:
+**Reported GH200 result (2026-12-15):** preparation 1431070 completed; benchmark
+1431071 rejected n=3/input-seed-8713 against both FP32 and independent FP64;
+summary 1431072 failed with `authorizes_training=false`. Only the math check
+was committed before the forward-qualification exception. Later GPU gradient,
+learning, restart, memory/runtime and production gates were not reached. The
+reported AMP/FP32 per-jet error is **0.00774290** against limit **0.00764580**
+(ratio **1.01269967**); AMP/FP64 also fails. CE comparisons pass. The failing
+seed/length match CPU emulation, but recorded input hashes differ, so these are
+not identical-input measurements. These facts are from user-pasted metadata.
+The passing development diagnostic did not establish prospective admission.
+
+Keep the fixed profile and failed campaign as evidence. Repeating the unchanged
+benchmark or changing seeds/bounds to obtain admission is not a scientific fix.
+
+The original submission command is retained below as workflow documentation;
+its output now contains the failed campaign and must not be overwritten or
+blindly resubmitted:
 
 ```bash
 cd /home/ryreu/atlas/Fresh_check

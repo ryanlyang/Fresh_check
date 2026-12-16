@@ -4,6 +4,7 @@ import math
 from part_ev_fullscale.protocol import digest
 from .config import SCHEMA,COUNTS,POLICY,PARITY,PLATFORM,PROFILE_SCOPES
 from .continuation import recommend
+from .health import compare_observations
 from . import amp_policy as A
 
 CHECKS={'math','active_fp32','active_amp','execution','failure_detection','learning',
