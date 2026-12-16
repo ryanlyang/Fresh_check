@@ -1,0 +1,200 @@
+# Relational solver execution trial
+
+Declared 2026-12-16 following approval to target solver/backward execution
+efficiency. This is an implemented **opt-in diagnostic**, not a production
+execution change or production admission. No existing package, frozen source,
+campaign, environment or submission is modified by the trial. No job was
+submitted while implementing it. Actual GH200 Inductor evidence remains pending.
+
+## Evidence motivating the trial
+
+The user supplied complete one-/two-node diagnostic summaries for jobs 1431666
+and 1431667 plus bounded rank-report extractions. Across the five matched
+512-by-128 cases, compute speedup is only 1.207--1.290x. Worst two-node time is
+1.6188584 seconds/attempt, compared with the earlier **conditional** budget target
+of 1.2728691 seconds. Another approximately 21.4% reduction would be needed under
+that target's fixed-other-cost assumptions. Synthetic timings are not a new
+full-schedule estimate. The archived 745.67-hour rejection remains in force.
+
+All reports show gradient checks covering 309 active tensors, successful
+two-rank unequal-population SyncBN and joint-overflow tests, and zero measured
+or profiled skips. Initial warmup skips did occur. Memory reservation was about
+39.14 GiB on one GPU and 19.67 GiB per distributed rank, below the original
+90%-of-device limit. These are supplied diagnostic results, not classification
+or independent-test results, and the remote files were not independently fetched
+by this implementation session.
+
+The ordinary-case native CUDA annotation range fell from about 323 to 170 ms,
+while relational outer ranges went from about 754 to 800--831 ms. Each rank still
+launched about 36,000 kernels per profiled attempt. Large host backward/launch
+times and command-buffer stalls motivate targeting execution overhead. NCCL/rank
+waiting is also visible. Annotated CUDA ranges and CPU operator-attributed device
+times are different, overlapping views; their sums are not exclusive costs.
+These findings do not isolate a unique bottleneck or promise a speedup.
+
+## Fixed intervention
+
+`scripts/part_ev_relational_solver_execution.py` factors the exact 32-sweep loop
+into **four calls to the same eight-sweep function**. It uses TorchInductor via
+`torch.compile`, with `fullgraph=True`, `dynamic=True` and CUDA graphs disabled.
+There is no block-size search or backend selection on measured results. Fullgraph
+capture rejects graph breaks. Compiler caches are isolated per execution and
+per device/dtype/gradient signature; no global cache limit is increased. Dynamic
+lengths remain within each family. Compiler errors, error suppression, new compilation
+inside measured/profiled windows, and missing compilation evidence fail the trial.
+There is no automatic eager fallback. Debug/eager backends exist only behind an
+explicit CPU-test label and are unavailable through the job CLI.
+
+The forward program retains every logsumexp, mask, gauge normalization and all
+32 sweeps, with autograd through the complete finite sequence. All eight outer
+updates, relation/objective computations, output diagnostics and existing outer
+and readout checkpoint boundaries remain. No implicit derivative, detached state,
+early convergence, reduced precision, objective change or dropped health check
+is introduced. Compiler scheduling/recomputation *within* a block can differ;
+its memory and numerical behavior require measurement. Higher-order compiled
+derivatives are not qualified or advertised by this first-order training trial.
+
+The adapter verifies both the archived 32-sweep loop and the eight-sweep block's
+exact AST before replacing that loop
+only, in memory. The rest of `_outer` uses the archive's original globals and
+computation. It records the original function's source hash, rejects drift or
+nested overlays, and restores the function on exit, including exceptions. The
+overlay spans forward and backward; graphs must not escape it. Nothing is
+written into the archived source or its output directories. Production does not
+import or select this adapter.
+
+Compilation can change floating-point results. Existing bounds are enforced;
+they are not relaxed to admit a compiler. See the primary
+[compiler API](https://docs.pytorch.org/docs/stable/generated/torch.compile.html),
+[custom backend interface](https://docs.pytorch.org/docs/stable/torch.compiler_custom_backends.html)
+and [numerical accuracy notes](https://docs.pytorch.org/docs/stable/notes/numerical_accuracy.html).
+These references motivate a mechanism, not an expected speedup on this workload.
+
+## Required paired check
+
+The new launcher authenticates the original `relational_template_s101_logpathfix1`
+source, launch, preparation and completed benchmark using the existing metadata
+authentication. It freezes the three new scripts and three existing scaling
+helpers in a **new diagnostic directory** with their own hashes. It imports the
+model, fixtures, Ranger and all model dependencies from the original archive.
+The actual installed runtime must equal that archive's environment. No installs,
+ROOT/event reads, checkpoint payloads or independent-test data are involved.
+
+One 30-minute, one-node GH200 allocation uses the same 12 CPUs and 128 GiB host
+request as the scaling probe, with one visible GPU/task. It first checks:
+
+- Original-loop versus compiled outputs and all four independent input
+  derivatives at lengths 1,2,3,7,17,65,97,128 in FP32; FP64 additionally at length
+  3, using the original mathematical/active-route bounds.
+- Full active-model logits, CE and **all 309 parameter gradients** at lengths
+  3 and 7, separately in actual FP32 and native AMP, versus archived eager
+  execution. Initial/activated parameter identity and post-probe RNG must match.
+- The unchanged 90% device-memory limit during qualification and each arm's
+  warmup/measurement. Compiler caches count inside the original 512-MiB
+  diagnostic allowance, with 4 GiB remaining free reserve. Exceeding either
+  bound fails; no increased storage allowance is granted.
+
+Each of the same five full-capacity cases then runs eager and compiled arms,
+alternating which arm runs first by case. Each arm starts from fresh seed 101
+with the same disposable active-route fixture, ten warmup attempts and three
+ten-attempt synchronized windows. The last three warmups must settle; every
+timed/profiled attempt must update successfully. Compilation is warmed before
+timing, while its cold/qualification and warmup costs remain separately recorded.
+The 30-minute allocation bounds the whole job, including compilation; a killed
+or incomplete job supplies no successful comparison.
+
+Paired global-input/initial/activated hashes must match. Attempt, skip, scale,
+growth-tracker, LR and Lookahead clocks must match exactly. Complete paired CE
+histories must satisfy the existing relative/absolute trajectory bounds, including
+the 2e-4 absolute ceiling. This is intentionally more demanding than simply
+recording throughput. Failures are retained, not tuned away. Native training
+batch 512, Ranger/LR, all dimensions, precision and scientific exposure remain
+fixed. Disposable attempts never enter production or initialize its weights.
+
+Report the worst window for each arm, every case's ratio, unprofiled allocation/
+reservation peaks and all raw scalar histories. Profile one extra attempt for
+ordinary/mixed cases only, outside timing; retain all aggregate operators with
+CPU/device total/self times and device types, without shapes, stacks or payloads.
+Do not add overlapping scopes or infer a mature trajectory from these short
+fresh-state probes. Completed arm reports survive a later pair failure and are hashed in the
+comparison. A failing arm preserves its completed attempt history/windows in a
+separate failure report. Qualification retains each completed/current case. The
+final report records the failing phase, compiler evidence and error.
+
+## Submission and interpretation
+
+After committing/pushing the new files and pulling on Tigris, use its existing
+environment. Preview is read-only. `--submit` verifies source/environment/storage
+and actual account/partition/QoS feasibility with `sbatch --test-only` before its
+single submission. Intent is committed first; missing/unknown acknowledgements
+and existing output directories block blind retries. No dispatcher or production,
+completion, evaluation or reporting jobs are created.
+
+```bash
+cd /home/ryreu/atlas/Fresh_check
+PY=/home/ryreu/miniforge3-aarch64/envs/part_ev_fullscale/bin/python
+CAMPAIGN=checkpoints/part_ev_relational_template/relational_template_s101_logpathfix1
+DIAG=diagnostics/relational_solver_efficiency_1431309_v1
+
+"$PY" -B scripts/submit_part_ev_relational_solver_efficiency.py \
+  --campaign "$CAMPAIGN" --output "$DIAG"
+"$PY" -B scripts/submit_part_ev_relational_solver_efficiency.py \
+  --campaign "$CAMPAIGN" --output "$DIAG" --submit
+```
+
+The result is `$DIAG/solver_efficiency.json`, ten individual case/arm reports,
+logs and bounded compiler caches. Every report is non-admitting. A failed compile,
+parity check, warmup, paired trajectory, memory/storage bound or timeout remains
+an engineering finding. It is not evidence against the scientific architecture.
+
+Even a successful speedup would require a separately reviewed adoption into
+fresh software and a new complete benchmark: actual streams/trimming, full
+precision/health instrumentation, restart/continuation, validation/I/O, source
+closure and measured full-schedule feasibility. Existing failed admissions stay
+failed. No shortened exposure, weaker gate, larger resource ceiling or additional
+full reference training follows automatically.
+
+## Local verification
+
+The initial overlay suite passed **13 tests**. An expanded focused run passed
+**73 tests, one unavailable-Gloo skip**, in 53.80 seconds. It exercises actual
+CPU AOT forward/backward through the sweeps and checkpointed/noncheckpointed
+head, all input/head derivatives and eight outer histories; exact eager 4x8/32
+parity through length 128; source/AST drift and exception restoration; frozen
+dependency closure, read-only preview, preflight ordering, unknown submissions,
+paired trajectory failures and unchanged storage bounds. CPU AOT is not CUDA
+Inductor correctness or performance evidence.
+
+The expanded model/math/checkpoint/observer run passed **113 tests** after fixing
+compiler cache isolation. A subsequent broader run had 152 passes, one Gloo skip and one new
+failure-test harness failure; the corrected controller
+suite then passed **24 tests**. The final combined verification is recorded below.
+A separate finite-program source-gate run passed **9 tests**.
+
+Two intermediate engineering issues were corrected without changing numerical
+bounds or global compiler settings: independent profiles shared a Dynamo code
+cache, and the newly added failure-history test initially targeted the wrong
+helper module and assumed a monotonic Lookahead counter. It now verifies the
+actual modulo-six Lookahead counter alongside twelve RAdam updates. The original
+optimizer was never changed. The source guard also rejects a seven-sweep block
+regardless of convergence on any fixture.
+
+A native CPU Inductor smoke attempt reached code generation but could not finish
+because this Windows host lacks Microsoft's `cl` compiler. Nothing was installed;
+this is a local toolchain limitation, not a successful native compiler test or a
+failed CUDA/scientific result. Actual GH200 Inductor compilation, correctness,
+full-capacity memory and measured speed remain pending.
+
+
+Final combined regression: **154 passed, one unavailable-Gloo skip**, 22 upstream
+warnings, in **104.46 seconds**. This includes both new suites, the existing
+GH200 scaling helpers, independent mathematical references, deployed model,
+checkpoint/exception handling, real autograd-thread observers and native shape/
+precision audits. It verifies all 309 full-model CE parameter gradients under
+CPU AOT execution and leaves actual CUDA Inductor qualification pending.
+`git diff --check` and Python syntax checks pass. No production source file,
+existing campaign, dependency environment or job was changed/submitted.
+
+```powershell
+& .tmp/regression-py310/Scripts/python.exe -B -m pytest -q tests/test_part_ev_relational_solver_execution.py tests/test_part_ev_relational_solver_efficiency.py tests/test_part_ev_relational_gh_scaling_diagnostic.py tests/test_part_ev_relational_template_math.py tests/test_part_ev_relational_template_model.py tests/test_part_ev_relational_autograd_observers.py tests/test_part_ev_relational_template_tigris_audit.py --tb=short --basetemp=.tmp/rel-solver-efficiency-verified
+```

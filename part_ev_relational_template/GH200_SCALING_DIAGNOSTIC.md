@@ -182,3 +182,24 @@ recorded worker argv and archive hashes, and reject a different executable or
 changed runtime environment before any submission. The same unusable local
 Gloo transport remains the only skip. Actual Tigris preflight and hardware
 execution remain pending; no remote command, job or environment was changed.
+
+## Supplied results and next trial
+
+The user subsequently supplied summaries/rank extracts for jobs **1431666** and
+**1431667**: both complete, with non-admitting flags, matching source/declaration,
+input and activated-weight hashes. All 309 active-tensor gradient, applicable
+SyncBN and joint-overflow checks passed. Timed/profiled skips were zero; some
+warmup skips occurred. Worst reserved memory was 39.14 GiB single-GPU and
+19.67 GiB per distributed rank. Case-wise speedups were 1.290 ordinary, 1.222
+mixed multiplicity, 1.207 seam/tails, 1.232 slack extreme and 1.237 near symmetric.
+The worst two-node time was **1.6188584 seconds/attempt**. This remains above the
+earlier conditional budget target; it is not a new full-schedule projection.
+
+The native range nearly halves, while solver ranges do not shrink; each rank
+still launches about 36,000 kernels per profiled attempt. CPU dispatch/autograd
+and launch overhead are plausible targets, alongside observed communication
+waiting. Inclusive annotation ranges overlap and are not exclusive kernel costs.
+The approved next step is an isolated [solver execution trial](GH200_SOLVER_EFFICIENCY_DIAGNOSTIC.md).
+Its software prepares a paired one-GH200 compile/eager diagnostic; production
+packages, existing source snapshots and campaigns are unchanged. Hardware
+qualification and speedup remain pending, with no automatic production adoption.
