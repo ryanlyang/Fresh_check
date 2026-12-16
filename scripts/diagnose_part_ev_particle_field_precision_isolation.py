@@ -189,13 +189,26 @@ def hardware(device):
     return device
 
 
-def run(source=ROOT, *, device='cpu', cases=P.CASES, expected_manifest_sha256=None, progress=None, case_sink=None):
+def run(source=ROOT, *, device='cpu', cases=P.CASES, expected_manifest_sha256=None, progress=None, case_sink=None,
+        replay_inputs=None):
     started = time.monotonic(); cases = tuple(cases)
-    require(cases and len(set(cases)) == len(cases) and all(c in P.CASES for c in cases), 'Distinct cases from the fixed population required')
+    if replay_inputs is None:
+        require(cases and len(set(cases)) == len(cases) and all(c in P.CASES for c in cases), 'Distinct cases from the fixed population required')
+        population=P.CASES;declaration=P.DECLARATION
+    else:
+        require(cases and tuple(replay_inputs)==cases and len(set(cases))==len(cases), 'Complete ordered saved-input population required')
+        population=cases;declaration=dict(P.DECLARATION,cases=[dict(n=n,seed=s) for n,s in cases])
+        for n,seed in cases:
+            x,p,m=replay_inputs[(n,seed)]
+            require(x.shape==(2,n,19) and p.shape==(2,n,4) and m.shape==(2,n)
+                and x.dtype==p.dtype==torch.float32 and m.dtype==torch.bool
+                and x.device.type==p.device.type==m.device.type=='cpu'
+                and bool(x.isfinite().all()) and bool(p.isfinite().all()) and bool(m.any(-1).all()),
+                'Finite original CPU input arrays required for replay')
     device = hardware(device)
     (models, fixtures, oracle, config, _observations), hashes, manifest = D.source_modules(
         source, expected_manifest_sha256=expected_manifest_sha256)
-    report = dict(schema=P.SCHEMA, declaration=P.DECLARATION, diagnostic_only=True, authorizes_training=False,
+    report = dict(schema=P.SCHEMA, declaration=declaration, diagnostic_only=True, authorizes_training=False,
         optimizer_updates=0, backward_calls=0, root_data_opened=False, profile_selection='none',
         execution='actual_GH200' if device.type == 'cuda' else 'cpu_fp16_emulation_not_GPU_evidence',
         source=str(Path(source).resolve()), source_sha256=hashes, source_manifest_sha256=manifest,
@@ -209,7 +222,8 @@ def run(source=ROOT, *, device='cpu', cases=P.CASES, expected_manifest_sha256=No
         declared_production_precision=config.SCIENCE['precision'], parity=dict(config.PARITY), model_seed=101,
         source_schema=config.SCHEMA, source_forward_policy=getattr(config, 'AMP_FORWARD_POLICY', None),
         ce_execution='actual_execution_device_FP32_profile_CE_FP64_oracle_CE', ce_targets=[0, 9],
-        requested_cases=[list(c) for c in cases], full_predeclared_population_checked=cases == P.CASES,
+        requested_cases=[list(c) for c in cases], full_predeclared_population_checked=cases == population,
+        input_origin='original_fixtures' if replay_inputs is None else 'authenticated_saved_qualification_arrays',
         native_backend_settings=dict(allow_fp16_reduced_precision_reduction=torch.backends.cuda.matmul.allow_fp16_reduced_precision_reduction,
             allow_fp16_accumulation=getattr(torch.backends.cuda.matmul, 'allow_fp16_accumulation', None)), cases=[])
     previous = (torch.backends.cuda.matmul.allow_tf32, torch.backends.cudnn.allow_tf32, torch.backends.cudnn.benchmark)
@@ -226,7 +240,8 @@ def run(source=ROOT, *, device='cpu', cases=P.CASES, expected_manifest_sha256=No
         original_methods = {n: m.__dict__.get('forward') for n, m in model.named_modules()}
         for n, seed in cases:
             row = dict(n=n, seed=seed, errors={}, profiles={}); report['cases'].append(row)
-            inputs = tuple(v.to(device) for v in fixtures.core(2, n, dtype=torch.float32, seed=seed))
+            original_inputs=fixtures.core(2,n,dtype=torch.float32,seed=seed) if replay_inputs is None else replay_inputs[(n,seed)]
+            inputs = tuple((v if replay_inputs is None else v.clone()).to(device) for v in original_inputs)
             identity = input_hashes(inputs); row['input_sha256'] = identity
             try:
                 ref = execute(model, inputs, 'current_amp', amp=False)

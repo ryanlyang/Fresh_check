@@ -35,6 +35,14 @@ The passing development diagnostic did not establish prospective admission.
 Keep the fixed profile and failed campaign as evidence. Repeating the unchanged
 benchmark or changing seeds/bounds to obtain admission is not a scientific fix.
 
+The next step is a [saved-input GH200 precision replay](GH200_SAVED_INPUT_REPLAY.md).
+It compares the same four diagnostic profiles on all sixteen original raw
+qualification packets, checks the persistent approved stem factory and retains
+every result. Exact saved arrays avoid the unresolved CPU/GH200 input-hash
+difference. This standalone diagnostic changes no production profile or gate;
+classifier FP32 remains an unapproved counterfactual. A successful replay is
+development evidence, not new prospective qualification or training authority.
+
 The original submission command is retained below as workflow documentation;
 its output now contains the failed campaign and must not be overwritten or
 blindly resubmitted:

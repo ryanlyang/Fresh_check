@@ -133,3 +133,43 @@ variant remains unadmitted. No scope, bounds, seeds or backend settings were
 changed in response; no rerun or other job was submitted. Any further variant
 needs a principled mechanism and separate review/qualification. These findings
 provide no JetClass accuracy or class-wise rejection result.
+
+## Saved-input causal replay
+
+The [standalone replay](GH200_SAVED_INPUT_REPLAY.md) now reuses the four-way
+precision diagnostic on all sixteen exact saved qualification inputs. Its
+optional saved-input interface leaves the original diagnostic's default seeds,
+profiles and computation intact. The replay independently observes the persistent
+approved stem factory and requires bitwise equivalence with the temporary stem
+scope. Actual GH200 must also reproduce the archived stem logits; disagreement
+blocks diagnostic completion. It authenticates raw packets and the full original
+source before/after collection, with the combined digest frozen at submission.
+
+This adds diagnostic scripts, tests and documentation only. Production model,
+precision manifest, mathematical gates, tolerances, recipe, resource caps and
+full-walltime/recovery policy remain unchanged. There is no automatic profile
+selection or production submission. The failed population is development
+evidence; any further precision exception requires separate approval and new
+untouched prospective qualification, followed by all production admission gates.
+
+The final focused suite passed **58 tests** in **118.44 seconds**, with two
+upstream TorchScript deprecation warnings. It exercises complete raw CPU packet
+reconstruction, all four counterfactuals, the persistent stem equivalence,
+retention of the known numerical failure, exclusive case/report publication,
+changed-source/packet/metadata rejection, read-only preview, preflight failure,
+one-submission/unknown-acknowledgement behavior, real Bash syntax and a full
+source-only subprocess with the live checkout absent. Original four-way
+diagnostic regressions also pass. Metadata/fake-scheduler fixtures and CPU
+emulation do not establish actual GH200 reproduction or a passing counterfactual.
+
+```powershell
+& .tmp/regression-py310/Scripts/python.exe -B -m pytest -q `
+  tests/test_part_ev_particle_field_stem_replay.py `
+  tests/test_part_ev_particle_field_tigris_stem_replay.py `
+  tests/test_part_ev_particle_field_precision_isolation.py `
+  tests/test_part_ev_particle_field_tigris_precision_isolation.py --tb=short
+```
+
+The existing environment was reused. This local work submitted/cancelled no
+jobs, edited no existing campaign or source snapshot, and opened no independent
+test payloads. The actual saved-input GH200 result is pending.
