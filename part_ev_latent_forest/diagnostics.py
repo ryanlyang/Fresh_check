@@ -26,7 +26,7 @@ class HostSampler:
         return dict(memory(),sampled_process_tree_peak=self.peak,samples=self.samples)
 
 def memory():
-    rows=[];pending=[os.getpid()];seen=set()
+    owner=os.getpid();rows=[];pending=[owner];seen=set()
     while pending:
         pid=pending.pop()
         if pid in seen:continue
@@ -38,6 +38,10 @@ def memory():
                     name,value,*_=line.split();row[name.rstrip(':')]=int(value)*1024
             rows.append(row)
             pending.extend(int(x) for x in (root/'task'/str(pid)/'children').read_text().split())
+        except ProcessLookupError:
+            # A child may exit after discovery or opening its /proc file.
+            # Retain any status already read; owner/cgroup failures stay fatal.
+            if pid==owner:raise
         except (FileNotFoundError,PermissionError):pass
     result=dict(processes=rows,process_tree_rss=sum(r.get('VmRSS',0) for r in rows),
         process_tree_hwm_sum=sum(r.get('VmHWM',0) for r in rows))

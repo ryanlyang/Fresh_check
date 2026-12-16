@@ -22,6 +22,18 @@ Future snapshots on both platforms include this fix; existing Tigris jobs and
 snapshots retain their old auditor. See the
 [SPORC follow-up](../part_ev_latent_forest_sporc/README.md) and verification record.
 
+**Host sampler follow-up (2026-12-15):** the user-supplied stderr for Tigris
+benchmark `1430934` (`forest_gh200_s101_pairviewfix1`) shows `ProcessLookupError`
+(`ESRCH`) while reading a PID's `/proc/.../status`. Both timing arms and all
+15 correctness families had been recorded, but the incomplete benchmark and
+summary did not admit production. The sampler now tolerates this specific
+process-exit race for discovered children, retaining any status already read
+and previous sampled peaks. The owner's ESRCH, cgroup failures and unrelated
+I/O failures remain fatal. Existing HWM, cgroup peak/OOM and admission limits
+are unchanged. The SPORC benchmark imports this same sampler; future snapshots
+on both platforms receive the correction. Existing frozen sources do not.
+See [verification and retry instructions](IMPLEMENTATION_DECISIONS.md#host-sampler-race-follow-up-2026-12-15).
+
 The head uses the specified bounded symmetric affinities, multiplicity scaling,
 nonuniform positive normalized roots and learned edge/root competition. A
 batched FP64 Cholesky and identity solve provide root/edge marginals and root

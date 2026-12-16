@@ -184,3 +184,75 @@ S4 actual training and S5 evaluation have not occurred. The locked seed, inputs,
 preprocessing, CE, Ranger/LR, global batch, attempted-update clock, validation,
 selection and evaluation recipe remain unchanged. No extra full control training,
 independent-test access, production admission or classification gain is claimed.
+
+## Host sampler race follow-up, 2026-12-15
+
+The user supplied benchmark `1430934` and summary `1430935` metadata for
+`forest_gh200_s101_pairviewfix1`, followed by its chained stderr traceback.
+Both disposable timing arms and all 15 correctness check families were recorded.
+The background host-memory collector raised `ProcessLookupError: [Errno 3]
+No such process` in a PID status-file read. `HostSampler.stop()` surfaced the
+stored error and the benchmark remained incomplete; summary and production
+admission stayed blocked. Recorded check entries are not a substitute for
+completed independent admission. The traceback does not identify the PID, so
+it cannot by itself establish which child exited or when.
+
+The local correction handles ESRCH only while traversing a discovered child
+under `/proc`. This is the process-exit race already handled for a disappeared
+path, not a blanket OSError suppression. If the owner process itself raises
+ESRCH, the sampler still fails. Cgroup reads retain their existing error behavior.
+Unrelated I/O/parse failures still propagate with their original cause. A status
+read completed before a failed children-file read stays in the snapshot. The
+sampler's previous peak, kernel HWM sums, cgroup peak/current/max and OOM counters
+remain in their original units and schemas; memory/admission bounds are unchanged.
+The shared SPORC benchmark imports this helper, so later source closures on both
+platforms incorporate the correction. No other family's sampler is changed.
+
+A deterministic kernel-text fixture first reproduced the same failing status
+read. The new tests cover child exit during both status and children-file reads,
+continued background sampling and retention of a peak observed before exit,
+fatal owner/cgroup ESRCH, unrelated child I/O and malformed input, original error
+chaining, and retained over-limit/OOM evidence. These are local monitoring tests,
+not measurements of Tigris memory or proof of GH200 admission.
+
+The existing Python 3.10.22 / PyTorch 2.10 CPU / Weaver 0.4.17 environment was
+reused. The first regression failed at the status read with the reported ESRCH;
+after correction all 15 sampler tests passed. The combined regression below
+then passed **117 tests**, including those 15, with seven upstream warnings in
+143.89 seconds. Coverage includes native admission rejection, generated toy-ROOT
+loader/model continuation, synthetic five-million-event metrics, frozen native
+and SPORC launchers, and unchanged full-allocation/SPORC policy checks:
+
+```powershell
+& .tmp/regression-py310/Scripts/python.exe -B -m pytest -q `
+  tests/test_part_ev_latent_forest_host_sampler.py `
+  tests/test_part_ev_latent_forest_admission.py `
+  tests/test_part_ev_latent_forest_benchmark.py `
+  tests/test_part_ev_latent_forest_launcher.py `
+  tests/test_part_ev_latent_forest_sporc_launcher.py `
+  tests/test_part_ev_latent_forest_sporc_policy.py --tb=short
+```
+
+All 47 other tracked Python files in the native/SPORC forest packages match
+HEAD; the edited/new Python parses and Git whitespace checks pass. These local
+checks do not establish actual GPU memory, target runtime or production admission.
+
+The failed global sampler cannot be repaired retroactively. Preserve the old
+campaign and use a new full pipeline after committing/pushing the correction:
+
+```bash
+cd /home/ryreu/atlas/Fresh_check
+git pull --ff-only
+TIGRIS_PY=/home/ryreu/miniforge3-aarch64/envs/part_ev_fullscale/bin/python
+"$TIGRIS_PY" -B scripts/submit_part_ev_latent_forest.py \
+  --mode pipeline --platform tigris --reviewed \
+  --output checkpoints/part_ev_latent_forest/forest_gh200_s101_hostsamplerfix1
+```
+
+This queues preparation, benchmark, summary and dependent dispatch together.
+Only full authenticated admission permits one fresh candidate production chain.
+The default remains full measured training walltime in one allocation, including
+the existing margin, subject to the same reviewed/live caps. Complete-state
+checkpoint/recovery, model mathematics, initialization, gradients, precision,
+tolerances, data/recipe and all 1M-attempt/50-check/evaluation gates are unchanged.
+No old campaign/source, job, environment or test population was changed here.
