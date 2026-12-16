@@ -35,13 +35,19 @@ The passing development diagnostic did not establish prospective admission.
 Keep the fixed profile and failed campaign as evidence. Repeating the unchanged
 benchmark or changing seeds/bounds to obtain admission is not a scientific fix.
 
-The next step is a [saved-input GH200 precision replay](GH200_SAVED_INPUT_REPLAY.md).
-It compares the same four diagnostic profiles on all sixteen original raw
-qualification packets, checks the persistent approved stem factory and retains
-every result. Exact saved arrays avoid the unresolved CPU/GH200 input-hash
-difference. This standalone diagnostic changes no production profile or gate;
-classifier FP32 remains an unapproved counterfactual. A successful replay is
-development evidence, not new prospective qualification or training authority.
+The [saved-input GH200 replay](GH200_SAVED_INPUT_REPLAY.md) subsequently completed
+as diagnostic **1431329**. The reported summary reproduces the archived stem
+outputs exactly. Stem plus classifier FP32 has no recorded forward failures
+(32 jets vs FP32, 16 vs independent FP64; worst FP32 ratio **0.87749545**),
+while stem-only retains its one failure and classifier-only retains two.
+All CE comparisons pass. These are user-pasted development results, not fresh
+qualification or production admission. The proposed
+[combined precision exception](STEM_CLASSIFIER_PRECISION_EXCEPTION_PROPOSAL.md)
+adds both classifier maps and their intervening exact GELU to FP32. The user
+approved its implementation/testing on 2026-12-15; it lives in a
+[separate family](../part_ev_particle_field_stem_classifier/README.md), with
+fresh prospective qualification and all admission gates required. The existing
+stem-only profile remains blocked and is not migrated.
 
 The original submission command is retained below as workflow documentation;
 its output now contains the failed campaign and must not be overwritten or

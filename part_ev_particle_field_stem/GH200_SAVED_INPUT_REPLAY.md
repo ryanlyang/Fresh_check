@@ -86,3 +86,43 @@ numeric comparisons pass or that training is authorized. Reports always retain
 candidate and all active forest/scalar/vector/relational campaigns stay intact.
 Ranger/LR, batch 512, 1M attempted updates, 50 checks, CE-only, full-walltime
 preference and every production/completion/evaluation rule remain fixed.
+
+## Reported GH200 outcome: 2026-12-15
+
+The user supplied summary metadata for diagnostic **1431329**, completed in
+**1:17**, with `execution=actual_GH200`, `diagnostic_complete=true`, the complete
+predeclared population checked, no collection errors, no strict FP32-reference
+failures and exact native repeats. Both persistent/temporary stem equivalence
+and reproduction of the archived stem logits passed for every case.
+
+| Profile | Failed jets vs FP32 / 32 | Failed jets vs independent FP64 / 16 | Worst FP32 error/limit |
+| --- | ---: | ---: | ---: |
+| Original all-AMP | 2 | 2 | 1.13474606 |
+| Approved stem FP32 | 1 | 1 | 1.01269967 |
+| Classifier FP32 only | 2 | 2 | 1.18015394 |
+| Stem and classifier FP32 | 0 | 0 | 0.87749545 |
+
+All recorded CE comparisons passed for every profile. The stem-only failing
+fixture is still n=3, seed 8713, jet 0, with exactly the archived ratio. Adding
+classifier FP32 to the FP32 stem removes this observed failure on identical
+inputs; classifier FP32 alone is insufficient. This supports a combined
+precision candidate, not a claim that the classifier alone caused all error or
+that any kernel is incorrect. Raw classifier outputs stayed FP32, with the same
+error units and bounds.
+
+Reported evidence digest:
+`a7c9b1a42edb03a47802bb57fc27fe9ecaa5fe52862a3ca3b61b380a977c7ea2`.
+Reported report SHA256:
+`957dab8ce5659f9b37f1527c94d4bb7bc3d8214c7eb2cf0be27e23add739d599`.
+Original benchmark identity remains **1431071**. These are user-pasted summary
+records; the remote raw report and environment were not independently reopened
+here. `authorizes_training=false` and `profile_selection=none` remain in force.
+
+This development replay does not test the combined profile's gradients,
+learning, restart, full-capacity memory, runtime or fresh prospective numerical
+generalization. It establishes no JetClass accuracy/rejection improvement.
+The [combined-profile proposal](STEM_CLASSIFIER_PRECISION_EXCEPTION_PROPOSAL.md)
+subsequently received user approval for implementation/testing on 2026-12-15.
+It is implemented in the [independent combined family](../part_ev_particle_field_stem_classifier/README.md).
+Actual GH200 qualification remains required. The approved stem-only profile and
+its failed campaign remain unchanged.

@@ -172,4 +172,16 @@ emulation do not establish actual GH200 reproduction or a passing counterfactual
 
 The existing environment was reused. This local work submitted/cancelled no
 jobs, edited no existing campaign or source snapshot, and opened no independent
-test payloads. The actual saved-input GH200 result is pending.
+test payloads. The actual saved-input GH200 result was pending at that handoff.
+
+The user subsequently supplied diagnostic **1431329**'s complete actual-GH200
+summary. Every archived stem output was reproduced exactly and all persistent
+stem equivalence checks passed. The combined stem/classifier FP32 counterfactual
+has zero recorded forward failures on 32 jets against FP32 and 16 against the
+independent FP64 oracle, with worst FP32 ratio **0.877495446161302**. Stem-only
+retains one failure (ratio **1.0126996713268435**); classifier-only retains two.
+All CE comparisons pass. Full provenance and interpretation are recorded in the
+[diagnostic note](GH200_SAVED_INPUT_REPLAY.md). The raw remote report was not
+independently reopened here. This update records evidence and an unapproved
+combined-profile proposal only; no production code, precision manifest or gate
+was changed, and no job was submitted or cancelled.
