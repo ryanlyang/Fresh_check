@@ -26,6 +26,7 @@ SOURCE_FILES = ('scripts/run_part_ev_particle_field_stem_classifier.py','scripts
     'part_ev_particle_field_stem_classifier/IMPLEMENTATION_DECISIONS.md','part_ev_particle_field/AMP_GRADIENT_ADMISSION_REVIEW.md','part_ev_particle_field/AMP_FORWARD_POLICY_REVIEW.md',
     'part_ev_particle_field_stem_classifier/PRECISION_EXCEPTION.md',
     'part_ev_particle_field_stem_classifier/PROSPECTIVE_NUMERICAL_POPULATION.md',
+    'part_ev_particle_field_stem_classifier/INFERENCE_AUDIT_CORRECTION.md',
     'particle_transformer/data/JetClass/JetClass_full.yaml')
 
 def source_allowed(name):

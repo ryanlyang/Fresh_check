@@ -10,6 +10,7 @@ from .precision_policy import PROFILE,VERSION
 from .model import ParticleFieldStemClassifierTransformer,ScopedFP32Linear
 
 FP32_MAPS={'embed1','embed2','classifier1','classifier2'}
+INFERENCE_PROOF_SCHEMA='particle_field_inference_precision_per_forward_v1'
 
 def neural_dtype(name,expected,candidate):
     return torch.float32 if candidate and name in FP32_MAPS else expected

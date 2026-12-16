@@ -99,7 +99,7 @@ $checks = @(rg --files tests -g 'test_part_ev_particle_field_stem_classifier*.py
 | --- | --- | --- |
 | Benchmark queue-ready software | Implemented; applicable local checks pass; substantive remote-only gates encoded and pending. | Software defects/rejection tests block declaring queue-readiness. |
 | Remote submission preflight | Pending actual Tigris source/environment/storage/account/partition/QoS/request checks. | Blocks initial real submission. |
-| Production admission | Pending fresh queued prepare/GH200 benchmark and independent summary/dispatcher reconstruction. | Missing/failed correctness, health, capacity/restart or measured cost blocks automatic production. |
+| Production admission | Reported benchmark 1431347 and summary 1431348 failed; the corrected fresh benchmark and independent summary/dispatcher reconstruction remain pending. | Missing/failed correctness, health, capacity/restart or measured cost blocks automatic production. |
 | Training completion/evaluation eligibility | Actual 1M attempts, all 50 committed checks, continuation bookkeeping and selected checkpoint remain future requirements; rejection software passes. | Blocks evaluation after production until authenticated completion. |
 | Evaluation completion/reporting | Actual complete population, prediction chunks and matching checkpoint remain future requirements; rejection software passes. | Blocks publishing completed final results. |
 
@@ -109,3 +109,56 @@ measured walltime in one allocation, within existing limits. No remote check,
 job submission/cancellation, existing campaign/source-snapshot modification or
 independent-test access was performed here. Actual GH200 results and performance
 improvement remain unknown. Implementation/testing approval is not admission.
+
+## Inference audit correction: 2026-12-16
+
+The [correction record](INFERENCE_AUDIT_CORRECTION.md) preserves the user-pasted
+failure and local reproduction. The collector incorrectly accumulated multiple
+inference forwards in a record whose validator requires one GEMM per map. The
+validator and all its functions remain unchanged; inference now audits every
+measured forward separately and independent admission requires all 20/100/3
+records under a versioned observer schema. The old representative record is
+retained and must equal the first trial; no missing/bad later trial can be hidden
+by a green first record. Both candidate and control are treated identically.
+
+All original inference requests, warmup/repetition counts, finite checks and
+timing/synchronization remain. Each audit's setup/teardown is measured. The
+template guard normalizes only this exact collector/evidence-call correction;
+all other selected inherited function bodies still require equality. This does
+not change the scientific precision profile, numerical thresholds, seed
+population, architecture, training recipe, storage/cost limits or recovery.
+The correction note is included in the new frozen-source inventory. A fresh
+benchmark is necessary; no failed snapshot is modified or retroactively admitted.
+
+The focused reproduction/collector/guard suite passed **44 tests** in **54.91
+seconds**. The related regression suite passed **144 tests** in **242.93
+seconds**, with six upstream Torch/Weaver warnings. Both full candidate and full
+control computations execute on explicitly reduced CPU synthetic inputs; all
+144 warmup/measured forward calls per arm are retained. Tests verify no parameter,
+buffer or RNG change, no parameter gradients, strict per-forward map evidence,
+and rejection of absent/extra/reordered/forged trial collections and a corrupt
+later record despite a green first one. This does not claim full-shape GPU timing.
+
+The regression also covers raw forward/CE/227-parameter gradient packets,
+persistent AMP/checkpoint scopes, recipe/model identity, complete Ranger restart,
+completion/validation engine behavior, fake-scheduler gates and frozen-source
+launching. The source-inventory/frozen-only tests were repeated after adding the
+correction note to mandatory source closure. Test counts overlap and are not
+added. No model, recipe, tolerance or resource-policy change was needed.
+
+```powershell
+& .tmp/regression-py310/Scripts/python.exe -B -m pytest -q `
+  tests/test_part_ev_particle_field_stem_classifier_inference_audit.py `
+  tests/test_part_ev_particle_field_stem_classifier_template_guards.py `
+  tests/test_part_ev_particle_field_stem_classifier_launcher.py `
+  tests/test_part_ev_particle_field_stem_classifier_engine.py `
+  tests/test_part_ev_particle_field_stem_classifier_restart.py `
+  tests/test_part_ev_particle_field_stem_classifier_amp_execution.py `
+  tests/test_part_ev_particle_field_stem_classifier_packets.py `
+  tests/test_part_ev_particle_field_stem_classifier_profile.py --tb=short
+```
+
+The corrected software is ready for a fresh benchmark submission after commit/
+push/pull. Actual corrected GH200 collection, complete admission and production
+runtime feasibility remain pending. This work performed no remote check or job,
+environment, existing-campaign or independent-test modification/access.

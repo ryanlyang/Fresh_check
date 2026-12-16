@@ -164,6 +164,21 @@ def precision(row,dtype,arm,spec,*,backward=False):
     from .precision import validate as check
     check(row,dtype,candidate=arm=='candidate',inventory=spec['linear_inventories'][arm],backward=backward)
 
+
+def validate_inference(row,*,batch,warmup,steps,arm,spec):
+    """Each measured forward retains its own strict, complete precision proof."""
+    from .precision import INFERENCE_PROOF_SCHEMA
+    require((row['batch'],row['particles'],row['warmup'],row['steps'])==(batch,128,warmup,steps)
+        and positive(row['seconds']),'Complete full-length inference')
+    require(row.get('precision_schema')==INFERENCE_PROOF_SCHEMA,'Missing per-forward inference precision schema')
+    trials=row.get('precision_trials')
+    require(isinstance(trials,list) and len(trials)==steps,'Complete measured-forward precision trials required')
+    for index,trial in enumerate(trials,1):
+        require(set(trial)=={'step','precision'} and type(trial['step']) is int and trial['step']==index,
+            'Exact ordered inference precision trial inventory required')
+        precision(trial['precision'],'torch.float32',arm,spec)
+    require(row['precision']==trials[0]['precision'],'Inference representative precision differs from first trial')
+
 def history(rows,count,lookahead,scale,*,first=1,growth_tracker=0,enabled=True):
     require(type(lookahead) is int and 0<=lookahead<6 and positive(scale),'Initial optimizer/scaler state')
     require(type(growth_tracker) is int and 0<=growth_tracker<2000,'Initial native scaler growth position')
@@ -233,8 +248,7 @@ def validate(row,spec,launch,*,packet_root=None):
         v=model['validation'];require(v['events']==128000 and positive(v['seconds']) and 0<=v['metric_seconds']<v['seconds'],'Actual validation timing')
         precision(v['precision'],'torch.float32',arm,spec)
         for key,batch,warm,steps in [('throughput',256,10,20),('latency',1,10,100),('full_validation',512,1,3)]:
-            inf=model['inference'][key];require((inf['batch'],inf['particles'],inf['warmup'],inf['steps'])==(batch,128,warm,steps) and positive(inf['seconds']),'Complete full-length inference')
-            precision(inf['precision'],'torch.float32',arm,spec)
+            validate_inference(model['inference'][key],batch=batch,warmup=warm,steps=steps,arm=arm,spec=spec)
         memory=model['memory'];require(0<memory['allocated']<=memory['reserved']<.90*gpu['total_memory'],'Transient GPU allocated/reserved peak')
         require(memory['host'].get('samples',0)>0 and host_peak([memory['host']]+[w['host'] for k in ('training','stress') for w in model[k]['windows']])<.90*128*2**30,'Transient host peak')
         require(len(model['freed_live_bytes'])==4 and max(model['freed_live_bytes'])-min(model['freed_live_bytes'])<=64*2**20,'Settled graph lifetime')

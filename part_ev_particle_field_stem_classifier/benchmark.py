@@ -17,7 +17,7 @@ from . import protocol as P,runtime as R,verification as V,restart as S,diagnost
 from .config import POLICY,COUNTS,SCHEMA,TASK
 from .engine import validate,initial_state,atomic_predictions
 from .retention import CheckpointStore
-from .precision import audit_precision
+from .precision import audit_precision,INFERENCE_PROOF_SCHEMA
 from .metrics import classification_metrics
 
 def stress_batch(kind):
@@ -224,13 +224,16 @@ def inference(model,device):
             values,_=R.tensors(R.fixed_batch(batch,128),device)
             for _ in range(warm):model(*values)
             R.synchronize(device);start=time.monotonic()
-            with audit_precision(model,expected_dtype=torch.float32) as trace:
-                for _ in range(steps):
-                    if R.stopped():raise TimeoutError('Incomplete inference evidence')
+            trials=[]
+            for index in range(steps):
+                if R.stopped():raise TimeoutError('Incomplete inference evidence')
+                with audit_precision(model,expected_dtype=torch.float32) as trace:
                     if not bool(model(*values).isfinite().all()):raise ValueError('Nonfinite inference')
+                trials.append(dict(step=index+1,precision=trace))
             R.synchronize(device)
             result[name]=dict(batch=batch,particles=128,warmup=warm,steps=steps,
-                              seconds=time.monotonic()-start,precision=trace)
+                              seconds=time.monotonic()-start,precision=trials[0]['precision'],
+                              precision_schema=INFERENCE_PROOF_SCHEMA,precision_trials=trials)
     return result
 
 def checkpoint_probe(model,opt,scaler,training,loaders,output,device):

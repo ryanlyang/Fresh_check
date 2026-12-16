@@ -24,6 +24,18 @@ banks. These are CPU results only. The software is benchmark queue-ready;
 actual GH200 qualification, numerical-health, memory/restart and measured-runtime
 admission are pending. The passing development replay is not admission.
 
+**Reported 2026-12-16:** benchmark **1431347** recorded the forward/gradient and
+other correctness probes, then failed with `Exactly one actual GEMM per scalar
+map required`; summary **1431348** rejected the incomplete benchmark. A
+[reproduced inference-audit scope defect](INFERENCE_AUDIT_CORRECTION.md) is now
+corrected: every measured inference forward has its own strict audit and
+admission requires the complete ordered collection. The numerical rule remains
+one GEMM per scalar map **per forward**. No precision, seed or tolerance was
+changed. Actual corrected GH200 admission is still pending.
+The related local regression passed **144 tests**, including complete inference
+trial rejection and frozen-source/launcher/checkpoint checks. See the linked
+correction record for scope and evidence; no jobs were submitted by this repair.
+
 After local software verification, commit/push and pull the complete source.
 Queue only when explicitly requested, on Tigris with its existing environment:
 
@@ -33,10 +45,12 @@ git pull --ff-only
 TIGRIS_PY=/home/ryreu/miniforge3-aarch64/envs/part_ev_fullscale/bin/python
 "$TIGRIS_PY" -B scripts/submit_part_ev_particle_field_stem_classifier.py \
   --mode pipeline --platform tigris --reviewed \
-  --output checkpoints/part_ev_particle_field_stem_classifier/stem_classifier_fp32_s101_v1
+  --output checkpoints/part_ev_particle_field_stem_classifier/stem_classifier_fp32_s101_inferenceaudit1
 ```
 
 This initially queues prepare, benchmark, summary and dependent dispatch.
+Use a fresh output: `stem_classifier_fp32_s101_v1` contains the failed frozen
+campaign and must remain intact. Its partial timing/proof is not reused.
 Summary/dispatch independently authenticate and reconstruct actual admission;
 only then may exactly one fresh-seed candidate production chain be submitted.
 No second manual dispatch command is required. Training starts fresh seed 101,
