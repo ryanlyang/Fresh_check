@@ -29,6 +29,8 @@ DECLARATION=dict(schema=SCHEMA,execution=X.PROFILE,world=1,global_batch=512,part
     compile_in_timed_windows=False,compiler_cache_in_owned_budget=True,
     diagnostic_budget_bytes=512*2**20,reserve_bytes=4*2**30,
     higher_order_admission=False,authorizes_training=False,production_submission=False,
+    submission_preflight='runtime_equality_and_compiler_module_metadata',
+    compiler_import_gate='allocated_worker_before_numerical_qualification',
     real_data_opened=False,checkpoint_payloads_opened=False,independent_test_opened=False)
 
 
@@ -43,6 +45,16 @@ def space(output):
     P.require(count<=DECLARATION['diagnostic_budget_bytes'],'Diagnostic/compiler cache exceeds unchanged 512-MiB allowance')
     P.require(shutil.disk_usage(output).free>=DECLARATION['reserve_bytes'],'Four-GiB reserve must remain free')
     return count
+
+
+def compiler_imports():
+    """Required allocated execution check; package presence alone cannot pass it."""
+    begin=time.monotonic()
+    from torch._inductor.compile_fx import compile_fx
+    from torch._dynamo.backends.registry import lookup_backend
+    P.require(callable(compile_fx) and callable(lookup_backend('inductor')),'Actual Inductor imports/backend resolution failed')
+    return dict(passed=True,backend='inductor',seconds=time.monotonic()-begin,
+        scope='import_and_backend_resolution_only_actual_codegen_still_required')
 
 
 def sweep_qualification(execution,device,rows=None):
@@ -194,8 +206,10 @@ def main(argv=None):
         digest,name=line.split('  ',1);path=output/name
         P.require(Path(name).name==name and not path.is_symlink() and P.sha(path)==digest,'Frozen diagnostic bytes changed')
     sys.path.insert(0,str(identity['source']))
+    print(json.dumps(dict(phase='archived_runtime_import',authorizes_training=False)),flush=True)
     from part_ev_relational_template import protocol as original
     original.load_launch(args.campaign,worker=True)
+    print(json.dumps(dict(phase='archived_runtime_environment',authorizes_training=False)),flush=True)
     P.require(original.runtime_environment()==identity['spec']['environment'],'Archived environment changed; never install dependencies')
     row=dict(schema=SCHEMA,diagnostic_complete=False,authorizes_training=False,production_submission=False,
         evidence_sha256=identity['evidence_sha256'],declaration_sha256=P.digest(DECLARATION),
@@ -205,8 +219,12 @@ def main(argv=None):
         device,peers=D.setup(1,0,identity['launch']);row['peers']=peers
         import torch
         torch.cuda.reset_peak_memory_stats(device)
+        row['phase']='compiler_imports'
+        print(json.dumps(dict(phase=row['phase'],authorizes_training=False)),flush=True)
+        row['compiler_imports']=compiler_imports()
         execution=X.Execution();execution.phase='qualification'
         row['phase']='qualification'
+        print(json.dumps(dict(phase=row['phase'],authorizes_training=False)),flush=True)
         begin=time.monotonic();row['sweep_qualification']=[]
         sweep_qualification(execution,device,row['sweep_qualification'])
         row['full_model_qualification']=[]

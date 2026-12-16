@@ -117,7 +117,8 @@ def test_actual_preflight_order_and_environment_guard(archived,monkeypatch,envir
         if args[0]=='scontrol':return 'PartitionName=tigris State=UP'
         if args[0]=='squeue':return ''
         if args[0]==identity['launch']['python']:
-            return json.dumps(dict(environment={} if environment_changed else identity['spec']['environment'],cuda='fixture',inductor=True))
+            return json.dumps(dict(environment={} if environment_changed else identity['spec']['environment'],cuda='fixture',
+                compiler_modules=dict(compile_fx=True,backend_registry=True)))
         assert args[:2]==['sbatch','--test-only'];return ''
     monkeypatch.setattr(L,'command',command)
     if environment_changed:
@@ -183,3 +184,97 @@ def test_failed_measured_arm_keeps_real_ranger_attempt_history(tmp_path,monkeypa
     assert all(int(state['step'])==12 for state in opt.inner.state.values())
     assert not row['complete'] and not row['authorizes_training'] and not row['production_submission']
     assert row['history'][-1]['attempt']==12 and 'measured sentinel' in row['error']
+
+
+def test_compiler_metadata_probe_never_executes_packages(tmp_path):
+    for name in ('_inductor','_dynamo','_dynamo/backends'):
+        p=tmp_path/name;p.mkdir(parents=True,exist_ok=True)
+        (p/'__init__.py').write_text("raise AssertionError('package was executed')\n")
+    (tmp_path/'_inductor/compile_fx.py').write_text("raise AssertionError('compiler imported')\n")
+    (tmp_path/'_dynamo/backends/registry.py').write_text("raise AssertionError('registry imported')\n")
+    assert S.compiler_modules([str(tmp_path)])==dict(compile_fx=True,backend_registry=True)
+    (tmp_path/'_inductor/compile_fx.py').unlink()
+    assert S.compiler_modules([str(tmp_path)])==dict(compile_fx=False,backend_registry=True)
+    probe=S.environment_probe()
+    assert 'from torch._inductor' not in probe and 'lookup_backend(' not in probe
+    assert 'rel_solver_preflight:' in probe and 'runtime_environment()' in probe
+
+
+def test_generated_probe_runs_as_stdlib_child_without_loading_compiler(tmp_path):
+    root=tmp_path/'torch';root.mkdir()
+    (root/'__init__.py').write_text("version=type('Version',(),{'cuda':'metadata_fixture'})()\n")
+    for name in ('_inductor','_dynamo','_dynamo/backends'):
+        p=root/name;p.mkdir(parents=True,exist_ok=True)
+        (p/'__init__.py').write_text("raise AssertionError('compiler package executed on preflight')\n")
+    for name in ('_inductor/compile_fx.py','_dynamo/backends/registry.py'):
+        (root/name).write_text("raise AssertionError('compiler executed on preflight')\n")
+    package=tmp_path/'part_ev_relational_template';package.mkdir()
+    (package/'__init__.py').write_text('')
+    (package/'protocol.py').write_text("def runtime_environment():return {'fixture':'metadata_only_not_GPU_evidence'}\n")
+    env=os.environ.copy();env['PYTHONPATH']=str(tmp_path);env['PYTHONNOUSERSITE']='1'
+    child=subprocess.run([sys.executable,'-B','-S','-c',S.environment_probe()],cwd=tmp_path,
+        env=env,capture_output=True,text=True,timeout=30)
+    assert child.returncode==0,child.stderr
+    row=json.loads(child.stdout)
+    assert row['compiler_modules']==dict(compile_fx=True,backend_registry=True)
+    assert row['environment']=={'fixture':'metadata_only_not_GPU_evidence'}
+    assert child.stderr.splitlines()==['rel_solver_preflight:'+stage for stage in
+        ('import_torch','import_runtime_metadata','runtime_environment','compiler_module_metadata','complete')]
+
+
+def test_runtime_timeout_retains_last_marker_before_any_submission(archived,monkeypatch):
+    _,identity,out=archived;legacy(monkeypatch);calls=[]
+    monkeypatch.setattr(S.platform,'system',lambda:'Linux');monkeypatch.setattr(S.platform,'machine',lambda:'aarch64')
+    monkeypatch.setattr(S.shutil,'disk_usage',lambda _:SimpleNamespace(free=10*2**30))
+    def command(args,**kwargs):
+        calls.append(args)
+        if args[0]=='scontrol':return 'PartitionName=tigris State=UP'
+        if args[0]=='squeue':return ''
+        raise subprocess.TimeoutExpired(args,180,output=b'',stderr=b'rel_solver_preflight:import_torch\n')
+    monkeypatch.setattr(L,'command',command)
+    with pytest.raises(RuntimeError,match='before job submission; last stage: import_torch'):S.queue(identity,out)
+    failed=json.loads((out/'preflight_runtime_failure.json').read_text())
+    assert failed['last_stage']=='import_torch' and failed['timeout_seconds']==180
+    assert failed['before_submission'] and not failed['authorizes_training']
+    assert not any(args[0]=='sbatch' for args in calls)
+    assert not (out/'submission_intent.json').exists() and not (out/'submission.json').exists()
+    with pytest.raises(FileExistsError):S.queue(identity,out)
+
+
+def test_missing_compiler_package_still_blocks_submission(archived,monkeypatch):
+    _,identity,out=archived;legacy(monkeypatch);calls=[]
+    monkeypatch.setattr(S.platform,'system',lambda:'Linux');monkeypatch.setattr(S.platform,'machine',lambda:'aarch64')
+    monkeypatch.setattr(S.shutil,'disk_usage',lambda _:SimpleNamespace(free=10*2**30))
+    def command(args,**kwargs):
+        calls.append(args)
+        if args[0]=='scontrol':return 'PartitionName=tigris State=UP'
+        if args[0]=='squeue':return ''
+        return json.dumps(dict(environment=identity['spec']['environment'],cuda='fixture',
+            compiler_modules=dict(compile_fx=False,backend_registry=True)))
+    monkeypatch.setattr(L,'command',command)
+    with pytest.raises(ValueError,match='package/runtime compatibility'):S.queue(identity,out)
+    assert not json.loads((out/'preflight_runtime.json').read_text())['passed']
+    assert not any(args[0]=='sbatch' for args in calls) and not (out/'submission_intent.json').exists()
+
+
+def test_allocated_compiler_import_failure_blocks_every_numerical_and_timing_stage(archived,monkeypatch):
+    import torch
+    from part_ev_relational_template import protocol as original
+    campaign,identity,out=archived;S.freeze(identity,out)
+    monkeypatch.setattr(D,'__file__',str(out/'diagnose_part_ev_relational_solver_efficiency.py'))
+    monkeypatch.setattr(original,'load_launch',lambda *a,**kw:identity['launch'])
+    monkeypatch.setattr(original,'runtime_environment',lambda:identity['spec']['environment'])
+    monkeypatch.setattr(D.D,'setup',lambda *a:(torch.device('cpu'),[{'fixture':'not_GPU_evidence'}]))
+    monkeypatch.setattr(torch.cuda,'reset_peak_memory_stats',lambda *a:None)
+    def fail():raise ImportError('compiler import sentinel')
+    monkeypatch.setattr(D,'compiler_imports',fail)
+    for name in ('sweep_qualification','full_model_qualification','run_case'):
+        monkeypatch.setattr(D,name,lambda *a,**kw:pytest.fail('Compiler failure bypassed'))
+    before=list(sys.path)
+    try:
+        with pytest.raises(ImportError,match='compiler import sentinel'):
+            D.main(['--campaign',str(campaign),'--output',str(out)])
+    finally:sys.path[:]=before
+    row=json.loads((out/'solver_efficiency.json').read_text())
+    assert row['phase']=='compiler_imports' and not row['diagnostic_complete'] and not row['authorizes_training']
+    assert not row['cases'] and 'compiler import sentinel' in row['error']

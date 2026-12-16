@@ -121,6 +121,45 @@ comparison. A failing arm preserves its completed attempt history/windows in a
 separate failure report. Qualification retains each completed/current case. The
 final report records the failing phase, compiler evidence and error.
 
+## Submission preflight correction
+
+The user-supplied first `v1` attempt timed out after 180 seconds in a combined
+login-node subprocess containing Torch, runtime metadata and full compiler
+imports. It stopped before `sbatch --test-only`, before the submission intent,
+and before any actual submission. The traceback cannot identify which import
+or metadata operation stalled. No GPU comparison or scientific failure follows.
+Keep that frozen directory unchanged; use fresh `v2` output below.
+
+The corrected submission preflight retains the same recorded interpreter,
+complete runtime-environment equality, CUDA package, storage/source and Slurm
+checks. Compiler module availability is checked using `PathFinder` against the
+installed Torch package paths, without executing compiler-package imports.
+Missing modules still block submission. The 180-second subprocess limit is
+unchanged. Flushed stage markers identify Torch import, runtime metadata import,
+environment collection and compiler-module discovery. A timeout/error preserves
+its captured output and last marker in `preflight_runtime_failure.json`, explicitly
+before submission. A completed probe records its verdict/bindings in
+`preflight_runtime.json`. This does not claim that compiler execution has passed.
+
+Full `compile_fx` import and actual Inductor backend resolution are mandatory
+inside the allocated GH200 worker, before all numerical qualification and timing.
+Failure retains `phase=compiler_imports`, an error and non-admitting flags, and
+blocks every later stage. Successful imports still do not replace actual
+Inductor forward/backward parity or complete paired measurements. The worker
+prints progress before runtime checks, compiler loading and numerical
+qualification. No compiler check is removed, no fallback enabled, and no
+numerical, training, resource or walltime policy is changed.
+
+Correction verification: **67 passed, one unavailable-Gloo skip**, four upstream
+warnings, in 26.84 seconds. New tests execute the generated metadata probe in an
+isolated stdlib child with compiler packages that raise if imported; verify
+missing modules and timeouts block submission; retain timeout stage/output; and
+prove an allocated compiler-import failure prevents every numerical/timing
+stage and leaves a failed report. Existing archive/source, queue transactions,
+resource requests and scaling-helper regressions also pass. Syntax and
+`git diff --check` pass. No remote action, environment change or submission was
+performed while making this correction.
+
 ## Submission and interpretation
 
 After committing/pushing the new files and pulling on Tigris, use its existing
@@ -134,7 +173,7 @@ completion, evaluation or reporting jobs are created.
 cd /home/ryreu/atlas/Fresh_check
 PY=/home/ryreu/miniforge3-aarch64/envs/part_ev_fullscale/bin/python
 CAMPAIGN=checkpoints/part_ev_relational_template/relational_template_s101_logpathfix1
-DIAG=diagnostics/relational_solver_efficiency_1431309_v1
+DIAG=diagnostics/relational_solver_efficiency_1431309_v2
 
 "$PY" -B scripts/submit_part_ev_relational_solver_efficiency.py \
   --campaign "$CAMPAIGN" --output "$DIAG"

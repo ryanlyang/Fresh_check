@@ -2,17 +2,67 @@
 """Preview/queue one paired solver-efficiency diagnostic; never production."""
 import argparse
 import importlib.util
+import inspect
 import json
 from pathlib import Path
 import platform
 import re
 import shlex
 import shutil
+import subprocess
 
 ROOT=Path(__file__).resolve().parents[1]
 FILES=('submit_part_ev_relational_solver_efficiency.py','diagnose_part_ev_relational_solver_efficiency.py',
     'part_ev_relational_solver_execution.py','submit_part_ev_relational_gh_scaling_diagnostic.py',
     'diagnose_part_ev_relational_gh_scaling.py','part_ev_relational_gh_scaling_policy.py')
+
+
+def compiler_modules(torch_paths):
+    """Find installed compiler modules without importing their parent packages."""
+    from importlib.machinery import PathFinder
+    def child(name,paths):
+        return PathFinder.find_spec(name,paths) if paths is not None else None
+    inductor=child('torch._inductor',torch_paths)
+    dynamo=child('torch._dynamo',torch_paths)
+    backends=child('torch._dynamo.backends',dynamo.submodule_search_locations if dynamo else None)
+    return dict(compile_fx=child('torch._inductor.compile_fx',inductor.submodule_search_locations if inductor else None) is not None,
+        backend_registry=child('torch._dynamo.backends.registry',backends.submodule_search_locations if backends else None) is not None)
+
+
+def environment_probe():
+    return inspect.getsource(compiler_modules)+'''
+import json,sys
+def mark(stage):print('rel_solver_preflight:'+stage,file=sys.stderr,flush=True)
+mark('import_torch')
+import torch
+mark('import_runtime_metadata')
+from part_ev_relational_template.protocol import runtime_environment
+mark('runtime_environment')
+environment=runtime_environment()
+mark('compiler_module_metadata')
+modules=compiler_modules(torch.__path__)
+print(json.dumps(dict(environment=environment,cuda=torch.version.cuda,compiler_modules=modules)),flush=True)
+mark('complete')
+'''
+
+
+def runtime_probe(L,P,identity,output,env):
+    args=[identity['launch']['python'],'-B','-c',environment_probe()]
+    raw=None
+    try:
+        raw=L.command(args,env=env);return json.loads(raw)
+    except (subprocess.TimeoutExpired,RuntimeError,ValueError) as error:
+        def decoded(value):return value.decode('utf-8',errors='replace') if isinstance(value,bytes) else value or ''
+        stderr=decoded(getattr(error,'stderr',None)) or (str(error) if isinstance(error,RuntimeError) else '')
+        stdout=decoded(getattr(error,'output',None)) or raw or ''
+        stages=[line.split(':',1)[1] for line in stderr.splitlines() if line.startswith('rel_solver_preflight:')]
+        row=dict(phase='runtime_preflight',before_submission=True,authorizes_training=False,
+            evidence_sha256=identity['evidence_sha256'],last_stage=stages[-1] if stages else 'unknown',
+            error=type(error).__name__+': '+str(error),stderr_tail=stderr[-8192:],stdout_tail=stdout[-8192:])
+        if isinstance(error,subprocess.TimeoutExpired):row['timeout_seconds']=error.timeout
+        P.write_new(output/'preflight_runtime_failure.json',row)
+        raise RuntimeError('Runtime preflight failed before job submission; last stage: '+row['last_stage']+
+            '; evidence: '+str(output/'preflight_runtime_failure.json')) from error
 
 
 def local(name):
@@ -69,12 +119,15 @@ def preflight(identity,output):
     fields=dict(x.split('=',1) for x in partition.split() if '=' in x)
     P.require(fields.get('PartitionName')=='tigris' and fields.get('State')=='UP','Tigris partition unavailable')
     L.command(['squeue','--me','-h','-o','%i|%j|%T'],env=env)
-    script=('import json,torch; from part_ev_relational_template.protocol import runtime_environment; '
-        'from torch._inductor.compile_fx import compile_fx; from torch._dynamo.backends.registry import lookup_backend; '
-        'print(json.dumps(dict(environment=runtime_environment(),cuda=torch.version.cuda,inductor=callable(lookup_backend("inductor")))))')
-    observed=json.loads(L.command([launch['python'],'-B','-c',script],env=env))
-    P.require(observed['environment']==identity['spec']['environment'] and observed['cuda'] is not None
-        and observed['inductor'] is True,'Existing compiler/runtime compatibility failed; never install dependencies')
+    observed=runtime_probe(L,P,identity,output,env)
+    modules=observed.get('compiler_modules',{})
+    valid=(observed.get('environment')==identity['spec']['environment'] and observed.get('cuda') is not None
+        and set(modules)=={'compile_fx','backend_registry'} and all(value is True for value in modules.values()))
+    P.write_new(output/'preflight_runtime.json',dict(passed=valid,authorizes_training=False,before_submission=True,
+        evidence_sha256=identity['evidence_sha256'],compiler_modules=modules,
+        observed_environment_sha256=P.digest(observed.get('environment')),cuda=observed.get('cuda'),
+        actual_compiler_imports='required_in_allocated_worker_before_numerical_qualification'))
+    P.require(valid,'Existing compiler package/runtime compatibility failed; never install dependencies')
     args=request(output,launch);L.command([args[0],'--test-only',*args[1:]],env=env)
     P.require(P.authenticate(identity['campaign'])['evidence_sha256']==identity['evidence_sha256'],'Archive changed during preflight')
     return env
