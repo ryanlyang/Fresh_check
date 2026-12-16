@@ -27,8 +27,8 @@ def test_real_ranger_learning_and_observed_backward_recompute():
     assert row['successful_updates']==16 and row['final_loss_mean']<row['initial_loss_mean']
     validate(row['history'][0]['precision'],'torch.float32',candidate=True,backward=True)
 
-def test_actual_cpu_scaler_overflow_keeps_ranger_state():
-    assert V.overflow(torch.device('cpu'))['optimizer_exact']
+def test_actual_cpu_scaler_overflow_keeps_ranger_state(tmp_path):
+    assert V.overflow(torch.device('cpu'),tmp_path)['optimizer_exact']
 
 def test_injected_bad_fixed_buffer_and_public_shapes_fail():
     model=build_model(trim=False);xs,y=R.tensors(R.fixed_batch(2,3),torch.device('cpu'))
@@ -49,3 +49,6 @@ def test_actual_allocated_gh200_amp(tmp_path):
     V.active(device,amp=True,packet_root=tmp_path,identity=identity);V.execution(device)
     _,_,_,row=V.learning(device)
     validate(row['history'][0]['precision'],'torch.float16',candidate=True,backward=True)
+    from part_ev_scalar_vector import overflow_probe as O
+    V.overflow(device,tmp_path/'overflow',proof_binding=O.binding(spec,os.environ['SLURM_JOB_ID'],
+        dict(name=torch.cuda.get_device_name(0))))

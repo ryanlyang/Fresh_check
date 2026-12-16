@@ -308,17 +308,6 @@ def failures(device):
         else:raise ValueError('Failed to reject bad model input: '+kind)
     return dict(passed=True,rejected_cases=len(rejected),cases=rejected)
 
-def overflow(device):
-    from . import runtime as R
-    from .restart import cpu_copy,compare
-    model,opt,_=R.fresh('candidate',device,trim=False)
-    scaler=torch.amp.GradScaler(device.type,enabled=True)
-    values,y=R.tensors(fixtures.learning_batch(10,3),device)
-    R.step(model,opt,scaler,values,y,0,amp=device.type=='cuda')
-    initial=cpu_copy(opt.state_dict());parameters=cpu_copy(model.state_dict());scale=scaler.get_scale()
-    row=R.step(model,opt,scaler,values,y,1,amp=device.type=='cuda',inject_overflow=True)
-    compare(cpu_copy(opt.state_dict()),initial,exact=True);compare(cpu_copy(model.state_dict()),parameters,exact=True)
-    if row['skipped']!=1 or row['attempt']!=2 or scaler.get_scale()!=scale/2:raise ValueError('Incorrect actual overflow accounting')
-    return dict(passed=True,skipped=1,optimizer_exact=True,attempt_advanced=True,attempt=row['attempt'],
-        initial_scale=scale,final_scale=scaler.get_scale(),lookahead=opt.step_counter,
-        execution='gh200' if device.type=='cuda' else 'cpu_real_scaler')
+def overflow(device,directory,*,proof_binding=None):
+    from .overflow_probe import run
+    return run(device,directory,proof_binding=proof_binding)

@@ -163,9 +163,9 @@ def validate_checks(checks,spec,*,packet_root=None,job_id=None,gpu=None):
         and all((r['rtol'],r['atol'])==(1e-2,1e-3) for r in execution['gradients'].values())
         and (execution['chunking']['rtol'],execution['chunking']['atol'])==(1e-8,1e-10)
         and all((r['rtol'],r['atol'])==(1e-7,1e-9) for r in execution['chunk_gradients'].values()),'Frozen checkpoint/chunk tolerances')
-    require(checks['overflow']['skipped']==1 and checks['overflow']['optimizer_exact'] is True and checks['overflow']['attempt_advanced'] is True,'Actual scaler overflow accounting')
-    overflow=checks['overflow'];require(overflow['execution']=='gh200' and overflow['attempt']==2 and overflow['lookahead']==1
-        and positive(overflow['initial_scale']) and overflow['final_scale']==overflow['initial_scale']/2,'Raw allocated-GPU overflow progression')
+    from .overflow_probe import binding as overflow_binding,validate as validate_overflow
+    validate_overflow(checks['overflow'],None if packet_root is None else Path(packet_root)/'probes/overflow',
+        overflow_binding(spec,job_id,gpu),actual=True,cuda_bytes=gpu['cuda_rng_state_bytes'])
     require(checks['failure_detection']['rejected_cases']==6 and set(checks['failure_detection']['cases'])=={'empty','nan','inf','shape','observer','metric'},'Negative numerical/model tests')
     retention=checks['retention'];require(retention['validation_selection_transaction'] is True and retention['completion_idempotent'] is True,'Validation/full-completion transactions')
     require(retention['two_generations'] is True and retention['atomic_pointer'] is True and retention['orphan_reconciled'] is True

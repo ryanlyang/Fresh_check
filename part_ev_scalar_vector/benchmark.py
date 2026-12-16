@@ -470,7 +470,9 @@ def run(output,spec,launch,device,runtime):
         identity=binding(spec,platform='tigris',rank=0,job_id=evidence['job_id'],gpu=runtime['gpu'])
         checks['active_amp']=V.active(device,amp=True,packet_root=output,identity=identity)
         checks['execution']=V.execution(device);checks['failure_detection']=V.failures(device)
-        checks['overflow']=V.overflow(device)
+        from .overflow_probe import binding as overflow_binding
+        checks['overflow']=V.overflow(device,output/'probes/overflow',
+            proof_binding=overflow_binding(spec,evidence['job_id'],runtime['gpu']))
         model,opt,scaler,checks['learning']=V.learning(device)
         from .restart_packets import binding as restart_binding
         checks['restart']=S.probe(model,opt,scaler,device,output/'probes/restart',learning=checks['learning'],

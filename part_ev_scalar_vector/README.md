@@ -11,6 +11,18 @@ still blocks training. This changes admission authority, so prepare a fresh
 output; old frozen results cannot be relabelled. See the
 [Tigris follow-up](../part_ev_state_compare/TIGRIS_ADMISSION_FAILURES_20261215.md).
 
+**Populated overflow follow-up (2026-12-15, job 1430905):** the saved recheck
+found that the first ordinary overflow-probe attempt had skipped, leaving
+Lookahead at zero and Ranger unpopulated. Fresh benchmarks retain up to 64
+native settling attempts until exactly one succeeds, then inject overflow.
+The source/job-bound `scalar_vector_tigris_populated_overflow_v1` proof reopens
+full raw model/Ranger banks and scaler/counter history, requiring exact state
+preservation on every skip. Reconstruction runs immediately, then again during
+admission. The old unpopulated record remains rejected. Native scaler defaults,
+production execution and numerical limits are unchanged. The narrow child-ESRCH
+sampler fix established for forest is also applied here. See
+[implementation details and fresh retry](IMPLEMENTATION_DECISIONS.md#populated-overflow-proof-follow-up-2026-12-15).
+
 **Full training walltime:** new Tigris pipelines require the complete measured
 training recommendation in one allocation, with the unchanged margin. Infeasible
 requests block admission. See [policy and guarded pending-pipeline replacement](../part_ev_state_compare/TIGRIS_FULL_WALLTIME_REQUEUE.md).

@@ -65,15 +65,31 @@ gradient inventory, coverage, nonfinite values and out-of-bound head norms.
 Earlier hardware/proof stages are explicitly isolated in this controller fixture;
 a mandatory stop after the health comparison prevents it from admitting anything.
 
-Before another GPU allocation, the standalone read-only CPU diagnostic can
-reconstruct the saved correctness records with the corrected current validator:
+The following read-only CPU diagnostic exposed the subsequent overflow-proof
+blocker described below. It is retained for provenance; the old record lacks
+the now-mandatory populated overflow proof and remains rejected:
 
 ```bash
 cd /home/ryreu/atlas/Fresh_check
-TIGRIS_PY=/home/ryreu/miniforge3-aarch64/envs/part_ev_fullscale/bin/python
-"$TIGRIS_PY" -B scripts/diagnose_part_ev_scalar_vector_saved_checks.py \
+TIGRIS_ENV=/home/ryreu/miniforge3-aarch64/envs/part_ev_fullscale
+env PATH="$TIGRIS_ENV/bin:$PATH" \
+  LD_LIBRARY_PATH="$TIGRIS_ENV/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+  PYTHONNOUSERSITE=1 \
+  "$TIGRIS_ENV/bin/python" -B scripts/diagnose_part_ev_scalar_vector_saved_checks.py \
   --campaign checkpoints/part_ev_scalar_vector/scalar_vector_s101_restartproof1
 ```
+
+The direct interpreter invocation originally shown here omitted the existing
+worker's library path. The user reported SciPy failing to load because
+`/lib64/libstdc++.so.6` lacked `GLIBCXX_3.4.32`. That attempt returned
+`correctness_revalidation_passed=false`; it did not finish reconstruction or
+establish a new numerical failure. The corrected command uses the same existing
+environment's `bin`/`lib` precedence and disabled user site as the worker wrapper
+and `submission.environment()`, before Python starts. These `env` settings apply
+only to this diagnostic process. No packages, permanent environment settings,
+source snapshot, numerical policy or production authority are changed. Target
+success still requires the returned correctness verdict; this documentation
+correction is not an actual Tigris rerun or a claim of admission.
 
 Use the updated checkout after commit/push/pull. This reads authenticated JSON,
 frozen source bytes and disposable numerical proof arrays, including saved
@@ -93,6 +109,22 @@ tests; these counts overlap. Validator globals resolve, new Python files parse
 and Git whitespace checks pass. The only production-code change is the missing
 import; health logic, model, initialization, gradients, precision, tolerances,
 recipe, resource limits, continuation and full-walltime policies are unchanged.
+
+### Subsequent scalar/vector overflow precondition
+
+With the command-scoped library path corrected, the user's recheck failed at
+`Raw allocated-GPU overflow progression`. Its saved forced attempt had scales
+32,768 -> 16,384 and Lookahead 0: the first ordinary attempt had skipped, so
+the probe had never populated Ranger. Do not accept Lookahead 0 to waive that
+precondition. The corrected producer requires one successful ordinary update
+within a bounded native-skip prefix, then forces overflow. Its new source-bound
+raw proof preserves and independently verifies full model/Ranger states,
+scaler/counter history and the successful-update precondition; old evidence
+cannot satisfy it. Immediate reconstruction catches proof errors before timing.
+The existing `config.science_hash()` and production arithmetic are unchanged;
+the new proof version is mandatory in the changed source closure.
+Scalar/vector also receives the already established narrow child-ESRCH sampler
+correction. See the [implementation record and fresh full-pipeline command](../part_ev_scalar_vector/IMPLEMENTATION_DECISIONS.md#populated-overflow-proof-follow-up-2026-12-15).
 
 ## Relational allocation observation
 
