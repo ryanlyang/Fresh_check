@@ -41,3 +41,82 @@ Interim failures were corrected as described above. One earlier broad run was in
 Actual aarch64 compatibility, allocated-GH200 AMP/FP64/backward/recomputation and full-shape peaks, real JetClass ROOT/private-generator replay, complete measured schedule/I/O/replay/metric costs, storage durability/quota and owned Slurm accounting/live request feasibility remain unmeasured. They are substantive mandatory gates in the queued pipeline. Missing or failed admission blocks automatic production. Full additional scientific controls remain separately authorized.
 
 The final code must be committed, pushed and pulled as the same dependency-complete revision before queueing; an interim workspace commit is insufficient while relevant source remains dirty. No jobs, remote checks, independent-test access, environment changes or existing-campaign mutations were performed by this task. Concurrent unrelated workspace edits were preserved.
+
+## Log-path follow-up, 2026-12-15
+
+The user supplied the incomplete benchmark/summary for jobs 1430922/1430923,
+then `sacct` records for preparation 1430921 and the benchmark. Both retain
+the canonical submitted `logs/%x_%j.out` and `.err` patterns. The controller
+compared these with expanded names only. This failed during the final
+allocation audit after both disposable timing arms and all 15 correctness
+families had been recorded. Those records do not replace complete admission.
+
+The proven exact-pattern-or-expansion rule from SPORC and native forest is
+ported to relational Tigris and its identical scalar/vector controller. It
+authenticates the unique submitted output/error flags and accepts only those
+literal owned patterns or the exact owned job-name/job-ID expansions. It does
+not glob, resolve aliases or accept other Slurm tokens, directories, jobs,
+names or extensions. Missing/duplicate flags still fail. Both completed
+allocation accounting and unknown-intent reconciliation use the same check;
+observed raw paths remain in the allocation record. Reconciliation also uses
+the existing colon/slash-aware, duplicate-rejecting scontrol parser. Owner,
+account, partition, name, command/dependency, state, exit, CPU, node, host
+memory and exact single-GH200 resource requirements are unchanged.
+
+Relational's collector also had the same child-exit ESRCH race already
+established for forest. The same narrow handling is ported: retain completed
+child reads, but keep owner/cgroup and unrelated I/O errors fatal, including
+their original causes. HWM/peak/OOM evidence and all memory bounds remain.
+No model, equation, initialization, gradient, precision, tolerance, input,
+optimizer/LR, exposure, validation, selection, checkpoint, continuation,
+storage/resource ceiling or full-walltime policy is changed. Both candidates'
+scientific hashes remain unchanged; immutable source hashes change normally.
+
+The exact old literal-path failure was reproduced by a controller regression.
+After correction, **175 tests passed** in 63.97 seconds, with two upstream JIT
+warnings, using the existing Python 3.10.22 / PyTorch 2.10 CPU / Weaver 0.4.17
+environment. The 64 focused path cases are included in that total. The run
+covers prepare, running/completed benchmark and queued-dispatch identity;
+both path representations and strict negative cases; unknown-intent
+reconciliation; collector failures/OOM; both source closures/launchers;
+continuation/accounting guards; and full-walltime replacement policy:
+
+```powershell
+& .tmp/regression-py310/Scripts/python.exe -B -m pytest -q `
+  tests/test_part_ev_tigris_log_paths.py `
+  tests/test_part_ev_relational_template_host_sampler.py `
+  tests/test_part_ev_relational_template_launcher.py `
+  tests/test_part_ev_relational_template_continuation.py `
+  tests/test_part_ev_scalar_vector_launcher.py `
+  tests/test_part_ev_scalar_vector_continuation.py `
+  tests/test_part_ev_tigris_full_walltime.py --tb=short
+```
+
+All five edited/new Python files parse and Git whitespace checks pass.
+The other 100 tracked native/SPORC Python files match HEAD, including both
+scientific configurations and all model/solver/runtime/training code.
+
+These are local software/controller fixtures, not new hardware admission or
+performance evidence. The old failed benchmark lacks a completed audit and
+authenticated successful Slurm exit; it cannot be relabelled complete or
+salvaged into production authority. After commit/push/pull, use a new output:
+
+```bash
+cd /home/ryreu/atlas/Fresh_check
+git pull --ff-only
+TIGRIS_ENV=/home/ryreu/miniforge3-aarch64/envs/part_ev_fullscale
+env PATH="$TIGRIS_ENV/bin:$PATH" \
+  LD_LIBRARY_PATH="$TIGRIS_ENV/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+  PYTHONNOUSERSITE=1 \
+  "$TIGRIS_ENV/bin/python" -B scripts/submit_part_ev_relational_template.py \
+  --mode pipeline --platform tigris --reviewed \
+  --output checkpoints/part_ev_relational_template/relational_template_s101_logpathfix1
+```
+
+This queues preparation, benchmark, summary and dependent dispatch together.
+Full authenticated admission remains mandatory before one fresh production
+chain is submitted with its full measured walltime within unchanged caps.
+No old source/campaign, remote job, environment or test population was changed
+by this local correction. See the shared Tigris follow-up for the separately
+reported scalar/vector pending retry, which was already frozen with the old
+verifier and cannot acquire this fix through a Git pull.

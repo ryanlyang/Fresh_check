@@ -154,6 +154,60 @@ measured single-allocation recommendation was about 715.5 hours against frozen
 480-hour per-allocation and aggregate ceilings. These are not GH200 timings and
 do not authorize increasing cost ceilings or dividing a requested single job.
 
+## Native relational and scalar/vector log-path follow-up
+
+The user supplied relational benchmark 1430922 (`relational_template_s101_nativeauditfix1`)
+with `Actual allocation output paths changed` after all 15 correctness families
+and both timing arms were recorded. Actual accounting for preparation 1430921
+and the failed benchmark retains the exact canonical submitted `%x_%j` paths.
+The native relational and scalar/vector controllers still required expanded
+paths only. The existing proven exact-pattern-or-expansion check is now ported
+to both allocation identity and unknown-intent reconciliation, with all other
+substantive checks retained. The relational sampler also receives the same
+narrow child-ESRCH correction. **175 software tests passed**; see the
+[relational verification and fresh-pipeline command](../part_ev_relational_template/IMPLEMENTATION_DECISIONS.md#log-path-follow-up-2026-12-15).
+
+The user separately inspected scalar/vector's already-frozen `scalar_vector_s101_overflowproof1`:
+its source has no log-path helper. The recorded chain is prepare **1431292**,
+benchmark **1431293**, summary **1431294**, dispatch **1431295**. At the last
+supplied queue snapshot, preparation was running and the remaining three jobs
+were pending. Forest benchmark **1431270** was running independently. No live
+state or source is changed by the local code correction; a Git pull cannot
+update the old frozen worker. Do not edit that snapshot or grant it production
+authority under the new verifier.
+
+To replace the stale scalar/vector tail from the user's terminal, first use
+the native pending-state/user filter on these exact old tail IDs and inspect
+the resulting queue. This does not request cancellation of its running
+preparation or any forest job:
+
+```bash
+scancel --state=PENDING --user="$USER" 1431293 1431294 1431295
+squeue --me -o '%.18i %.46j %.12T %R'
+```
+
+If old benchmark 1431293 is already active, the pending filter is not a request
+to stop that active job; review its current state before queuing a duplicate.
+Once it is absent and the stale dispatcher cannot launch production, queue a
+new scalar/vector pipeline from the committed/pushed/pulled corrected source:
+
+```bash
+cd /home/ryreu/atlas/Fresh_check
+TIGRIS_ENV=/home/ryreu/miniforge3-aarch64/envs/part_ev_fullscale
+env PATH="$TIGRIS_ENV/bin:$PATH" \
+  LD_LIBRARY_PATH="$TIGRIS_ENV/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+  PYTHONNOUSERSITE=1 \
+  "$TIGRIS_ENV/bin/python" -B scripts/submit_part_ev_scalar_vector.py \
+  --mode pipeline --platform tigris --reviewed \
+  --output checkpoints/part_ev_scalar_vector/scalar_vector_s101_overflow_logpathfix1
+```
+
+Both fresh pipelines preserve the initial dependent dispatcher, unchanged
+scientific recipe and full measured single-allocation production walltime
+within existing live/reviewed caps. These are user-run handoff commands; no
+remote check, job cancellation/submission, old campaign/source modification,
+environment change or independent-test access was performed here.
+
 ## Particle-field numerical diagnosis
 
 The supplied raw summary confirms a real failure under the frozen per-jet AMP

@@ -304,14 +304,14 @@ def reconcile(output,prefix,phase,job):
                 {k:row[k] for k in ('phase','request','cluster','launch_sha256')}):
             raise ValueError('Unresolved intent changed')
         text=command(['scontrol','show','job',job,'-o'])
-        fields={m.group(1):m.group(2).strip() for m in re.finditer(r'(?:^|\s)(\w+)=(.*?)(?=\s\w+=|$)',text)}
+        fields=parse_scontrol(text)
         name='evscalarvector_tigris_'+phase
-        expected=dict(JobId=job,JobName=name,Account=launch['account'],
-            StdOut=str(output/f'logs/{name}_{job}.out'),StdErr=str(output/f'logs/{name}_{job}.err'))
+        expected=dict(JobId=job,JobName=name,Account=launch['account'])
         if (any(fields.get(k)!=v for k,v in expected.items())
                 or not fields.get('UserId','').endswith('('+str(os.getuid())+')')
                 or shlex.split(fields.get('SubmitLine',''))!=row['request']):
             raise ValueError('Slurm job does not uniquely match this owned submission intent')
+        verify_log_paths(output,name,job,row['request'],fields.get('StdOut'),fields.get('StdErr'))
         row.update(status='recorded',job=job,reconciliation=dict(verified='scontrol_submitline_user_paths_v1'))
         P.write(path,rows);journal(output,prefix)
         return dict(status='intent_reconciled',phase=phase,job=job,
@@ -334,6 +334,26 @@ def scheduler_user():
     return pwd.getpwuid(os.getuid()).pw_name
 
 
+def parse_scontrol(text):
+    key=r'[A-Za-z][A-Za-z0-9_:/]*';fields={}
+    for match in re.finditer(r'(?:^|\s)('+key+r')=(.*?)(?=\s'+key+r'=|$)',text):
+        if match.group(1) in fields:raise ValueError('Duplicate scontrol field')
+        fields[match.group(1)]=match.group(2).strip()
+    return fields
+
+
+def verify_log_paths(output,name,job,argv,stdout,stderr):
+    """Accept only the submitted Slurm patterns or their exact owned expansions."""
+    if not re.fullmatch(JOB_ID,job):raise ValueError('Invalid allocation log identity')
+    for option,suffix,observed in (('--output=','out',stdout),('--error=','err',stderr)):
+        pattern=str(Path(output)/f'logs/%x_%j.{suffix}')
+        expanded=str(Path(output)/f'logs/{name}_{job}.{suffix}')
+        submitted=[v[len(option):] for v in argv if v.startswith(option)]
+        if submitted!=[pattern] or observed not in (pattern,expanded):
+            raise ValueError('Actual allocation output paths changed: '+str(dict(
+                option=option,submitted=submitted,observed=observed,pattern=pattern,expanded=expanded)))
+
+
 def allocation_identity(jobs,launch,*,required_state='COMPLETED'):
     """Actual completed allocation, exit, command, dependency and path authority."""
     text=command(['sacct','-X','--starttime=1970-01-01','--noheader','--parsable2',
@@ -352,8 +372,7 @@ def allocation_identity(jobs,launch,*,required_state='COMPLETED'):
                 or state!=required_state or exitcode!='0:0'):raise ValueError('Allocation owner/name/account/partition/exit changed')
         expected=submitted[phase]['request'];actual=shlex.split(submitline)
         if not actual or Path(actual[0]).name!=Path(expected[0]).name or actual[1:]!=expected[1:]:raise ValueError('Actual allocation command/dependency changed')
-        if stdout!=str(output/f'logs/{expected_name}_{job}.out') or stderr!=str(output/f'logs/{expected_name}_{job}.err'):
-            raise ValueError('Actual allocation output paths changed')
+        verify_log_paths(output,expected_name,job,actual,stdout,stderr)
         expected_cpu=12 if phase=='benchmark' else 2 if phase=='dispatch' else 8
         if int(values.get('cpu','0'))!=expected_cpu or int(values.get('node','0'))!=1:
             raise ValueError('Actual allocation CPU/node resources changed')

@@ -10,6 +10,18 @@ gradient or tolerance change is made. Fresh source/output and actual GH200
 admission are still required. See the
 [Tigris follow-up](../part_ev_state_compare/TIGRIS_ADMISSION_FAILURES_20261215.md).
 
+**GH200 log-path follow-up (2026-12-15, job 1430922):** the user supplied
+accounting for prepare 1430921 and benchmark 1430922 showing Slurm's exact
+submitted `logs/%x_%j.out` / `.err` patterns. The old controller required expanded
+names and rejected the preparation allocation during the final audit. Both timing
+arms and all 15 correctness families had been recorded; admission remained
+incomplete. Allocation authentication and unknown-intent reconciliation now accept
+only the exact canonical submitted patterns or their exact job-name/job-ID
+expansions. Unique flags and all other ownership, command, dependency, exit and
+resource checks remain mandatory. No wildcard matching or path normalization is
+used. The known child-ESRCH sampler correction is also applied. Use a fresh
+source/output; see the [verification record](IMPLEMENTATION_DECISIONS.md#log-path-follow-up-2026-12-15).
+
 **Full training walltime:** new Tigris pipelines require the complete measured
 training recommendation in one allocation, with the unchanged margin. Infeasible
 requests block admission. See [policy and guarded pending-pipeline replacement](../part_ev_state_compare/TIGRIS_FULL_WALLTIME_REQUEUE.md).

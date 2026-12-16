@@ -23,6 +23,15 @@ production execution and numerical limits are unchanged. The narrow child-ESRCH
 sampler fix established for forest is also applied here. See
 [implementation details and fresh retry](IMPLEMENTATION_DECISIONS.md#populated-overflow-proof-follow-up-2026-12-15).
 
+**Native log-path correction:** relational job 1430922 confirmed that Tigris
+accounting retains exact submitted `%x_%j` paths. This controller had the same
+expanded-only check. It now authenticates the exact submitted patterns or their
+exact owned expansions, with unique flags and every other allocation check
+retained. Existing frozen snapshots keep their old verifier. The user-reported
+`scalar_vector_s101_overflowproof1` snapshot lacked this fix; its pending tail
+requires a fresh snapshot before it can use the correction. See the
+[shared Tigris follow-up](../part_ev_state_compare/TIGRIS_ADMISSION_FAILURES_20261215.md#native-relational-and-scalarvector-log-path-follow-up).
+
 **Full training walltime:** new Tigris pipelines require the complete measured
 training recommendation in one allocation, with the unchanged margin. Infeasible
 requests block admission. See [policy and guarded pending-pipeline replacement](../part_ev_state_compare/TIGRIS_FULL_WALLTIME_REQUEUE.md).
