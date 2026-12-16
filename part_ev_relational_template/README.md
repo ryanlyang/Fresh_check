@@ -1,5 +1,22 @@
 # Relational graph-template pathway
 
+**GH200 runtime feasibility (reported 2026-12-16):** benchmark **1431309**
+completed, but summary **1431310** rejected a projected **745.67-hour** full
+allocation against both frozen **480-hour** limits. Production remains blocked.
+This is computational infeasibility for the current execution under the declared
+budget, not a classification-performance verdict. With other measured costs
+fixed, the attempt-time bound needs roughly **36.6% reduction** to fit; no speedup
+has been established. The [cost record and profiling limits](TIGRIS_RUNTIME_FEASIBILITY_1431309.md)
+preserve the supplied evidence. Do not rerun unchanged work or bypass the gate.
+
+**Conditional two-GH200 diagnostic (2026-12-16):** the supplied inventory shows
+one GH200 per node, so two GPUs require two nodes. The new
+[fixed-workload scaling diagnostic](GH200_SCALING_DIAGNOSTIC.md) prepares a
+one-node baseline followed by a two-node NCCL/SyncBN probe at global batch 512,
+with full-size timing and profiling. It submits diagnostics only and cannot
+admit production or estimate a complete training allocation. The original cost
+rejection, scientific model and all production gates remain unchanged.
+
 **GH200 allocation-audit follow-up (2026-12-15, job 1425650):** Tigris now uses
 the native module/autograd provenance already established on SPORC. It separates
 the retained native pair stem and its backward ancestors from the unchanged
