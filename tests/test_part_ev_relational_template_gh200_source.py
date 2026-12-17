@@ -1,0 +1,83 @@
+"""Real frozen imports and fake scheduler resource checks; no remote execution."""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import pytest
+from part_ev_relational_template_gh200 import protocol as P,submission as S,config as C
+from tests.test_part_ev_relational_template_gh200 import launch
+
+
+def test_real_dependency_bundle_imports_without_live_checkout(tmp_path):
+    root=Path(__file__).resolve().parents[1];source=tmp_path/'source';source.mkdir()
+    for package in P.SOURCE_PACKAGES:
+        for path in (root/package).rglob('*.py'):
+            target=source/path.relative_to(root);target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(path,target)
+    for name in P.SOURCE_FILES:
+        target=source/name;target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(root/name,target)
+    expected=P.inventory(source)
+    code='''import sys,pathlib
+from part_ev_relational_template_gh200.context import Context
+from part_ev_relational_template_gh200 import protocol as P
+c=Context()
+for name in ('runtime','restart','engine','benchmark','precision','verification'):getattr(c,name)
+m=c.model.build_model()
+assert sum(p.numel() for p in m.parameters())==2358233
+r=pathlib.Path.cwd().resolve()
+for n,v in tuple(sys.modules.items()):
+    if n.split('.')[0] in P.SOURCE_PACKAGES or n.startswith('scripts.'):
+        if getattr(v,'__file__',None):assert pathlib.Path(v.__file__).resolve().is_relative_to(r),(n,v.__file__)
+print('frozen compiled-two-node dependency closure passed; no data opened')
+'''
+    env=dict(os.environ,PYTHONPATH=str(source),PYTHONNOUSERSITE='1',PYTHONDONTWRITEBYTECODE='1')
+    result=subprocess.run([sys.executable,'-B','-c',code],cwd=source,env=env,capture_output=True,text=True,timeout=90)
+    assert result.returncode==0,result.stdout+result.stderr
+    assert 'closure passed' in result.stdout and P.inventory(source)==expected
+
+
+def test_clean_git_snapshot_binds_compiler_sources_and_cannot_overwrite(tmp_path):
+    repo=tmp_path/'repo';repo.mkdir()
+    for name in sorted(set(P.SOURCE_FILES)|S.REQUIRED_FILES):
+        p=repo/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text('# synthetic snapshot bytes; never imported\n')
+    subprocess.run(['git','init','-q',str(repo)],check=True,capture_output=True)
+    subprocess.run(['git','-C',str(repo),'add','.'],check=True,capture_output=True)
+    subprocess.run(['git','-C',str(repo),'-c','user.name=Fixture','-c','user.email=fixture@example.invalid',
+        'commit','-qm','Synthetic closure fixture'],check=True,capture_output=True)
+    out=repo/'checkpoints/part_ev_relational_template_gh200/frozen';proposal=launch(out);proposal.pop('content_hash')
+    result=S.freeze(repo,out,proposal)
+    assert P.verify_snapshot(out)==result['source_sha256']
+    names=P.inventory(out/'source')
+    assert all('scripts/'+name in names for name in P.DIAGNOSTIC_HELPERS)
+    assert 'part_ev_relational_template_gh200/execution.py' in names
+    with pytest.raises(ValueError):S.freeze(repo,out,proposal)
+    (out/'source/scripts/part_ev_relational_solver_execution.py').write_text('changed')
+    with pytest.raises(ValueError,match='Frozen source'):P.verify_snapshot(out)
+
+
+def test_initial_preflight_tests_full_20day_request_without_production_authority(tmp_path,monkeypatch):
+    l=launch(tmp_path);calls=[]
+    monkeypatch.setattr(S.shutil,'which',lambda name:'/fixture/'+name)
+    def command(args,**kw):
+        calls.append(args)
+        if args[:4]==['scontrol','show','partition','tigris']:return 'State=UP MaxTime=20-00:00:00'
+        return ''
+    monkeypatch.setattr(S,'command',command)
+    S.preflight(tmp_path,l,[S.request(tmp_path,l,p) for p in ('prepare','benchmark','summary','dispatch')])
+    tests=[a for a in calls if a[:2]==['sbatch','--test-only']]
+    assert len(tests)==5
+    assert any('--time=28800' in a and '--nodes=2' in a and '--gres=gpu:gh200:1' in a for a in tests)
+    assert not any(a[0]=='sbatch' and '--test-only' not in a for a in calls)
+
+
+def test_default_proposal_cannot_choose_shorter_training(tmp_path,monkeypatch):
+    from scripts import submit_part_ev_relational_template_gh200 as cli
+    monkeypatch.setattr(cli,'ROOT',tmp_path)
+    output=tmp_path/'checkpoints/part_ev_relational_template_gh200/proposal'
+    a=cli.parse(['--mode','pipeline','--reviewed','--output',str(output)])
+    row=cli.proposal(a,inspect_environment=False)
+    assert row['allocation_limit_hours']==row['max_train_hours']==480
+    assert row['production_walltime_minutes']==28800 and row['single_training_allocation']
+    for option in ('--allocation-hours','--max-train-hours'):
+        with pytest.raises(SystemExit):cli.parse(['--mode','plan','--output',str(output),option,'120'])

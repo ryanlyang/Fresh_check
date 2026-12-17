@@ -109,12 +109,13 @@ def active(device,*,amp=False,packet_root=None,identity=None):
                 objective=(logits*torch.arange(1,11,device=device,dtype=logits.dtype)/10).sum()
             objective.backward();outputs[role]=logits.detach().cpu();grads[role]=gradients(m)
             input_gradients[role]={key:t.grad.detach().cpu().clone() for key,t in zip(('points','features','vectors'),v[:3])}
-        Q.compare_gradients(grads['fp32'],grads['fp64'])
+        Q.compare_gradients(grads['fp32'],grads['fp64'],context=f'n={n} seed={seed} fp32 vs fp64')
         for name,g in grads['fp64'].items():
             if float(g.norm())>1e-12:union.add(name)
         for a,b in zip(outputs['fp32'],outputs['fp64']):Q.close(a.double(),b.double(),rtol=2e-5,atol=2e-6)
         if amp:
-            for role in ('fp32','fp64'):Q.compare_gradients(grads['fp16'],grads[role],amp=True)
+            for role in ('fp32','fp64'):
+                Q.compare_gradients(grads['fp16'],grads[role],amp=True,context=f'n={n} seed={seed} fp16 vs {role}')
         for key in input_gradients['fp32']:
             Q.close(input_gradients['fp32'][key].double(),input_gradients['fp64'][key].double(),rtol=2e-4,atol=2e-5)
             if amp:

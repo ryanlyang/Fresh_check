@@ -223,6 +223,8 @@ def validate(row,spec,launch,*,packet_root=None):
         require(proof['policy']==execution_policy and proof['backend_calls']>0 and proof['compiled_outer_calls']>0
             and proof['audited_eager_outer_calls']>0 and proof['cache_bytes']<=execution_policy['cache_bytes'],
             'Actual declared compiled and eager-audit paths required')
+    require(row['storage']['probe_bytes']+max(p['cache_bytes'] for p in row['compiled_execution'])<=POLICY['benchmark_bytes'],
+        'Combined probes/compiler storage exceeds the original budget')
     require(set(row['models'])=={'control','candidate'},'Both disposable timing arms')
     ranks(row['memory']);require(all(r['host'].get('samples',0)>0 for r in row['memory']),'Continuous host sampling required')
     host([r['host'] for r in row['memory']])
@@ -326,6 +328,14 @@ def timed(row,*,warmup,steps,windows,arm,spec):
     require(proof['policy']==execution_policy and proof['candidate'] is (arm=='candidate')
         and proof['graphs_before']==proof['graphs_after'] and positive(proof['warmup_seconds'])
         and (arm!='candidate' or proof['measured_backend_calls']>0),'Measured compiler path/recompilation evidence')
+    for index,r in enumerate(row['warmup_history']+row['attempts']):
+        route=r['solver_execution']
+        if arm=='candidate':
+            expected='exact_eager_audit' if index==0 else 'compiled'
+            require(route['route']==expected and ((route['backend_calls']==0 and route['audited_outer_calls']>=8)
+                if index==0 else (route['backend_calls']>=32 and route['audited_outer_calls']==0)),
+                'Every timed candidate attempt must use its declared actual execution route')
+        else:require(route==dict(route='native_control',backend_calls=0,audited_outer_calls=0),'Native control execution changed')
     require((row['warmup'],row['measured_steps'],row['global_batch'])==(warmup,steps,512),'Complete full-batch timing')
     _,counter,scale=M.history(row['warmup_history'],warmup,row['initial_lookahead'],row['initial_scale'],growth_tracker=row['initial_growth_tracker'])
     require(row['measured_initial_lookahead']==counter and row['measured_initial_scale']==scale,'Settling handoff')

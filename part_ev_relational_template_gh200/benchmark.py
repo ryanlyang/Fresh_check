@@ -563,8 +563,12 @@ def run(output,spec,launch,device,rank,world,gpu):
         runtime=dict(platform='tigris',resources=PLATFORM,world_size=2,global_batch=512,local_batch=256,gpu=gpu,
             tf32=False,cudnn_benchmark=False,nccl_environment={k:v for k,v in os.environ.items() if k.startswith(('NCCL_','TORCH_NCCL_'))}),models={},checks={})
     try:
-        checks=raw['checks'];checks['independent']=R.gather(V.independent(device,rank,world,R,
-            output=output,spec=spec,gpu=gpu,job_id=raw['job_id']),world)
+        checks=raw['checks']
+        # Preserve the original independent mathematical/identity interpreter.
+        # Production-shaped compiled values/derivatives are proved separately.
+        with ctx.execution.eager_reference():
+            checks['independent']=R.gather(V.independent(device,rank,world,R,
+                output=output,spec=spec,gpu=gpu,job_id=raw['job_id']),world)
         checks['compiler']=R.gather(V.compiler_checks(ctx,spec,device,rank,world,ctx.execution),world)
         checks['compiled_profile']=R.gather(compiled_profile(ctx,device,rank,world),world)
         checks['normalization']=R.gather(V.normalization(ctx,device,rank,world),world)

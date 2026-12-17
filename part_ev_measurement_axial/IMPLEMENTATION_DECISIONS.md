@@ -1,10 +1,20 @@
 # Measurement axial implementation decisions
 
-The [axial plan](../part_ev_state_compare/PARTICLE_MEASUREMENT_AXIAL_TRANSFORMER_PLAN.md) defines the scientific contract. This record includes local verification and the two preparation failures reported from Tigris on 2026-12-17.
+The [axial plan](../part_ev_state_compare/PARTICLE_MEASUREMENT_AXIAL_TRANSFORMER_PLAN.md) defines the scientific contract. This record includes local verification, two preparation failures and the subsequent GH200 numerical failure reported from Tigris on 2026-12-17.
 
 The primary retains exactly eight stages, four width64 family banks, four family-axis heads and two particle-axis heads per family, all ordinary EV and rank32 contextual State-EV routes, valid-only packed native pair BatchNorm, final-only fusion/count contribution and both native class blocks. Its measured construction inventory is 2,539,618 parameters and595 trainable tensors; the pair path has12 mutable BN modules. Ranger/LR/exposure/precision/tolerances are unchanged.
 
-Engineering corrections and resolved assumptions:
+## Edge projection after benchmark 1433676
+
+The original `axial_s101_v3` benchmark stopped in the AMP parameter-gradient check. The reported 0.003597016 error was the L2 norm, despite the old `max_error` label. Dividing by the reported ratio 2.1103304 gives the allowed error 0.00170448. The frozen bound implies a reference norm of 0.0704480. The old traceback omitted the name, so the localization below is an inference from independent CPU reproduction.
+
+For the fixed 128-particle, seed-4291 case, the first failing CPU FP16 unit against FP32 was `stages.3.particle.edge.weight` with reference norm 0.07044802 and ratio 2.10878. Stage index 6 also exceeded its limit locally (1.01715). In the fourth stage, 551,543 of 1,040,416 nonzero derivatives arriving at the edge projection rounded to zero when cast to half. Holding the incoming gradients and half-rounded inputs fixed, reconstructing the weight gradient in double with and without that derivative cast gave a difference of 0.003585. The full local error was 0.003594.
+
+The frozen execution descriptor `bias_free_factored_v2` now evaluates the same bias-free edge map as `8 * W(x / 8)`, where `x` is the non-affine normalized 64-channel stem. Eight is the square root of the width, so the input to the projection has L2 norm at most one in real arithmetic. The projection remains an autocast Linear. Its result is promoted before multiplication by eight. For upstream derivative `d`, the weight derivative uses `(8d)ᵀ(x/8)` and the input derivative uses `((8d)W)/8`. The factors cancel analytically and the tiny pair derivatives enter the half-precision backward operation at greater magnitude. Ordinary autograd handles both factors. No new weights, optimizer transformations or loss scaling are involved.
+
+Every stage, length, fixture, control using this projection and training/evaluation path uses the same factor. The independent oracle retains the direct expression. The version and factor enter the science digest. AMP v1, scale-one gradient probes, both references, FP32 masters, native GradScaler and all limits remain unchanged. The revised stage indices 3 and 6 gave local FP16/FP32 ratios 0.11779 and 0.11123. Finite-precision rounding can change. The larger intermediate derivative can also reduce overflow headroom, and tile operations can add temporary memory and runtime. The full GH200 checks remain mandatory.
+
+## Other engineering corrections
 
 - Tigris preparation job1433635 exposed a byte-identity bug: the contract's YAML hash (`ed1c4a48...`) describes the Windows CRLF checkout, while Git archives its otherwise identical LF blob (`185454c9...`). The two texts were verified identical after only CRLF-to-LF conversion, and reconstructing CRLF from the Git blob reproduces the original contract hash. The validator now recognizes only those two exact SHA256 identities and cross-checks that relation; it does not accept arbitrary YAML equivalence or normalize files on disk. Preparation records the actual frozen byte hash, and later verification still rejects any byte change, including changing only line endings after preparation. CLI preflight and source freezing check the live/archive bytes before submission. The native YAML, locked contract, model, recipe and other campaigns are unchanged. A new source snapshot/output is required; the failed v1 snapshot is preserved.
 
@@ -29,6 +39,6 @@ Engineering corrections and resolved assumptions:
 - S3 also retains raw wrapped/permuted/poisoned, duplicate, singleton, extreme-feature and near-collinear witnesses. CPU admission reconstructs their native geometry and independent learned computation; observed FP32/FP16 gradient banks must retain active weight/message routes.
 - Sealed proof categories are individually bounded as well as subject to the combined 4-GiB ceiling. The three populated I/O trials retain their complete canonical states in the existing 52-packet state bank. After all three pass, redundant authenticated I/O payload copies are retired from their exact owned paths; required raw states, numerical evidence and transcripts remain. This prevents two retained I/O generations from incorrectly consuming the 128-MiB mathematical/transcript allowance.
 
-No material scientific departure has been made. CUDA AMP, actual ROOT/two-worker replay, GH200 numerical/memory/runtime evidence, Slurm/account/QoS/storage compatibility and automatic production admission remain remote-only pending requirements.
+The corrected execution still requires actual CUDA AMP, ROOT/two-worker replay, GH200 numerical/memory/runtime evidence, Slurm/account/QoS/storage compatibility and production admission.
 
 Local verification, the S1 receipt and final handoff details are recorded in README. Actual S3 admission remains pending.

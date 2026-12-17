@@ -171,10 +171,12 @@ def validate_active(row,spec,root,*,actual=True):
             Q.close(r['input_gradients']['fp32'][key].double(),g.detach(),rtol=2e-4,atol=2e-5)
             if row['amp']:
                 for role in ('fp32','fp64'):Q.close(r['input_gradients']['fp16'][key].double(),r['input_gradients'][role][key].double(),rtol=.01,atol=.001,norm=True)
-        Q.compare_gradients(r['gradients']['fp32'],r['gradients']['fp64'])
+        Q.compare_gradients(r['gradients']['fp32'],r['gradients']['fp64'],context=f'n={n} seed={seed} fp32 vs fp64')
         for a,b in zip(r['outputs']['fp32'],r['outputs']['fp64']):Q.close(a.double(),b.double(),rtol=2e-5,atol=2e-6)
         if row['amp']:
-            for role in ('fp32','fp64'):Q.compare_gradients(r['gradients']['fp16'],r['gradients'][role],amp=True)
+            for role in ('fp32','fp64'):
+                Q.compare_gradients(r['gradients']['fp16'],r['gradients'][role],amp=True,
+                                    context=f'n={n} seed={seed} fp16 vs {role}')
     expected_units=set()
     for name,p in model.named_parameters():expected_units.update(Q.gradient_units(name,p))
     require(active_units==expected_units,'Every named tensor/QKV weight slice/EV-State output head active')

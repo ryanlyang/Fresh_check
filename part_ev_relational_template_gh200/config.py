@@ -19,6 +19,7 @@ POLICY=dict(BASE_POLICY,world_size=2,local_batch=256,benchmark_bytes=4*2**30,
 SCIENCE=dict(architecture=deepcopy(MODEL_SCIENCE),execution='two_node_GH200_compiled_solver_DDP_v1',
     global_batch=512,local_batch=256,rank_streams='native_disjoint_file_shards_one_worker_per_rank',
     trimming='native_independent_rank_populations',validation='root_only_continuous_global512',
+    cuda_rng_visibility='one_visible_generator_per_rank_two_private_rank_states',
     cross_platform_checkpoint_transfer=False,cross_platform_score_selection=False)
 
 def recipe():

@@ -4,6 +4,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 from torch.utils.checkpoint import checkpoint
+from .config import EDGE_FACTOR
 from .precision import scope
 
 def dtype(x):return torch.float64 if x.dtype==torch.float64 else torch.float32
@@ -59,7 +60,11 @@ class ParticleAttention(nn.Module):
             with scope('axial.value'):ordinary=a.to(v.dtype)@v
             if not messages:return ordinary.to(dtype(z))
             zz=z[:,start:stop]
-            edge=self.edge(norm(zz)).to(dtype(z))
+            # W is bias-free. 8 * W(x / 8) preserves the map and bounds the
+            # normalized 64-vector's L2 norm by one at the GEMM input. Restore
+            # units *after* promotion so tiny pair derivatives reach the FP16
+            # GEMM backward multiplied by eight, before rounding to half.
+            edge=self.edge(norm(zz) / EDGE_FACTOR).to(dtype(z)) * EDGE_FACTOR
             with torch.profiler.record_function('axial.state'),torch.autocast(z.device.type,enabled=False):
                 r=F.gelu(norm(edge+p[:,start:stop,None]+s[:,None]+p[:,start:stop,None]*s[:,None]),approximate='none')
                 pair=valid[:,start:stop,None]&valid[:,None]

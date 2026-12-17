@@ -39,7 +39,7 @@ def create(ctx):
             local=local_row(row,rank);native.validate_payload(local,base,authority,cuda_bytes=None)
             if cuda_bytes is not None:
                 rng=part['rng']['cuda'];sc=part['scaler']
-                if len(rng)!=2 or any(x.dtype!=torch.uint8 or x.shape!=(cuda_bytes,) for x in rng):raise ValueError('Both visible CUDA generators per rank required')
+                if len(rng)!=1 or any(x.dtype!=torch.uint8 or x.shape!=(cuda_bytes,) for x in rng):raise ValueError('Exactly one visible CUDA generator per rank required')
                 if (set(sc)!={'scale','growth_factor','backoff_factor','growth_interval','_growth_tracker'}
                         or not 0<sc['scale']<float('inf') or sc['growth_factor']!=2. or sc['backoff_factor']!=.5
                         or sc['growth_interval']!=2000 or type(sc['_growth_tracker']) is not int

@@ -41,7 +41,8 @@ def create(ctx):
     r.fresh=fresh
     def step(base,model,opt,scaler,values,truth,index,world,*,audit=False,amp=True,inject_overflow=False):
         from .execution import current,cache_bytes
-        current()  # A production worker may never accidentally run the unmodified solver.
+        session=current()  # A production worker may never accidentally run the unmodified solver.
+        backend_before=session.backend_calls;audit_before=session.audited_eager_outer_calls
         device=truth.device;r.input_health(values,device,world)
         r.all_call(lambda:local_health(values,truth),world)
         base.train();opt.zero_grad(set_to_none=True)
@@ -58,6 +59,13 @@ def create(ctx):
                 scaler.scale(loss).backward();scaler.unscale_(opt)
                 if inject_overflow and (world==1 or __import__('torch').distributed.get_rank()==0):
                     next(p.grad for p in base.parameters() if p.grad is not None).fill_(float('inf'))
+        candidate=hasattr(base.mod,'relational_template')
+        solver_execution=dict(route='exact_eager_audit' if candidate and audit else 'compiled' if candidate else 'native_control',
+            backend_calls=session.backend_calls-backend_before,audited_outer_calls=session.audited_eager_outer_calls-audit_before)
+        valid=(solver_execution['backend_calls']==0 and solver_execution['audited_outer_calls']>=8) if candidate and audit else (
+            solver_execution['backend_calls']>=32 and solver_execution['audited_outer_calls']==0) if candidate else (
+            solver_execution['backend_calls']==solver_execution['audited_outer_calls']==0)
+        if not r.agree(valid,device,world):raise ValueError('Actual solver execution route differs from declared audit policy')
         grads=[p.grad for p in base.parameters() if p.grad is not None]
         norm=torch.stack([g.detach().float().norm() for g in grads]).norm()
         with torch.profiler.record_function('optimizer'):skipped=r.optimizer_step(opt,scaler,list(base.parameters()),device,world)
@@ -73,7 +81,7 @@ def create(ctx):
         return dict(attempt=index+1,loss=float(loss.detach()),skipped=skipped,scale=scaler.get_scale(),
             growth_tracker=scaler.state_dict().get('_growth_tracker',0),lookahead=opt.step_counter,
             learning_rate=opt.param_groups[0]['lr'],gradient_norm=float(norm) if bool(norm.isfinite()) else None,
-            precision=precision,diagnostics=observations,exposure_counts={'jets':counts})
+            precision=precision,diagnostics=observations,exposure_counts={'jets':counts},solver_execution=solver_execution)
     r.step=step
     def replay(iterator,count,device,rank,world,*,root_only=False):
         if type(count) is not int or count<0:raise ValueError('Invalid committed replay cursor')

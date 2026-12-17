@@ -5,11 +5,13 @@ from part_ev_fullscale.protocol import RECIPE, digest
 SCHEMA='part_ev_measurement_axial_v1'
 CLASSES=['QCD','Hbb','Hcc','Hgg','H4q','Hqql','Zqq','Wqq','Tbqq','Tbl']
 FAMILIES=((0,1,2,3,4,15,16,17,18,19,20,21,22),(5,6,7,8,9,10),(11,12),(13,14))
+EDGE_FACTOR=8  # sqrt(64), fixed across stages, input lengths and precision roles
 SCIENCE=dict(version='measurement_axial_state_ev_v1',seed=101,depth=8,families=[list(g) for g in FAMILIES],
  width=64,family_heads=4,particle_heads_per_family=2,state_rank=32,ffn_width=256,
  query_chunk=32,residual_scale='1/sqrt(24)',epsilon=1e-5,dropout=.1,
  conditioning='fp64_asinh_scale1_19_scale20_4',pair_packing='valid_lower_triangle',
  pair_geometry='native_fp32_no_grad',family_fusion='only_after_stage8',
+ edge_projection=dict(execution='bias_free_factored_v2',factor=EDGE_FACTOR),
  input_channels=[2,17,4,1],class_blocks=2,class_dropout=0.,count_map=True,
  initialization='lexicographic_sha256_101:measurement-axial-v1',auxiliary_loss=False,
  precision='axial_fp16_gemm_fp32_reductions_v1',checkpoint='stage_and_query32_rng_preserved')
