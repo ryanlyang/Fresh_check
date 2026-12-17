@@ -56,19 +56,45 @@ def test_clean_git_snapshot_binds_compiler_sources_and_cannot_overwrite(tmp_path
     with pytest.raises(ValueError,match='Frozen source'):P.verify_snapshot(out)
 
 
-def test_initial_preflight_tests_full_20day_request_without_production_authority(tmp_path,monkeypatch):
+@pytest.mark.parametrize('frozen',[False,True])
+def test_initial_preflight_tests_full_20day_request_without_production_authority(tmp_path,monkeypatch,frozen):
+    output=tmp_path/'campaign';l=launch(output);calls=[]
+    script=(output/'source' if frozen else tmp_path/'checkout')/'sbatch/run_part_ev_relational_template_gh200.sh'
+    script.parent.mkdir(parents=True);script.write_text('#!/usr/bin/env bash\nexit 0\n')
+    monkeypatch.setattr(S.shutil,'which',lambda name:'/fixture/'+name)
+    def command(args,**kw):
+        calls.append(args)
+        if args[:4]==['scontrol','show','partition','tigris']:return 'State=UP MaxTime=20-00:00:00'
+        if args[:2]==['sbatch','--test-only']:assert Path(args[-3]).is_file(),'Preflight launcher does not exist'
+        return ''
+    monkeypatch.setattr(S,'command',command)
+    requests=[S.request(output,l,p,script=script) for p in ('prepare','benchmark','summary','dispatch')]
+    original=[list(row) for row in requests]
+    S.preflight(output,l,requests)
+    tests=[a for a in calls if a[:2]==['sbatch','--test-only']]
+    assert len(tests)==5
+    assert any('--time=28800' in a and '--nodes=2' in a and '--gres=gpu:gh200:1' in a for a in tests)
+    assert all(a[-3]==str(script) for a in tests) and requests==original
+    assert tests[-1]==[a.replace('--time=150','--time=28800') for a in tests[1]]
+    assert not any(a[0]=='sbatch' and '--test-only' not in a for a in calls)
+    if not frozen:assert not output.exists()
+
+
+def test_preflight_exposes_slurm_failure_and_stops_without_submitting(tmp_path,monkeypatch):
     l=launch(tmp_path);calls=[]
     monkeypatch.setattr(S.shutil,'which',lambda name:'/fixture/'+name)
     def command(args,**kw):
         calls.append(args)
         if args[:4]==['scontrol','show','partition','tigris']:return 'State=UP MaxTime=20-00:00:00'
+        if args[0]=='sbatch':
+            assert args[1]=='--test-only'
+            raise subprocess.CalledProcessError(1,args,output='sbatch: error: request rejected by fixture QoS\n')
         return ''
     monkeypatch.setattr(S,'command',command)
-    S.preflight(tmp_path,l,[S.request(tmp_path,l,p) for p in ('prepare','benchmark','summary','dispatch')])
-    tests=[a for a in calls if a[:2]==['sbatch','--test-only']]
-    assert len(tests)==5
-    assert any('--time=28800' in a and '--nodes=2' in a and '--gres=gpu:gh200:1' in a for a in tests)
-    assert not any(a[0]=='sbatch' and '--test-only' not in a for a in calls)
+    with pytest.raises(ValueError,match='request rejected by fixture QoS') as error:
+        S.preflight(tmp_path,l,[S.request(tmp_path,l,'benchmark')])
+    assert isinstance(error.value.__cause__,subprocess.CalledProcessError)
+    assert sum(a[0]=='sbatch' for a in calls)==1
 
 
 def test_default_proposal_cannot_choose_shorter_training(tmp_path,monkeypatch):

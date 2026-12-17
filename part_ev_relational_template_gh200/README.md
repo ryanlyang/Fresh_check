@@ -80,6 +80,10 @@ with the original 1.30 margin and shutdown allowance. A smaller live limit is
 rejected; requests are never clamped or split to force admission. The initial
 preflight tests the full 20-day resource request without submitting production.
 The real production request is preflighted again after admission.
+Before source freezing, every test-only request uses the existing checkout
+launcher, including the extra 20-day resource probe. After freezing, preflight
+uses the snapshot launcher. Rejected requests expose Slurm's diagnostic output
+and stop submission; the resource probe never submits or admits production.
 
 Cold compilation/startup and candidate warmups are conservatively included in
 the estimator. Compilation in measured training windows is forbidden. Real
@@ -153,6 +157,9 @@ controller suite. The skips require unavailable usable Gloo transport (one test)
 or two actual A100s/NCCL (two inherited tests).
 The subsequent 150-minute benchmark request and matching internal cutoff passed
 all 10 focused resource, initial-pipeline and submission-preflight checks.
+The pre-freeze launcher correction subsequently passed 20 source/preflight,
+resource, dispatch and submission-rejection checks, including reproduction of
+the missing-launcher failure and verification that rejected preflights stop.
 
 Evidence includes real CPU AOT forward/backward for all 309 parameter tensors,
 complete populated Ranger/checkpoint continuation, precision-observer routing,

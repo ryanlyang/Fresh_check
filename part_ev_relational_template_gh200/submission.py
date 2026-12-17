@@ -111,17 +111,25 @@ def preflight(output,launch,requests):
         if not shutil.which(name):raise ValueError('Missing Slurm command '+name)
     command(['squeue','--me','--noheader','--format=%i'])
     requests=list(requests)
-    if any('--job-name=evrelational_gh200_benchmark' in row for row in requests):
+    benchmarks=[row for row in requests if '--job-name=evrelational_gh200_benchmark' in row]
+    if benchmarks:
         # Resource feasibility only. This request is never submitted and grants
         # no production authority; admission still reconstructs the full proof.
-        probe=request(output,launch,'benchmark')
-        probe=[('--time=28800' if a.startswith('--time=') else a) for a in probe]
+        # Preserve the caller's existing launcher: the initial preflight runs
+        # before the frozen output/source exists; later calls use that snapshot.
+        probe=[('--time=28800' if a.startswith('--time=') else a) for a in benchmarks[0]]
         requests.append(probe)
     check_partition(launch,requests)
     reservations=command(['scontrol','show','reservation','-o'])
     if reservations.strip():print('Live reservation constraints (scheduler --test-only decides feasibility):\n'+reservations,flush=True)
     env=environment(launch['python'],Path(output)/'source')
-    for row in requests:command([row[0],'--test-only',*row[1:]],env=env,stderr=subprocess.STDOUT)
+    for row in requests:
+        try:command([row[0],'--test-only',*row[1:]],env=env,stderr=subprocess.STDOUT)
+        except subprocess.CalledProcessError as error:
+            detail=error.output or '(Slurm returned no diagnostic output)'
+            if isinstance(detail,bytes):detail=detail.decode('utf-8',errors='replace')
+            minutes=next(a.split('=',1)[1] for a in row if a.startswith('--time='))
+            raise ValueError(f'Slurm preflight rejected {row[-1]} ({minutes} minutes, exit {error.returncode}):\n{detail.strip()}') from error
 
 def allocation_limit(launch):
     """S2 bound for later planning; scheduler test-only still checks each real request."""
