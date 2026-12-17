@@ -7,12 +7,14 @@ import sys
 import pytest
 from part_ev_measurement_axial import protocol as P,submission as S
 from part_ev_measurement_axial.config import SCHEMA,SCIENCE,PLATFORM,POLICY,TASK,science_hash
+from part_ev_measurement_axial.config import DATA_CONFIG_SHA256
 
 ROOT=Path(__file__).resolve().parents[1]
 
 def run(argv,**kwargs):return subprocess.check_output([str(a) for a in argv],text=True,**kwargs).strip()
 
-def test_actual_git_snapshot_and_isolated_transitive_import_closure(tmp_path):
+@pytest.mark.parametrize('autocrlf',['false','true'])
+def test_actual_git_snapshot_and_isolated_transitive_import_closure(tmp_path,autocrlf):
     repo=tmp_path/'repo';repo.mkdir()
     for package in P.SOURCE_PACKAGES:
         for source in (ROOT/package).rglob('*.py'):
@@ -21,7 +23,7 @@ def test_actual_git_snapshot_and_isolated_transitive_import_closure(tmp_path):
         source=ROOT/name;assert source.is_file(),name
         dest=repo/name;dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(source.read_bytes())
     run(['git','-C',repo,'init','-q'])
-    run(['git','-C',repo,'config','core.autocrlf','false'])
+    run(['git','-C',repo,'config','core.autocrlf',autocrlf])
     run(['git','-C',repo,'config','user.name','Axial closure fixture'])
     run(['git','-C',repo,'config','user.email','axial-fixture@example.invalid'])
     run(['git','-C',repo,'add','.']);run(['git','-C',repo,'commit','-qm','Synthetic isolated source closure fixture'])
@@ -35,6 +37,8 @@ def test_actual_git_snapshot_and_isolated_transitive_import_closure(tmp_path):
     assert P.verify_snapshot(output)==launch['source_sha256']
     assert P.load_launch(output)['allow_segmented'] is True
     assert not S.dirty_relevant(repo)
+    config=output/'source/particle_transformer/data/JetClass/JetClass_full.yaml'
+    assert P.locked_data_config_sha256(config.read_bytes())==P.sha(config)
     # -I and a cwd outside both repos make accidental imports from the live
     # checkout impossible. Only the frozen root is added explicitly.
     code="""import sys,pathlib
@@ -46,6 +50,8 @@ torch.set_num_threads(2)
 m=model.build_model(trim=False)
 env=protocol.runtime_environment()
 assert 'cudnn_version' in env
+from part_ev_fullscale.data import DATA_CONFIG
+assert protocol.locked_data_config_sha256(DATA_CONFIG.read_bytes())==protocol.sha(DATA_CONFIG)
 raw=batch(2,3)[0]
 values=[raw[k] for k in ('pf_points','pf_features','pf_vectors','pf_mask')]
 for arm in ('candidate','control'):
@@ -64,6 +70,15 @@ print('closed',env['packages']['weaver-core'])
     changed=output/'source/part_ev_measurement_axial/config.py';changed.write_text(changed.read_text()+'\n# changed\n')
     with pytest.raises(ValueError):P.verify_snapshot(output)
     with pytest.raises(ValueError):S.freeze(repo,output,proposal)
+    # An actually changed, committed YAML must fail before an output directory
+    # is created. A new Git commit alone never legitimizes preprocessing edits.
+    live_config=repo/'particle_transformer/data/JetClass/JetClass_full.yaml'
+    live_config.write_bytes(live_config.read_bytes().replace(b'length: 128',b'length: 127',1))
+    run(['git','-C',repo,'add','particle_transformer/data/JetClass/JetClass_full.yaml'])
+    run(['git','-C',repo,'commit','-qm','Synthetic invalid YAML fixture'])
+    bad_output=repo/'checkpoints/part_ev_measurement_axial/invalid_yaml'
+    with pytest.raises(ValueError,match='Locked JetClass_full.yaml'):S.freeze(repo,bad_output,proposal)
+    assert not bad_output.exists()
 
 def test_dirty_relevant_source_rejected_without_overwriting_output(tmp_path):
     repo=tmp_path/'repo';repo.mkdir();run(['git','-C',repo,'init','-q'])
@@ -71,6 +86,44 @@ def test_dirty_relevant_source_rejected_without_overwriting_output(tmp_path):
     output=repo/'checkpoints/part_ev_measurement_axial/run'
     with pytest.raises(ValueError,match='Commit'):S.freeze(repo,output,{})
     assert not output.exists()
+
+def test_locked_yaml_git_blob_and_windows_checkout_have_identical_text():
+    import hashlib
+    name='particle_transformer/data/JetClass/JetClass_full.yaml'
+    committed=subprocess.check_output(['git','-C',str(ROOT),'show','HEAD:'+name])
+    lf=committed.replace(b'\r\n',b'\n');crlf=lf.replace(b'\n',b'\r\n')
+    assert hashlib.sha256(crlf).hexdigest()==DATA_CONFIG_SHA256
+    assert (ROOT/name).read_bytes().replace(b'\r\n',b'\n')==lf
+    assert P.locked_data_config_sha256(lf)==hashlib.sha256(lf).hexdigest()
+    assert P.locked_data_config_sha256(crlf)==DATA_CONFIG_SHA256
+    for changed in (lf.replace(b'length: 128',b'length: 127',1),lf+b'# changed\n',
+                    b'\xef\xbb\xbf'+lf,lf.rstrip(b'\n'),lf.replace(b'\n',b'\r\n',1)):
+        with pytest.raises(ValueError,match='Locked JetClass_full.yaml'):P.locked_data_config_sha256(changed)
+
+def test_prepare_passes_lf_yaml_gate_before_accessing_dataset(tmp_path,monkeypatch):
+    from part_ev_fullscale import data
+    name='particle_transformer/data/JetClass/JetClass_full.yaml'
+    config=tmp_path/'JetClass_full.yaml'
+    config.write_bytes(subprocess.check_output(['git','-C',str(ROOT),'show','HEAD:'+name]).replace(b'\r\n',b'\n'))
+    monkeypatch.setattr(data,'DATA_CONFIG',config)
+    monkeypatch.setattr(P,'load_launch',lambda *a,**kw:{'environment':{'torch_cuda':'test_only'},'data':'not_opened'})
+    monkeypatch.setattr(P,'runtime_environment',lambda:{'torch_cuda':'test_only'})
+    monkeypatch.setattr(P,'check_storage',lambda *a,**kw:{})
+    class ReachedDataset(Exception):pass
+    def stop(*a,**kw):raise ReachedDataset('Reached dataset inspection without opening data')
+    monkeypatch.setattr(data,'inspect_dataset',stop)
+    with pytest.raises(ReachedDataset):P.prepare(tmp_path/'output')
+
+def test_prepared_yaml_remains_bound_to_actual_frozen_bytes(tmp_path,monkeypatch):
+    from part_ev_fullscale import data
+    name='particle_transformer/data/JetClass/JetClass_full.yaml'
+    lf=subprocess.check_output(['git','-C',str(ROOT),'show','HEAD:'+name]).replace(b'\r\n',b'\n')
+    config=tmp_path/'JetClass_full.yaml';config.write_bytes(lf)
+    monkeypatch.setattr(data,'DATA_CONFIG',config);monkeypatch.setattr(P,'data_records',lambda _:[])
+    spec={'data_config_sha256':P.sha(config),'inventory':{},'data_contents':{}}
+    P.verify_data(spec,contents=True)
+    config.write_bytes(lf.replace(b'\n',b'\r\n'))
+    with pytest.raises(ValueError,match='Locked preprocessing YAML changed'):P.verify_data(spec,contents=True)
 
 def test_walltime_and_live_cluster_qos_resolution(monkeypatch):
     assert S.wall_seconds('5-00:00:00')==120*3600

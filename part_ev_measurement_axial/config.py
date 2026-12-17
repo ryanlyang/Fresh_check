@@ -32,6 +32,9 @@ PARITY=dict(math_rtol=1e-8,math_atol=1e-10,math_gradient_rtol=1e-7,math_gradient
 MINUTES=dict(prepare=120,benchmark=330,summary=15,dispatch=30,complete=30,report=60)
 DEFAULT_ALLOCATION_HOURS=None
 DATA_CONFIG_SHA256='ed1c4a48aad82ad39d5d853d3def55885088cc6b18d56074c301fe0be11c7f50'
+# The contract table records the Windows CRLF checkout. Git stores the exact
+# same text with LF; only these two explicit byte identities are authorized.
+DATA_CONFIG_LF_SHA256='185454c9614a72b244b716f4f8281f14ec83226833ecea102484036805dcf7a0'
 PROFILE_SCOPES={'axial.inputs','axial.pairs','axial.family','axial.particle','axial.state',
  'axial.ffn','axial.fusion','axial.readout','axial.recompute','backward','optimizer'}
 AMP_GRADIENT_POLICY=dict(version='axial_amp_v1',forward_lengths=[1,2,3,7,17,65,97,128],

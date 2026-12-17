@@ -46,6 +46,7 @@ def parse(argv=None):
 
 def proposal(args,*,inspect_environment=True):
     if args.output.parent!=ROOT/'checkpoints/part_ev_measurement_axial':raise ValueError('Use an owned output under checkpoints/part_ev_measurement_axial')
+    P.locked_data_config_sha256((ROOT/'particle_transformer/data/JetClass/JetClass_full.yaml').read_bytes())
     python=str(Path(args.python or PLATFORM['python']).resolve())
     on_target=platform.system()=='Linux' and platform.machine()=='aarch64'
     env=None

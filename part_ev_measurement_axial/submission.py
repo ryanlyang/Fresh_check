@@ -268,6 +268,9 @@ def freeze(repo,output,proposal):
                 raise ValueError('Unsafe source archive member')
         size=sum(m.size for m in members if m.isfile())
         if size>POLICY['source_bytes']:raise ValueError('Frozen source exceeds reviewed storage budget')
+        # Git may normalize Windows CRLF to LF. Verify the actual archive
+        # before creating any output, rather than discovering it in prepare.
+        P.locked_data_config_sha256(archive.extractfile('particle_transformer/data/JetClass/JetClass_full.yaml').read())
         output.mkdir(parents=True);(output/'logs').mkdir()
         for member in members:
             target=output/'source'/member.name

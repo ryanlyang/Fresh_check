@@ -12,7 +12,7 @@ import sysconfig
 from part_ev_fullscale.protocol import digest, file_sha256 as sha, read_json as read
 from part_ev_fullscale.protocol import write_json, file_lock
 from .config import (SCHEMA,SCIENCE,COUNTS,TASK,PLATFORM,POLICY,PARITY,AMP_GRADIENT_POLICY,RESTART_PROBE_POLICY,
-                     recipe,science_hash,budget,DATA_CONFIG_SHA256)
+                     recipe,science_hash,budget,DATA_CONFIG_SHA256,DATA_CONFIG_LF_SHA256)
 
 SOURCE_PACKAGES = ('part_ev_measurement_axial','part_ev_fullscale','part_ev_state_compare',
     'part_ev_state_speed','part_ev_message_study','part_layerwise_screen','part_ev_screen',
@@ -28,6 +28,21 @@ def source_allowed(name):
     p=Path(name)
     return (name in SOURCE_FILES or (len(p.parts)>1 and p.parts[0] in SOURCE_PACKAGES
             and (p.suffix=='.py' or (p.parts[0]=='part_ev_measurement_axial' and p.name=='README.md'))))
+
+def locked_data_config_sha256(content):
+    """Recognize only the two exact LF/CRLF encodings; return actual byte identity.
+
+    This never parses/reserializes YAML or rewrites a file. The campaign remains
+    bound to the raw frozen bytes even if another encoding has identical text.
+    """
+    actual=hashlib.sha256(content).hexdigest()
+    lf=content.replace(b'\r\n',b'\n')
+    if (actual not in (DATA_CONFIG_SHA256,DATA_CONFIG_LF_SHA256)
+            or hashlib.sha256(lf).hexdigest()!=DATA_CONFIG_LF_SHA256
+            or hashlib.sha256(lf.replace(b'\n',b'\r\n')).hexdigest()!=DATA_CONFIG_SHA256):
+        raise ValueError('Locked JetClass_full.yaml bytes changed: actual SHA256='+actual+
+                         '; approved LF='+DATA_CONFIG_LF_SHA256+'; approved CRLF='+DATA_CONFIG_SHA256)
+    return actual
 
 def hashed(row):
     if not isinstance(row,dict) or 'content_hash' in row: raise ValueError('Unhashed mapping required')
@@ -142,7 +157,8 @@ def data_records(inventory):
 
 def verify_data(spec,*,contents=False):
     from part_ev_fullscale.data import DATA_CONFIG
-    if sha(DATA_CONFIG)!=spec['data_config_sha256'] or spec['data_config_sha256']!=DATA_CONFIG_SHA256:raise ValueError('Locked preprocessing YAML changed')
+    actual=locked_data_config_sha256(DATA_CONFIG.read_bytes())
+    if actual!=spec['data_config_sha256']:raise ValueError('Locked preprocessing YAML changed')
     records=data_records(spec['inventory'])
     if set(spec['data_contents'])!={r['path'] for r in records}:raise ValueError('Data content identity membership changed')
     for row in records:
@@ -162,7 +178,7 @@ def prepare(output):
     from .evidence import validate_math
     import torch
     output=Path(output);launch=load_launch(output,worker=True)
-    if sha(DATA_CONFIG)!=DATA_CONFIG_SHA256:raise ValueError('Exact locked JetClass_full.yaml required')
+    data_config_sha256=locked_data_config_sha256(DATA_CONFIG.read_bytes())
     if (output/'campaign.json').exists():raise FileExistsError('Already prepared; use a new output')
     check_storage(launch);env=runtime_environment()
     if env!=launch['environment'] or env['torch_cuda'] is None:raise ValueError('Preparation environment changed')
@@ -184,7 +200,7 @@ def prepare(output):
         amp_gradient_policy=AMP_GRADIENT_POLICY,amp_gradient_fixtures=amp_fixtures(),
         restart_probe_policy=RESTART_PROBE_POLICY,
         environment=env,inventory=data,data_contents=contents,data_contents_sha256=digest(contents),
-        data_config_sha256=sha(DATA_CONFIG),model_inventories=inventories,buffer_inventories=buffers,
+        data_config_sha256=data_config_sha256,model_inventories=inventories,buffer_inventories=buffers,
         linear_inventories=linears,initial_parameter_sha256=initial,cpu_math=mathematical,
         input_quality_sha256=sha(output/'input_quality.json'),authorizes_training=False))
     write(output/'campaign.json',spec);return spec
