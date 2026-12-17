@@ -20,6 +20,7 @@ from part_ev_relational_template.submission import REQUIRED_FILES as MODEL_FILES
 REQUIRED_FILES|=MODEL_FILES
 REQUIRED_FILES.add('part_ev_relational_template_gh200/shape_audit.py')
 REQUIRED_FILES.add('part_ev_relational_template_gh200/execution.py')
+REQUIRED_FILES|={'part_ev_relational_template_gh200/'+name+'.py' for name in ('restart_policy','restart_packets','restart_probe','restart_evidence')}
 
 
 def command(argv,**kwargs):

@@ -576,7 +576,9 @@ def run(output,spec,launch,device,rank,world,gpu):
         checks['failures']=R.gather(V.failures(ctx,device,rank,world),world)
         base,model,opt,scaler,learned=V.learning(ctx,device,rank,world)
         checks['learning']=R.gather(learned,world)
-        checks['restart']=R.gather(V.continuation(ctx,base,model,opt,scaler,learned,device,rank,world,Path(output)/'probes/restart'),world)
+        from .restart_packets import binding as restart_binding
+        checks['restart']=R.gather(V.continuation(ctx,base,model,opt,scaler,learned,device,rank,world,Path(output)/'probes/restart',
+            proof_binding=restart_binding(spec,raw['job_id'],gpu)),world)
         del base,model,opt,scaler;gc.collect();torch.cuda.empty_cache()
         checks['stream_replay']=R.gather(B.stream_replay(spec,device,rank,world),world)
         checks['actual_model_continuation']=R.gather(real_boundary(ctx,spec,output,device,rank,world),world)

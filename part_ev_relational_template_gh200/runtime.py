@@ -39,7 +39,7 @@ def create(ctx):
         else:model=base
         return base,model,build_optimizer(base,ctx.config.recipe()),torch.amp.GradScaler(device.type,enabled=device.type=='cuda')
     r.fresh=fresh
-    def step(base,model,opt,scaler,values,truth,index,world,*,audit=False,amp=True,inject_overflow=False):
+    def step(base,model,opt,scaler,values,truth,index,world,*,audit=False,amp=True,inject_overflow=False,observe=False):
         from .execution import current,cache_bytes
         session=current()  # A production worker may never accidentally run the unmodified solver.
         backend_before=session.backend_calls;audit_before=session.audited_eager_outer_calls
@@ -49,7 +49,7 @@ def create(ctx):
         for group in opt.param_groups:group['lr']=learning_rate(index,ctx.config.recipe())
         expected=torch.float16 if amp and device.type=='cuda' else torch.float32
         buckets=r.all_call(lambda:bucket_inventory(model,world),world) if audit else ()
-        with collect(audit or (index+1)%1000==0) as observations,(
+        with collect(audit or observe or (index+1)%1000==0) as observations,(
                 audit_precision(base,expected_dtype=expected,gradient_buckets=buckets) if audit else nullcontext()) as precision:
             def forward():
                 with model_precision(base,device,training=amp):return torch.nn.functional.cross_entropy(model(*values).float(),truth)

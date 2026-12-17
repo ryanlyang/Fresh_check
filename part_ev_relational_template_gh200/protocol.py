@@ -25,6 +25,7 @@ SOURCE_FILES = ('scripts/run_part_ev_relational_template_gh200.py','scripts/subm
 from scripts.part_ev_relational_compiled_scaling_policy import FILES as DIAGNOSTIC_HELPERS
 SOURCE_FILES+=tuple('scripts/'+name for name in DIAGNOSTIC_HELPERS)
 SOURCE_FILES+=('part_ev_relational_template_gh200/COPY_PROVENANCE.json',)
+SOURCE_FILES+=('part_ev_relational_template_gh200/RESTART_SKIP_ADMISSION_REVIEW.md',)
 
 def source_allowed(name):
     p=Path(name)

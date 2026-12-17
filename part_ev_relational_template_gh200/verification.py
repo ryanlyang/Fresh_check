@@ -177,52 +177,10 @@ def learning(ctx,device,rank,world,*,_repeat=True,_raw_sink=None):
         del again,ad,ao,asc
     return base,ddp,opt,scaler,proof
 
-def continuation(ctx,base,ddp,opt,scaler,learned,device,rank,world,output):
-    R=ctx.runtime;S=ctx.restart;E=ctx.engine
-    state=E.initial_state();origin=learned['attempts']
-    state.update(step=origin,successful_updates=16,amp_skipped_steps=origin-16,train_batches_consumed=origin,
-        exposure_train={'jets':sum(r['exposure_counts']['jets'] for r in learned['history'])})
-    auth={'probe':'relational_template_gh200_twelve_update_v1'}
-    private={k:torch.Generator().manual_seed(101+rank).get_state() for k in ('train','val')}
-    initial=S.snapshot(base,opt,scaler,state,auth,loader_generators=private,world=world)
-    path=Path(output)/'initial.pt';R.root_call(lambda:atomic_torch_save(initial,path),rank,world)
-    references=[];trials=[];reference_raw=None
-    for label in ('uninterrupted','repeat','disk','resumed'):
-        saved=R.all_call(lambda:trusted_load(path),world) if label in ('disk','resumed') else initial
-        state=S.restore(saved,base,opt,scaler,auth,rank=rank,world=world,apply_rng=True)
-        S.exact_loaded(saved,base,opt,scaler,state,auth,private,world);rows=[];errors={};raw_observations={};paired_raw=None
-        for i in range(12):
-            if label=='resumed' and i==3:
-                mid=S.snapshot(base,opt,scaler,state,auth,loader_generators=private,world=world)
-                disk=Path(output)/'middle.pt';R.root_call(lambda:atomic_torch_save(mid,disk),rank,world)
-                saved=R.all_call(lambda:trusted_load(disk),world)
-                state=S.restore(saved,base,opt,scaler,auth,rank=rank,world=world,apply_rng=True)
-                S.exact_loaded(saved,base,opt,scaler,state,auth,private,world)
-            raw=R.split_batch(R.fixed_batch(10,7+i%3),rank,world);xs,y=R.tensors(raw,device)
-            with raw_capture(raw_observations):row=R.step(base,ddp,opt,scaler,xs,y,state['step'],world,audit=i==0)
-            if i==0:
-                paired_raw=R.gather(raw_observations,world)
-                if label=='uninterrupted':reference_raw=paired_raw
-            if row['skipped']:raise ValueError('Settled DDP restart skipped')
-            state['step']+=1;state['successful_updates']+=1;state['train_batches_consumed']+=1
-            state['exposure_train']['jets']+=row['exposure_counts']['jets']
-            if i==3:
-                base.eval()
-                def diagnostic():
-                    with torch.no_grad(),model_precision(base,device,training=False):
-                        if not bool(base(*xs).isfinite().all()):raise ValueError('Nonfinite root-only diagnostic validation')
-                R.root_call(diagnostic,rank,world)
-            current=S.snapshot(base,opt,scaler,state,auth,loader_generators=private,world=world)
-            if label=='uninterrupted':references.append((row['loss'],current))
-            else:
-                loss,expected=references[i]
-                if abs(row['loss']-loss)>min(2e-4,1e-4+1e-5*abs(loss)):raise ValueError('DDP continuation CE bound')
-                with health_raw(paired_raw,reference_raw):S.compare(current,expected,errors=errors)
-            rows.append(dict(attempt=state['step'],loss=row['loss'],skipped=row['skipped'],lookahead=row['lookahead'],
-                scale=row['scale'],growth_tracker=row['growth_tracker'],input_sha256=batch_fingerprint(raw)))
-        trials.append(dict(trial=label,exact_restore=True,updates=rows,health=deepcopy(R.LAST_HEALTH),**errors))
-    return dict(passed=True,rank=rank,world_size=world,updates=12,initial_attempt=origin,initial_successful_updates=16,
-        full_state=True,root_validation_boundary=True,trials=trials)
+def continuation(ctx,base,ddp,opt,scaler,learned,device,rank,world,output,*,proof_binding=None):
+    from .restart_probe import run
+    return run(ctx,base,ddp,opt,scaler,learned,device,rank,world,output,proof_binding=proof_binding)
+
 
 def failures(ctx,device,rank,world):
     R=ctx.runtime;S=ctx.restart;base,model,opt,_=R.fresh('candidate',device,world,trim=False)
