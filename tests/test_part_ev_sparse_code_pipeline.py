@@ -89,8 +89,9 @@ def test_kernel_dispatch_lock(scheduler):
 
 def test_requests_resources_and_measured_chain():
     launch=launch_row(Path('fixture'));plan=plan_row()
-    assert '--time=180' in S.request('fixture',launch,'benchmark')
-    assert POLICY['max_seconds']==9900 and POLICY['max_seconds']+POLICY['shutdown_margin']==180*60
+    benchmark=S.request('fixture',launch,'benchmark')
+    assert '--time=135' in benchmark and '--signal=B:TERM@900' in benchmark
+    assert POLICY['max_seconds']==7200 and POLICY['max_seconds']+POLICY['shutdown_margin']==135*60
     for phase,cpu,mem in [('prepare',4,16),('summary',4,16),('dispatch',2,8),('complete',2,8),('report',4,32)]:
         request=S.request('fixture',launch,phase,plan=plan)
         assert f'--cpus-per-task={cpu}' in request and f'--mem={mem}G' in request

@@ -71,6 +71,8 @@ def validate_active(row,spec,root,*,actual=True):
     roles=('fp16','fp32','fp64') if row['amp'] else ('fp32','fp64');active_units={r:set() for r in roles}
     for ref,(n,seed) in zip(row['cases'],AMP_GRADIENT_POLICY['gradient_cases']):
         r=Q.load(root,ref);require((r['n'],r['seed'])==(n,seed),'Frozen gradient case identity')
+        require('failure' not in r,'Failed gradient fixture cannot authorize production')
+        case=f'n={n} seed={seed}'
         compare(r['inputs'],values(fixtures.batch(2,n,seed=seed),torch.device('cpu')),exact=True)
         validate_geometry(r['inputs'][2],r['geometry'])
         model=nonzero_clone(build_model(trim=False,checkpointed=False),seed).double().eval()
@@ -80,11 +82,11 @@ def validate_active(row,spec,root,*,actual=True):
         derived=torch.autograd.grad((expected*torch.arange(1,11,dtype=torch.float64)/10).sum(),tuple(params[name] for name,_ in model.named_parameters()))
         require(set(r['gradients']['fp64'])==expected_names,'Independent gradient reference coverage')
         for (name,_),g in zip(model.named_parameters(),derived):Q.close(r['gradients']['fp64'][name],g,rtol=1e-7,atol=1e-9)
-        Q.compare_gradients(r['gradients']['fp32'],r['gradients']['fp64'])
+        Q.compare_gradients(r['gradients']['fp32'],r['gradients']['fp64'],context=f'{case} fp32_vs_fp64')
         Q.close(r['outputs']['fp32'].double(),r['outputs']['fp64'],rtol=2e-5,atol=2e-6)
         if row['amp']:
             for role in ('fp32','fp64'):
-                Q.compare_gradients(r['gradients']['fp16'],r['gradients'][role],amp=True)
+                Q.compare_gradients(r['gradients']['fp16'],r['gradients'][role],amp=True,context=f'{case} fp16_vs_{role}')
                 for a,b in zip(r['outputs']['fp16'],r['outputs'][role]):Q.close(a.double(),b.double(),rtol=.002,atol=.002,norm=True)
         for role in roles:
             require(set(r['gradients'][role])==expected_names,'Complete observed gradient role')
@@ -117,7 +119,7 @@ def validate_active(row,spec,root,*,actual=True):
         if 'fp16' in r['gradients']:pairs.update({'fp16_vs_'+role:('fp16',role,True) for role in ('fp32','fp64')})
         require(set(r['numerical_diagnostics'])==set(pairs),'Every elementwise/norm error diagnostic')
         for key,(a,b,is_amp) in pairs.items():
-            derived_stats=Q.compare_gradients(r['gradients'][a],r['gradients'][b],amp=is_amp)
+            derived_stats=Q.compare_gradients(r['gradients'][a],r['gradients'][b],amp=is_amp,context=f'{case} {key}')
             reported=r['numerical_diagnostics'][key];require(reported.keys()==derived_stats.keys(),'Numerical diagnostic unit coverage')
             for name,stats in derived_stats.items():
                 require(reported[name].keys()==stats.keys(),'Numerical statistic coverage')

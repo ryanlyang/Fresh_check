@@ -50,6 +50,40 @@ def test_raw_fp32_fp64_all467_gradient_units_reconstruct(tmp_path):
     assert 'mod.blocks.7.attn.attention.state.output:head7' in units
     with pytest.raises(ValueError,match='CUDA'):V.active(torch.device('cpu'),amp=True)
 
+def test_amp_gradient_error_identifies_unit_and_distinguishes_norm_from_maximum():
+    name='mod.embed.input_bn.weight'
+    ref={k:torch.zeros_like(p) for k,p in build_model().named_parameters()}
+    ref[name][0]=3.
+    actual=dict(ref);actual[name]=ref[name].clone()
+    # Both individual errors are below .031, but their combined L2 exceeds it.
+    actual[name][1:3]=.025
+    with pytest.raises(ValueError) as error:
+        Q.compare_gradients(actual,ref,amp=True,context='n=3 seed=618 fp16_vs_fp32')
+    message=str(error.value)
+    assert f'unit={name} n=3 seed=618 fp16_vs_fp32' in message
+    assert 'l2_error=0.03535' in message and 'limit=0.031' in message
+    assert 'reference_l2=3.0' in message and 'max_abs_error=0.025' in message
+
+def test_failed_gradient_keeps_bounded_diagnostics_and_rejects_admission(tmp_path,monkeypatch):
+    original=V.gradients
+    def altered(model):
+        grads=original(model)
+        g=grads['mod.embed.input_bn.weight']
+        if g.dtype==torch.float32:g[0]+=1
+        return grads
+    monkeypatch.setattr(V,'gradients',altered)
+    with pytest.raises(ValueError,match=r'unit=mod\.embed\.input_bn\.weight n=3 seed=618 fp32_vs_fp64.*n3_s618\.pt'):
+        V.active(torch.device('cpu'),packet_root=tmp_path,identity={'fixture':True})
+    files=P.checked(tmp_path/'owned_write_index.json')['files']
+    ref=files['probes/gradients/n3_s618.pt'];raw=Q.load(tmp_path,ref)
+    assert ref['bytes']<=48*2**20 and raw['binding']=={'fixture':True}
+    assert 'max_abs_error=' in raw['failure'] and 'l2_error=' not in raw['failure']
+    assert len(raw['gradients']['fp32'])==293 and len(Q.load(tmp_path,raw['coding_samples'])['fp32'])==8
+    assert len(raw['code_active_set_changes']['fp32'])==8
+    spec={'model_inventories':{'candidate':inventory(build_model())}}
+    forged=dict(parameters=2327478,gradient_tensors=293,amp=False,active=list(raw['gradients']['fp32']),cases=[ref]*3)
+    with pytest.raises(ValueError,match='Failed gradient fixture'):E.validate_active(forged,spec,tmp_path,actual=False)
+
 def test_raw_checkpoint_and_structural_reconstruction(tmp_path):
     m=build_model(trim=False);ref=Q.save(tmp_path,'probes/numerical_state.pt',dict(state=V.weights(m),geometries={}),limit=128*2**20)
     row=V.execution(torch.device('cpu'),packet_root=tmp_path,shared_ref=ref)

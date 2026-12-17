@@ -8,14 +8,16 @@ The latest user instruction overrides planned automatic allocation segmentation:
 
 The initial submission queues **prepare -> benchmark -> summary/admission -> dependent dispatch**. Summary and the prequeued dispatcher independently reconstruct raw numerical/state evidence and authenticate the actual allocations. A green saved summary or Slurm COMPLETED alone cannot authorize production. Dispatch submits exactly one fresh candidate **train -> full-completion gate -> evaluate -> report** chain. Durable intents and locks prevent duplicate training after partial/unknown submissions; unknown acknowledgements require reviewed reconciliation. Evaluation requires the authenticated full training budget and selected checkpoint; reporting requires all matching prediction chunks. Routine evaluation covers the complete **5M validation population**, which overlaps checkpoint selection. Independent 20M test data stays sealed.
 
-New benchmark submissions request **three hours (`--time=180`)**, with a 9,900-second internal limit and at least 900 seconds reserved for shutdown, further bounded by the actual allocation deadline after startup. All required workloads and admission gates remain mandatory; incomplete evidence blocks production. This changes new frozen snapshots only, not an existing campaign or job. Production walltime remains benchmark-derived as described above.
+New sparse-code benchmarks request **2 hours 15 minutes (`--time=135`)**. The worker reserves 900 seconds for shutdown, so the benchmark can run for up to 7,200 seconds, less any time consumed by allocation startup. All required workloads and admission gates remain mandatory. Incomplete evidence blocks production. Existing frozen campaigns retain their original requests. Production walltime remains benchmark-derived.
 
-For the preparation OOM retry, synchronize the committed fix and use a fresh output directory. The old snapshot still has the original loader, and there is no training checkpoint to resume after a preparation failure. The CPU audit now reads the first official file of each class per split and checks all 4,096 sampled jets per split. The inventory, headers and hashes still cover all 1,050 train and validation files. Preparation logs include phase and Linux peak RSS. The benchmark and training use the complete native streams.
+**Admission remains blocked.** Preparation passed in `sparse_s101_v2`. Benchmark 1433742 exceeded the mixed-precision gradient tolerance after 57 seconds. Changing walltime cannot resolve that discrepancy. The example below uses a fresh output name for a future reviewed submission. See the [failure analysis](IMPLEMENTATION_DECISIONS.md#mixed-precision-gradient-failure) before retrying.
+
+Synchronize the committed changes and use a fresh output directory when retrying after a failed preparation or benchmark. These phases create no production checkpoint to resume. The CPU audit reads the first official file of each class per split and checks all 4,096 sampled jets per split. The inventory, headers and hashes still cover all 1,050 train and validation files. Preparation logs include phase and Linux peak RSS. The benchmark and training use the complete native streams.
 
 ```bash
 cd /home/ryreu/atlas/Fresh_check
 SPARSE_PY=/home/ryreu/miniforge3-aarch64/envs/part_ev_fullscale/bin/python
-SPARSE_RUN="$PWD/checkpoints/part_ev_sparse_code/sparse_s101_v2"
+SPARSE_RUN="$PWD/checkpoints/part_ev_sparse_code/sparse_s101_v3"
 "$SPARSE_PY" -B scripts/submit_part_ev_sparse_code.py --mode plan --platform tigris --output "$SPARSE_RUN"
 "$SPARSE_PY" -B scripts/submit_part_ev_sparse_code.py --mode pipeline --platform tigris --output "$SPARSE_RUN" --reviewed
 "$SPARSE_PY" -B scripts/submit_part_ev_sparse_code.py --mode review --output "$SPARSE_RUN"
