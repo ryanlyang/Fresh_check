@@ -58,5 +58,5 @@ def action(q,k,v,valid,theta,*,mode='cayley',details=False):
         G=gram,M=system,R=rhs,Z=solution,Y=y,returned=returned)
 
 def CayleyCore(q0,k0,v,valid,theta):
-    if q0.shape[1:]!=(2,q0.shape[2],8) or v.shape[-1]!=16:raise ValueError('Frozen two rank-eight heads')
+    if q0.ndim!=4 or q0.shape[1]!=2 or q0.shape[-1]!=8 or v.shape[-1]!=16:raise ValueError('Frozen two rank-eight heads')
     return action(q0,k0,v,valid,theta)
