@@ -131,14 +131,37 @@ def test_actual_allocation_authentication_rejects_wrong_resources(scheduler,monk
         monkeypatch.setattr(S,'command',lambda *a,kwargs=kwargs,**kw:accounting(**kwargs))
         with pytest.raises(ValueError):S.allocation_identity({job:'benchmark'},launch,required_state='RUNNING')
 
-def test_plan_cli_read_only_without_gpu_or_scheduler(tmp_path):
+@pytest.mark.parametrize('allocation',[None,120])
+def test_plan_cli_read_only_without_gpu_or_scheduler(tmp_path,allocation):
     target=ROOT/'checkpoints/part_ev_measurement_axial/pytest_read_only_plan_must_not_exist'
     assert not target.exists()
-    result=subprocess.run([sys.executable,'-B',str(ROOT/'scripts/submit_part_ev_measurement_axial.py'),
-      '--mode','plan','--platform','tigris','--output',str(target),'--max-train-hours','960','--allocation-hours','120'],
+    argv=[sys.executable,'-B',str(ROOT/'scripts/submit_part_ev_measurement_axial.py'),
+      '--mode','plan','--platform','tigris','--output',str(target),'--max-train-hours','960']
+    if allocation is not None:argv+=['--allocation-hours',str(allocation)]
+    result=subprocess.run(argv,
       cwd=ROOT,text=True,capture_output=True,check=True)
     assert '"full_trainings": 1' in result.stdout and 'Read-only' in result.stdout
+    assert f'"requested_allocation_limit_hours": {"null" if allocation is None else allocation}' in result.stdout
     assert not target.exists()
+
+@pytest.mark.parametrize('seconds_per_attempt',[1.,2.])
+def test_benchmark_recommends_long_single_production_request_without_optional_cap(monkeypatch,seconds_per_attempt):
+    # Hypothetical scheduler limits only; no assertion about current Tigris limits.
+    launch=dict(launch_row(Path('fixture')),allocation_limit_hours=None)
+    monkeypatch.setattr(S,'command',lambda *a,**kw:'State=UP MaxTime=60-00:00:00')
+    launch['allocation_limit_hours']=S.allocation_limit(launch)
+    assert launch['allocation_limit_hours']==960
+    timing=dict(training={'windows':[{'seconds':1000*seconds_per_attempt,'steps':1000}]},
+                stress={'seconds':40*seconds_per_attempt,'measured_steps':40})
+    result=recommend(timing,{'seconds':100.,'metric_seconds':5.},
+      dict(restart_seconds=1.,weights_seconds=.5,weights_load_seconds=.3),10.,
+      dict(train_seconds_per_batch=.01,val_seconds_per_batch=.01),30.,
+      dict(processing_seconds=50.,write_seconds=.1,read_seconds=.1),launch,audit_seconds=10.)
+    assert result['segments']==1 and result['continuation_attempt_boundaries']==[0,1000000]
+    minutes=result['train_allocations_minutes'][0]
+    assert 10*24*60<minutes<=960*60
+    plan=P.hashed(dict(authorizes_training=True,tasks=[TASK],recommendation=result))
+    assert '--time='+str(minutes) in S.request('fixture',launch,'train',plan=plan)
 
 def test_aggregate_requested_budget_includes_owned_recovery(scheduler):
     root,launch,calls=scheduler

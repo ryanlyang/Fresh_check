@@ -24,25 +24,27 @@ AXIAL_PY=/home/ryreu/miniforge3-aarch64/envs/part_ev_fullscale/bin/python
 AXIAL_RUN=$PWD/checkpoints/part_ev_measurement_axial/axial_s101_v1
 ```
 
-Choose an explicit reviewed aggregate training resource ceiling. For example, the following commands permit **up to960 GPU hours in total**, with each training allocation capped at120 hours. These are ceilings, not predictions or extra optimization exposure. Admission selects the smallest feasible measured chain, at most nine allocations. Set a different reviewed aggregate ceiling if needed before initial submission; the controller never silently clamps measured work to an inherited480-hour limit.
+Production walltime comes from the benchmark's measured full-training projection, including the declared safety margin and shutdown allowance. The commands below impose **no optional per-job walltime cap**: omit `--allocation-hours`. If the measured full run fits one permitted allocation, dispatch requests that duration even when it exceeds five or ten days. Actual account/partition/QoS limits still apply. If those require segmentation, admission selects the smallest feasible continuation chain, at most nine allocations, preserving one complete training trajectory.
+
+An explicit reviewed aggregate training resource ceiling is still required. The example below permits up to **960 total requested training GPU-hours**, including reviewed recovery requests; benchmark/evaluation have separate budgets. This is a total resource ceiling, not a per-job walltime or runtime prediction. Choose a different reviewed aggregate ceiling before initial submission if needed. A projection beyond that ceiling fails admission rather than shortening training or silently increasing the authorized resources.
 
 Read-only plan (on Tigris, also inspects the existing interpreter and current account/QoS):
 
 ```bash
 "$AXIAL_PY" -B scripts/submit_part_ev_measurement_axial.py --mode plan \
-  --platform tigris --output "$AXIAL_RUN" --max-train-hours 960 --allocation-hours 120
+  --platform tigris --output "$AXIAL_RUN" --max-train-hours 960
 ```
 
 Queue the whole initial pipeline **once**, when authorized:
 
 ```bash
 "$AXIAL_PY" -B scripts/submit_part_ev_measurement_axial.py --mode pipeline \
-  --platform tigris --output "$AXIAL_RUN" --max-train-hours 960 --allocation-hours 120 --reviewed
+  --platform tigris --output "$AXIAL_RUN" --max-train-hours 960 --reviewed
 ```
 
 `pipeline` additionally verifies storage, live allocation limits, submitted-job headroom and scheduler `--test-only` feasibility for the initial requests before freezing source or submitting jobs. These S2 checks cannot establish the benchmark-derived production feasibility required at S3.
 
-The default account is `reu-aisocial`; the current account/partition default QoS is resolved and authenticated. If it is ambiguous, provide the actual `--qos NAME` during initial plan/pipeline; no QoS name is guessed. Native official data defaults to `/home/ryreu/atlas/datasets/JetClass`. A5-day allocation does not shorten the1M-attempt trajectory.
+The default account is `reu-aisocial`; the current account/partition default QoS is resolved and authenticated. If it is ambiguous, provide the actual `--qos NAME` during initial plan/pipeline; no QoS name is guessed. Native official data defaults to `/home/ryreu/atlas/datasets/JetClass`. Allocation boundaries never shorten the 1M-attempt trajectory. An explicit `--allocation-hours HOURS` remains available only when a deliberately shorter per-job ceiling is wanted.
 
 Review and status use the frozen source automatically:
 
@@ -73,6 +75,8 @@ $AxialTests = Get-ChildItem tests/test_part_ev_measurement_axial_*.py | ForEach-
 The local environment is Python 3.10, PyTorch 2.10.0+cpu and Weaver 0.4.17; no CUDA device is available. Verification includes:
 
 Final regression on 2026-12-17: **64 passed, 2 warnings, no failures or skips**, in304.72 seconds. The local JUnit receipt is `.tmp/measurement_axial_final.xml`; it is a local verification record, never an S3 admission marker. The frozen-closure check also executes candidate and untouched-reference forward/backward paths with the live checkout absent.
+
+Walltime follow-up: **18 scheduler/source tests passed** in17.74 seconds (`.tmp/measurement_axial_walltime.xml`). They cover the uncapped CLI default and hypothetical single-allocation benchmark recommendations longer than ten days, alongside the retained live-limit, submission and frozen-source checks. These mocked scheduler limits are not claims about current Tigris policy; no remote checks or jobs were run.
 
 - All eight stages and final readout against independent explicit FP64 equations, including all595 parameter derivatives; a65-particle proof crosses query32 boundaries. Separate primitive gradchecks/finite differences cover both axes. The FP32/FP64 gradient bank includes lengths3,7,128, all849 named tensor/QKV-weight-slice/EV-State-head units and supplied input gradients.
 - Exact native parameter retention, final-only family fusion, cross-family influence, controls, valid-pair BN equations, masks/holes/wrapped padding, permutations, duplicates, singleton/small jets, input extremes and actual stochastic nested-checkpoint parity. The queued benchmark also retains/reconstructs raw structural witnesses.

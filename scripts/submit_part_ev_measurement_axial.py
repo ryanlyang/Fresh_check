@@ -25,7 +25,7 @@ def parse(argv=None):
     parser.add_argument('--max-train-hours',type=int,
         help='Required explicit reviewed aggregate training resource ceiling for a new pipeline; no guessed default.')
     parser.add_argument('--allocation-hours',type=int,default=DEFAULT_ALLOCATION_HOURS,
-        help='Optional reviewed per-job ceiling; default uses live/reviewed limits. Does not shorten the scientific schedule.')
+        help='Optional shorter per-job ceiling. Omit for benchmark-recommended production walltime within live scheduler limits and the reviewed aggregate budget; no five-day default.')
     parser.add_argument('--max-evaluate-hours',type=int,default=24)
     parser.add_argument('--reviewed',action='store_true')
     parser.add_argument('--use-previous',action='store_true')

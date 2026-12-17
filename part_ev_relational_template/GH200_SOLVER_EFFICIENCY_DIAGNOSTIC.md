@@ -326,3 +326,21 @@ existing campaign, dependency environment or job was changed/submitted.
 ```powershell
 & .tmp/regression-py310/Scripts/python.exe -B -m pytest -q tests/test_part_ev_relational_solver_execution.py tests/test_part_ev_relational_solver_efficiency.py tests/test_part_ev_relational_gh_scaling_diagnostic.py tests/test_part_ev_relational_template_math.py tests/test_part_ev_relational_template_model.py tests/test_part_ev_relational_autograd_observers.py tests/test_part_ev_relational_template_tigris_audit.py --tb=short --basetemp=.tmp/rel-solver-efficiency-verified
 ```
+
+### Native compiler correction verification, 2026-12-17
+
+The focused controller/toolchain run passed **41 tests**. The combined regression
+including the new toolchain suite passed **171 tests, one unavailable-Gloo skip**,
+22 upstream warnings, in **121.11 seconds**. New cases verify exact CC/CXX
+selection, unchanged PATH/library variables, binary drift, wrong version/target,
+nonzero compiler commands, timeouts with both captured streams, frozen source
+and policy binding, failure before any scheduler call, and allocated failure
+before CUDA or numerical/timing stages. Compiler reporting commands use labelled
+CPU fixtures; these tests do not claim native GCC or CUDA compilation on Windows.
+Existing solver, gradient, model, observer, transaction and resource tests still
+pass, including generated worker shell syntax. Python syntax and
+`git diff --check` pass. No remote check or job submission was performed.
+
+```powershell
+& .tmp/regression-py310/Scripts/python.exe -B -m pytest -q tests/test_part_ev_relational_compiler_toolchain.py tests/test_part_ev_relational_solver_execution.py tests/test_part_ev_relational_solver_efficiency.py tests/test_part_ev_relational_gh_scaling_diagnostic.py tests/test_part_ev_relational_template_math.py tests/test_part_ev_relational_template_model.py tests/test_part_ev_relational_autograd_observers.py tests/test_part_ev_relational_template_tigris_audit.py --tb=short --basetemp=.tmp/rel-toolchain-verified
+```
