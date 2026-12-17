@@ -36,7 +36,11 @@ class MixedAttention(nn.Module):
     def core(self,q,k,v,valid,theta,observe):
         return action(q,k,v,valid,theta,mode=self.mode,details=observe)
 
-    def forward(self,query,key,value,key_padding_mask=None,need_weights=True,attn_mask=None,average_attn_weights=True,is_causal=False):
+    def diagnostic(self,*args,**kwargs):
+        """Return six actual distributions and separate transport/value witnesses."""
+        return self.forward(*args,diagnostic=True,**kwargs)
+
+    def forward(self,query,key,value,key_padding_mask=None,need_weights=True,attn_mask=None,average_attn_weights=True,is_causal=False,*,diagnostic=False):
         if query is not key or key is not value or is_causal:raise ValueError('Noncausal self-attention only')
         valid=self._query_valid;stem=self._relation_stem;n,b,_=query.shape
         if valid is None or stem is None or valid.shape!=(b,n) or stem.shape!=(b,64,n,n):raise ValueError('Unbound hybrid pair context')
@@ -55,16 +59,17 @@ class MixedAttention(nn.Module):
             scores=torch.baddbmm(full_mask,q*math.sqrt(1/16),k.transpose(1,2))
             weights=F.dropout(scores.softmax(-1),p=self.dropout,training=self.training).reshape(b,6,n,n)
             ordinary=torch.bmm(weights.reshape(b*6,n,n),v[:,:6].reshape(b*6,n,16)).reshape(b,6,n,16)
+        operator=None
         if self.mode=='identity':rotated=torch.where(valid[:,None,:,None],v[:,6:],0)
         else:
             rq,rk=[t.reshape(n,b,2,8).permute(1,2,0,3) for t in (rq,rk)]
-            observe=ACTIVE.get() is not None
+            observe=ACTIVE.get() is not None or diagnostic
             if self.training and self.checkpointed and torch.is_grad_enabled():
                 with torch.profiler.record_function('cayley.recompute'):
                     result=checkpoint(self.core,rq,rk,v[:,6:],valid,self.theta,observe,use_reentrant=False,preserve_rng_state=False)
             else:result=self.core(rq,rk,v[:,6:],valid,self.theta,observe)
             if observe:
-                rotated,raw=result
+                rotated,raw=result;operator=raw
                 from .health import observe as publish
                 publish(self.index,raw)
             else:rotated=result
@@ -74,8 +79,11 @@ class MixedAttention(nn.Module):
         with torch.profiler.record_function('mixed.pair_messages'):
             pooled=torch.einsum('bhij,bdij->bhid',weights,stem)
             ev=torch.einsum('hod,bhid->bhio',self.edge_projection,pooled)
-            state=self.state(weights,stem,query,valid)
+            with torch.profiler.record_function('mixed.state_ev'):state=self.state(weights,stem,query,valid)
             messages=torch.cat((ev+state,ev.new_zeros((b,2,n,16))),1).permute(2,0,1,3).reshape(n,b,128)
             with scope('mixed.output'):extra=F.linear(messages,self.reference.out_proj.weight,None)
             extra=torch.where(valid.T[...,None],extra,0)
-        return ordinary+extra,None
+        diagnostics=dict(conventional_weights=weights,operator=operator,operator_mode=self.mode,
+            rotating_values=rotated,pair_value_heads=ev,state_value_heads=state,
+            extra_joined_heads=messages) if diagnostic else None
+        return ordinary+extra,diagnostics

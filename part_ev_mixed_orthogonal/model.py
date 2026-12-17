@@ -25,6 +25,13 @@ class MixedWrapper(ParticleTransformerWrapper):
             if self.mixed_arm!='control' and i>=4:
                 a=self.mod.blocks[i].attn.attention
                 if not isinstance(a,MixedAttention) or a.mode!=self.mixed_arm:raise ValueError('Hybrid topology/control changed')
+                if (a.reference.in_proj_weight.shape!=(320,128) or a.reference.in_proj_bias.shape!=(320,)
+                        or a.edge_projection.shape!=(6,16,64) or a.reference.out_proj.weight.shape!=(128,128)):
+                    raise ValueError('Sliced native projection/value topology changed')
+                if a.mode!='identity' and (a.rotating_qk.weight.shape!=(32,128) or a.rotating_qk.bias is not None or a.theta.shape!=(2,)):
+                    raise ValueError('Two rank-eight bias-free factor projections/strengths required')
+        if self.mixed_arm!='control' and (self.mod.pair_embed.reference.out_dim!=120
+                or [h[0].out_channels for h in self.mod.pair_embed.reference.embed.heads]!=[8]*4+[6]*4):raise ValueError('Hybrid physical-head offsets changed')
         if any(b.ffn_dim!=512 for b in self.mod.blocks):raise ValueError('Native FFNs changed')
     def fixed_buffers(self):return {}
     def forward(self,points,features,vectors,mask):

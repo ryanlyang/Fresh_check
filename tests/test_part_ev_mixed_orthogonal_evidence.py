@@ -28,14 +28,14 @@ def test_resealed_raw_mathematical_forgery_is_rejected(mathematics,kind):
         elif kind=='small_gradients':packet['records'][0]['actual_gradients'][1].add_(1.)
         else:
             row['core']['directional'][0]['actual']+=1
-            packet['smooth']['directional']=row['core']['directional']
+            packet['directional']['records']=row['core']['directional']
         row['core']['packet']=Q.save(root,'probes/forged_'+kind+'.pt',packet,limit=32*2**20)
     else:
         packet=Q.load(root,row['packet'])
-        if kind=='weights':packet['state']['mod.blocks.0.coding.raw_dictionary'].zero_()
+        if kind=='weights':packet['state']['mod.blocks.4.attn.attention.rotating_qk.weight'].zero_()
         elif kind=='geometry':packet['geometry'].add_(.1)
         else:
-            name='mod.blocks.0.coding.step_raw'
+            name='mod.blocks.4.attn.attention.theta'
             packet['actual_gradients'][name].zero_();packet['reference_gradients'][name].zero_()
         row['packet']=Q.save(root,'probes/forged_'+kind+'.pt',packet,limit=64*2**20)
     with pytest.raises(ValueError):E.validate_math(row,packet_root=root)
@@ -46,8 +46,9 @@ def test_raw_fp32_fp64_all459_gradient_units_reconstruct(tmp_path):
     units={}
     for name,p in build_model().named_parameters():units.update(Q.gradient_units(name,p))
     assert len(units)==459
-    assert 'mod.blocks.0.coding.step_raw:step1' in units
-    assert 'mod.blocks.7.attn.attention.state.output:head7' in units
+    assert 'mod.blocks.4.attn.attention.theta:theta0' in units
+    assert 'mod.blocks.7.attn.attention.state.output:head5' in units
+    assert 'mod.blocks.7.attn.attention.state.output:head7' not in units
     with pytest.raises(ValueError,match='CUDA'):V.active(torch.device('cpu'),amp=True)
 
 def test_raw_checkpoint_and_structural_reconstruction(tmp_path):
@@ -63,8 +64,8 @@ def test_learning_packet_fits_and_raw_initial_feedback_and_loss_reconstruct(tmp_
     assert row['successful_updates']==16 and row['final_loss']<=.99*row['initial_loss']
     assert row['packet']['bytes']<=24*2**20
     raw=Q.load(tmp_path,row['packet'])
-    assert len(raw['first_health']['blocks'])==8
-    raw['first_health']['blocks']['0']['c2'].zero_()
+    assert len(raw['first_health']['blocks'])==4
+    raw['first_health']['blocks']['4']['Y'].zero_()
     row['packet']=Q.save(tmp_path,'probes/forged_learning.pt',raw,limit=24*2**20)
     with pytest.raises(ValueError):E.validate_learning(row,tmp_path,actual=False)
 
@@ -74,21 +75,38 @@ def test_green_summary_and_incomplete_population_never_admit(tmp_path):
     assert result['passed'] is False and result['recommendation'] is None and result['failures']
     from part_ev_mixed_orthogonal.benchmark import transaction_probe
     row=transaction_probe(tmp_path)
+    from part_ev_mixed_orthogonal.transaction_checks import validate_retention
+    validate_retention(row,tmp_path)
     assert len(row['completion_rejections'])==6 and len(row['evaluation_rejections'])==3
     assert len(row['validation_crash_points'])==5
+    path=tmp_path/'probes/transactions/before_pointer/restart_index.json'
+    pointer=P.checked(path);pointer['latest']['state']['validated_checks']=1
+    P.write(path,P.hashed({k:v for k,v in pointer.items() if k!='content_hash'}))
+    with pytest.raises(ValueError):validate_retention(row,tmp_path)
 
 def test_sample_health_reconstruction_detects_forged_activity_and_describes_occupancy():
     m,o,s=R.fresh('candidate',torch.device('cpu'),trim=False);v,y=R.tensors(V.fixtures.learning_batch(),torch.device('cpu'))
     row=R.step(m,o,s,v,y,0,amp=False,audit=True);observed=row['diagnostics']
     health.validate(observed);health.compare_observations(observed,deepcopy(observed))
-    assert set(observed['blocks'])=={str(i) for i in range(8)}
-    summaries=health.summary(observed,row['coding_occupancy'])
-    assert all(s['feedback_norm']>0 and s['second_revision_norm']>0 for s in summaries.values())
-    assert all('c2_used_unused' in s and 'spectral_norm_squared' in s for s in summaries.values())
-    forged=deepcopy(observed);forged['blocks']['0']['c2'][0,0]+=1
+    assert set(observed['blocks'])=={'4','5','6','7'}
+    summaries=health.summary(observed,row['transport_statistics'])
+    assert all(s['motion_norm']>0 and s['maximum_condition']<=7.001 for s in summaries.values())
+    assert all(s['maximum_residual']<2e-6 and s['constant']<5e-5 for s in summaries.values())
+    forged=deepcopy(observed);forged['blocks']['4']['Y'][0,0]+=1
     with pytest.raises(ValueError):health.validate(forged)
-    forged=deepcopy(observed);forged['blocks']['0']['positions'][0,1]+=1
+    forged=deepcopy(observed);forged['blocks']['4']['sample_jets']=[1,0]
     with pytest.raises(ValueError):health.validate(forged)
+
+def test_raw_fake_controller_journals_reconstructed_instead_of_green_flags(tmp_path,monkeypatch):
+    from part_ev_mixed_orthogonal.benchmark import submission_probe
+    from part_ev_mixed_orthogonal.transaction_checks import validate_submission
+    monkeypatch.setattr(P,'verify_snapshot',lambda _: 'c'*64)
+    row=submission_probe(tmp_path);validate_submission(row,tmp_path,{'source_sha256':'c'*64})
+    path=tmp_path/'probes/controller/unknown/pipeline_submissions.json';unknown=P.read(path)
+    unknown[0]['request'].append('forged request')
+    P.write(path,unknown)
+    with pytest.raises(ValueError):validate_submission(row,tmp_path,{'source_sha256':'c'*64})
+
 
 def test_fixed_proof_categories_and_nonfinite_state(tmp_path):
     states=tmp_path/'probes/states';states.mkdir(parents=True)

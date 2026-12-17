@@ -102,6 +102,7 @@ def forward_bank(device,*,amp=False,packet_root=None):
                 with torch.no_grad(),fixed_geometry(m,geo),model_precision(m,device,training=role=='fp16'):out=m(*x)
                 outputs[role]=out.cpu()
             labels=raw[1]['_label_']
+            Q.close(outputs['fp32'].double(),outputs['fp64'],rtol=2e-5,atol=2e-6)
             if amp:
                 for role in ('fp32','fp64'):
                     for a,b in zip(outputs['fp16'],outputs[role]):Q.close(a.double(),b.double(),rtol=.002,atol=.002,norm=True)

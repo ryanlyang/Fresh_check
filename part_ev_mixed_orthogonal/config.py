@@ -37,7 +37,7 @@ DATA_CONFIG_SHA256='ed1c4a48aad82ad39d5d853d3def55885088cc6b18d56074c301fe0be11c
 # same text with LF; only these two explicit byte identities are authorized.
 DATA_CONFIG_LF_SHA256='185454c9614a72b244b716f4f8281f14ec83226833ecea102484036805dcf7a0'
 PROFILE_SCOPES={'mixed.conventional','mixed.pair_messages','cayley.core','cayley.center',
- 'cayley.normalization','cayley.solve','cayley.recompute','backward','optimizer'}
+ 'mixed.state_ev','cayley.normalization','cayley.solve','cayley.recompute','backward','optimizer'}
 AMP_GRADIENT_POLICY=dict(version='mixed_cayley_amp_v1',forward_lengths=[1,2,3,7,17,65,97,128],
  forward_seeds=[2409,4291],gradient_cases=[[3,618],[7,1770],[128,4291]],
  gradient_unit='named_tensor_conventional_QKV_rotating_QK_retained_EV_State_head_theta_scalar',forward_unit='ten_raw_logits_per_jet',

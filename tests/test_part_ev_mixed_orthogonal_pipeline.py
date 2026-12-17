@@ -125,7 +125,7 @@ def test_actual_allocation_authentication_rejects_wrong_resources(scheduler,monk
     owner='fixture_owner';monkeypatch.setattr(S,'scheduler_user',lambda:owner)
     row=S.journal(root,'pipeline')[1];job=row['job'];request=row['request']
     def accounting(cpu=12,qos='normal',state='RUNNING'):
-        return '|'.join([job,'evmixedcode_tigris_benchmark',owner,'fixture','tigris',state,
+        return '|'.join([job,'evmixedorthogonal_tigris_benchmark',owner,'fixture','tigris',state,
           f'cpu={cpu},node=1,mem=128G,gres/gpu=1,gres/gpu:gh200=1','0:0',shlex.join(request),
           str(root/'logs/%x_%j.out'),str(root/'logs/%x_%j.err'),qos])
     monkeypatch.setattr(S,'command',lambda *a,**kw:accounting())

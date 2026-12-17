@@ -117,7 +117,7 @@ def validate_active(row,spec,root,*,actual=True):
                     require(math.isclose(actual_value,value,rel_tol=1e-10,abs_tol=1e-12) if type(value) is float else actual_value==value,'Reconstructed numeric diagnostic')
     units=set()
     for name,p in model.named_parameters():units.update(Q.gradient_units(name,p))
-    require(len(units)==459 and all(u==units for u in active_units.values()),'Active tensor/QKV/EV-State head/two-step routes')
+    require(len(units)==459 and all(u==units for u in active_units.values()),'Active tensor/conventional-QKV/rotating-QK/retained-EV-State/theta routes')
     if row['amp']:
         shared=Q.load(root,row['shared_state']);model=build_model(trim=False).double().eval()
         compare({n:v.float() for n,v in model.state_dict().items() if v.is_floating_point()},
@@ -339,7 +339,10 @@ def validate_checks(checks,spec,*,packet_root=None,job_id=None,gpu=None):
     retention=checks['retention'];require(retention['validation_selection_transaction'] is True and retention['completion_idempotent'] is True,'Transactions and full-completion gate')
     require(set(retention['validation_crash_points'])=={'before_payload','after_payload','before_pointer','after_pointer','after_reclaim'},'Transaction fault inventory')
     require(set(retention['completion_rejections'])=={'step','validated_checks','validation_batches_consumed','successful_updates','best_check','phase'} and set(retention['evaluation_rejections'])=={'incomplete_population','wrong_checkpoint','changed_prediction_chunk'},'S4/S5 rejection tests')
+    from .transaction_checks import validate_retention,validate_submission
+    validate_retention(retention,packet_root)
     require(checks['submission']['source_sha256']==spec['source_sha256'] and set(checks['submission']['cases'])=={'initial_dispatch_dependency','duplicate_rejected','unknown_intent_no_retry'},'Submission/source safety probes')
+    validate_submission(checks['submission'],packet_root,spec)
     profile=checks['profile'];require(set(profile['stages'])==PROFILE_SCOPES and profile['events']==2,'Native attention/Cayley-solve/backward/recompute profiled')
     require(all(r['calls']>0 and finite(r['cpu_us']) and finite(r['device_us']) for r in profile['stages'].values()),'Actual operation profile')
     metric=checks['metrics'];require(metric['events']==5000000 and metric['isolated_cpu_process'] is True and positive(metric['seconds']),'Full-size isolated metric cost')

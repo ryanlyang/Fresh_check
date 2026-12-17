@@ -20,8 +20,15 @@ def action(q,k,v,valid,theta,*,mode='cayley',details=False):
         count=valid.sum(-1).to(dtype)[:,None,None,None]
         with torch.profiler.record_function('cayley.center'):
             qt=q0.tanh();kt=k0.tanh()
-            qc=torch.where(m,qt-qt.sum(-2,keepdim=True)/count,0)
-            kc=torch.where(m,kt-kt.sum(-2,keepdim=True)/count,0)
+            # x-mean(x) == (x-a)-mean(x-a). A valid-particle anchor avoids
+            # subtracting two large nearly equal means while remaining FP32.
+            # Mask the differences before the reduction, including hole masks.
+            first=valid.to(torch.int64).argmax(-1)[:,None,None,None]
+            index=first.expand(-1,q.shape[1],1,q.shape[-1])
+            qd=torch.where(m,qt-qt.gather(-2,index),0)
+            kd=torch.where(m,kt-kt.gather(-2,index),0)
+            qc=torch.where(m,qd-qd.sum(-2,keepdim=True)/count,0)
+            kc=torch.where(m,kd-kd.sum(-2,keepdim=True)/count,0)
             factors=torch.cat((qc,kc),-1)/count.sqrt()
         with torch.profiler.record_function('cayley.normalization'):
             gram0=factors.transpose(-1,-2)@factors;h0=gram0@gram0
@@ -43,8 +50,9 @@ def action(q,k,v,valid,theta,*,mode='cayley',details=False):
         else:raise ValueError('Unknown transport control')
         y=torch.where(m,y,0)
         if not bool(y.isfinite().all()):raise FloatingPointError('Nonfinite Cayley solve/action')
-        with scope('cayley.boundary'):returned=y.to(v.dtype)
-        if not bool(returned.isfinite().all()):raise FloatingPointError('Nonfinite Cayley boundary cast')
+        with scope('cayley.boundary'):
+            returned=y.to(v.dtype)
+            if not bool(returned.isfinite().all()):raise FloatingPointError('Nonfinite Cayley boundary cast')
     if not details:return returned
     return returned,dict(q=q,k=k,v=v,valid=valid,theta=theta,F=factors,b=bound,U=u,alpha=alpha,
         G=gram,M=system,R=rhs,Z=solution,Y=y,returned=returned)

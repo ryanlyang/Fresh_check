@@ -21,6 +21,7 @@ SOURCE_PACKAGES = ('part_ev_mixed_orthogonal','part_ev_fullscale','part_ev_state
 SOURCE_FILES = ('scripts/run_part_ev_mixed_orthogonal.py','scripts/submit_part_ev_mixed_orthogonal.py',
     'sbatch/run_part_ev_mixed_orthogonal.sh','sbatch/submit_part_ev_mixed_orthogonal.sh',
     'part_ev_state_compare/MIXED_ORTHOGONAL_INTERACTION_ATTENTION_PLAN.md',
+    'part_ev_state_compare/COMPETITIVE_SPARSE_CODE_UPDATES_PLAN.md',
     'part_ev_state_compare/LOCKED_JETCLASS_COMPARISON_CONTRACT.md',
     'part_ev_state_compare/ARCHITECTURE_RESEARCH_HANDOFF.md','part_ev_mixed_orthogonal/README.md',
     'part_ev_mixed_orthogonal/IMPLEMENTATION_DECISIONS.md','particle_transformer/data/JetClass/JetClass_full.yaml')
@@ -29,6 +30,10 @@ def source_allowed(name):
     p=Path(name)
     return (name in SOURCE_FILES or (len(p.parts)>1 and p.parts[0] in SOURCE_PACKAGES
             and (p.suffix=='.py' or (p.parts[0]=='part_ev_mixed_orthogonal' and p.name=='README.md'))))
+
+def fixture_reference():
+    name='part_ev_state_compare/COMPETITIVE_SPARSE_CODE_UPDATES_PLAN.md'
+    return dict(file=name,sha256=sha(Path(__file__).resolve().parents[1]/name),generator='copied_public_tensor_fixture_only_no_model_dependency')
 
 def locked_data_config_sha256(content):
     """Recognize only the two exact LF/CRLF encodings; return actual byte identity.
@@ -121,7 +126,7 @@ def load_launch(output,*,worker=False):
             or output.parent!=Path(row['repo'])/'checkpoints/part_ev_mixed_orthogonal'
             or row.get('auto_production') is not True
             or any(row.get(k) is not None and (type(row[k]) is not int or row[k]<1) for k in ('max_train_hours','max_evaluate_hours'))):
-        raise ValueError('Sparse-code launch/location/authority changed')
+        raise ValueError('Mixed-attention launch/location/authority changed')
     if row.get('allocation_limit_hours') is not None and (type(row['allocation_limit_hours']) not in (int,float) or not math.isfinite(row['allocation_limit_hours']) or row['allocation_limit_hours']<=0):
         raise ValueError('Invalid reviewed per-allocation ceiling')
     if type(row.get('single_training_allocation',False)) is not bool:
@@ -203,7 +208,7 @@ def prepare(output):
         environment=env,inventory=data,data_contents=contents,data_contents_sha256=digest(contents),
         data_config_sha256=data_config_sha256,model_inventories=inventories,buffer_inventories=buffers,
         linear_inventories=linears,initial_parameter_sha256=initial,cpu_math=mathematical,
-        input_quality_sha256=sha(output/'input_quality.json'),authorizes_training=False))
+        input_quality_sha256=sha(output/'input_quality.json'),fixture_spec_reference=fixture_reference(),authorizes_training=False))
     write(output/'campaign.json',spec);return spec
 
 def load(output,*,worker=False,environment=True):
@@ -213,7 +218,7 @@ def load(output,*,worker=False,environment=True):
         recipes={'ranger_full_v1':recipe()},policy=POLICY,parity=PARITY,resources=PLATFORM,
         amp_gradient_policy=AMP_GRADIENT_POLICY,amp_gradient_fixtures=amp_fixtures(),
         restart_probe_policy=RESTART_PROBE_POLICY,
-        authorizes_training=False)
+        fixture_spec_reference=fixture_reference(),authorizes_training=False)
     if any(row.get(k)!=v for k,v in fixed.items()):raise ValueError('Prepared mixed orthogonal/interaction contract changed')
     if digest(row['data_contents'])!=row['data_contents_sha256']:
         raise ValueError('Data content evidence changed')

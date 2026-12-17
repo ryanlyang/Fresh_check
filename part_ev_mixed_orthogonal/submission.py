@@ -18,7 +18,7 @@ TERMINAL={'COMPLETED','FAILED','CANCELLED','TIMEOUT','OUT_OF_MEMORY','NODE_FAIL'
 REQUIRED_FILES={'part_ev_mixed_orthogonal/'+name+'.py' for name in ('restart_probe','overflow_probe',
     '__init__','config','transport','attention','pairs','model','oracle','core_checks','fixtures','verification','packets','controls','frozen_route',
     'precision','observations','runtime','protocol','evidence','benchmark','quality','health','continuation',
-    'restart','retention','engine','metrics','submission','status','diagnostics','streams','stream_probe','audit_probe')}
+    'restart','retention','engine','metrics','submission','status','diagnostics','streams','stream_probe','audit_probe','transaction_checks')}
 
 def command(argv,**kwargs):
     return subprocess.check_output([str(x) for x in argv],text=True,**kwargs).strip()
