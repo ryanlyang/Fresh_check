@@ -146,7 +146,7 @@ def step(model,optimizer,scaler,values,labels,index,*,audit=False,amp=True,injec
         if not finite_state(optimizer.state_dict()):raise FloatingPointError('Nonfinite complete Ranger state')
         occupancy=diagnostics.pop('descriptive',{})
         actual_counters={n:int(m.num_batches_tracked) for n,m in model.named_modules() if isinstance(m,torch.nn.BatchNorm1d)}
-        diagnostics.update(schema='sparse_code_health_v1',attempt=next(iter(actual_counters.values())),events=len(labels),valid_particles=int(occupancy['0']['tokens']),
+        diagnostics.update(schema='sparse_code_health_v2',attempt=next(iter(actual_counters.values())),events=len(labels),valid_particles=int(occupancy['0']['tokens']),
             singletons=int(occupancy['0']['singletons']),gradient_overflow=not healthy,skipped=skipped,
             gradients={n:dict(norm=float(p.grad.detach().float().norm()) if bool(p.grad.isfinite().all()) else None,
                 elements=p.numel(),finite=bool(p.grad.isfinite().all())) for n,p in model.named_parameters() if p.grad is not None},

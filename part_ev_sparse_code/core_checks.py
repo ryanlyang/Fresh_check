@@ -4,6 +4,9 @@ import torch
 from .coding import CompetitiveCode,finite_code
 from . import oracle as O,packets as Q
 
+def transition_margin(base):
+    return min(float((base[key].detach()-boundary).abs().min()) for key in ('t1','t2') for boundary in (0.,.01))
+
 def checks(*,packet_root=None):
     generator=torch.Generator().manual_seed(817);records=[]
     for d in (1,3,7):
@@ -48,7 +51,7 @@ def checks(*,packet_root=None):
     actual,base=module(u,valid,details=True);Q.close(actual,fn(*inputs),rtol=1e-8,atol=1e-10)
     direction=torch.randn(u.shape,generator=generator,dtype=torch.float64);direction/=direction.norm()
     deriv=(torch.autograd.grad(actual.square().mean(),u)[0]*direction).sum();directional=[]
-    margin=min(float(base['t1'].detach().abs().min()),float(base['t2'].detach().abs().min()))
+    margin=transition_margin(base)
     for h in (1e-4,1e-5,1e-6):
         plus,p=module(u+h*direction,valid,details=True);minus,m=module(u-h*direction,valid,details=True)
         perturb=max(float((v-base[key]).detach().abs().max()) for values in (p,m) for key,v in values.items() if key in ('t1','t2'))
@@ -92,7 +95,7 @@ def reconstruct(row,root):
     compare(raw['smooth']['valid'],valid,exact=True)
     result,base=O.coding(*inputs,valid)
     derivative=float((torch.autograd.grad(result.square().mean(),inputs[0])[0]*direction).sum())
-    margin=min(float(base[key].detach().abs().min()) for key in ('t1','t2'))
+    margin=transition_margin(base)
     if [d['step'] for d in row['directional']]!=[1e-4,1e-5,1e-6]:raise ValueError('Directional coverage')
     for d in row['directional']:
         if d['margin']<=max(1e-3,10*d['perturbation']) or abs(d['actual']-d['reference'])>1e-5+1e-3*abs(d['reference']):raise ValueError('Directional margin/derivative')

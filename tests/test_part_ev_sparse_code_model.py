@@ -59,21 +59,28 @@ def test_hand_offdiagonal_facilitation_and_diagonal_orthogonal():
     d=torch.tensor([[1.,0.],[-.5,math.sqrt(.75)]],dtype=torch.float64);x=torch.tensor([[[1.,2.]]],dtype=torch.float64)
     a,_=coding.finite_code(x,d,lam,eta);b,_=coding.finite_code(x,d,lam,eta,mode='diagonal');assert (a>b).all()
 
-def test_relu_boundaries_use_zero_subgradient_and_one_sided_derivatives():
-    # t1 crosses at x=lambda; eta2=0 leaves the second program exactly c1.
-    d=torch.ones(1,1,dtype=torch.float64);lam=torch.tensor([.1],dtype=torch.float64);eta=torch.tensor([.1,0.],dtype=torch.float64)
-    for delta,derivative in [(-1e-7,0.),(0.,0.),(1e-7,.1)]:
-        x=torch.tensor([[[.1+delta]]],dtype=torch.float64,requires_grad=True)
-        out,_=coding.finite_code(x,d,lam,eta);g=torch.autograd.grad(out.sum(),x)[0]
-        torch.testing.assert_close(g,torch.full_like(g,derivative),rtol=1e-8,atol=1e-10)
-    # With c1=0, the second boundary is likewise x=lambda, and remains zero
-    # under the declared ReLU rule; independent finite one-sided values agree.
-    eta=torch.tensor([0.,.1],dtype=torch.float64)
-    x=torch.tensor([[[.1]]],dtype=torch.float64,requires_grad=True);out,_=coding.finite_code(x,d,lam,eta)
-    assert torch.autograd.grad(out.sum(),x)[0].count_nonzero()==0
-    for sign in (-1,1):
-        y,_=coding.finite_code(x.detach()+sign*1e-6,d,lam,eta)
-        torch.testing.assert_close((y-out.detach())/1e-6,torch.full_like(y,0. if sign<0 else .1),rtol=1e-7,atol=1e-9)
+def test_cubic_boundaries_preserve_zeros_and_identity_with_continuous_derivative():
+    t=torch.tensor([-1e30,-1e-9,0.,1e-9,.005,.01-1e-9,.01,.01+1e-9,1e30],dtype=torch.float64,requires_grad=True)
+    y=coding.turn_on(t)
+    assert torch.equal(y>0,t>0) and torch.equal(y[t>=.01],t[t>=.01])
+    torch.testing.assert_close(y,O.positive_part(t),rtol=1e-8,atol=1e-10)
+    derivative=torch.autograd.grad(y.sum(),t)[0]
+    expected=torch.where(t<=0,0.,torch.where(t>=.01,1.,400*t-30000*t.square()))
+    torch.testing.assert_close(derivative,expected,rtol=1e-7,atol=1e-9)
+    for boundary,slope in [(0.,0.),(.01,1.)]:
+        for h in (-1e-9,1e-9):
+            x=t.new_tensor(boundary)
+            assert float((coding.turn_on(x+h)-coding.turn_on(x))/h)==pytest.approx(slope,abs=3e-7)
+    # Exercise the two updates separately, including a second smoothing of c1.
+    d=t.new_ones(1,1);lam=t.new_tensor([.1])
+    for steps in ([.1,0.],[0.,.1]):
+        x=t.new_tensor([.1-1e-7,.1,.1+1e-7,.15,.2,.2+1e-7]).view(-1,1,1).requires_grad_()
+        out,raw=coding.finite_code(x,d,lam,t.new_tensor(steps))
+        c1=O.positive_part(steps[0]*(x-.1))
+        ref=O.positive_part(c1+steps[1]*(x-c1-.1))
+        torch.testing.assert_close(raw['c1'],c1,rtol=1e-8,atol=1e-10)
+        torch.testing.assert_close(out,ref,rtol=1e-8,atol=1e-10)
+        torch.testing.assert_close(torch.autograd.grad(out.sum(),x)[0],torch.autograd.grad(ref.sum(),x)[0],rtol=1e-7,atol=1e-9)
 
 @pytest.mark.parametrize('n',[1,2,3,7,17,65,97,128])
 def test_core_masks_poison_permutations_duplicates_extremes_and_scaling(n):
@@ -136,10 +143,10 @@ def test_three_tied_dictionary_derivatives_sum_without_detachment():
     x=torch.randn(2,2,3,generator=g,dtype=torch.float64);lam=torch.full((5,),.01,dtype=torch.float64);eta=torch.tensor([.05,.06],dtype=torch.float64)
     out,_=coding.finite_code(x,d,lam,eta);actual=torch.autograd.grad(out.square().sum(),d)[0]
     da,dr,df=[d.detach().clone().requires_grad_() for _ in range(3)]
-    a=torch.einsum('nbd,kd->nbk',x,da);c1=torch.where(a>lam,eta[0]*(a-lam),0)
+    a=torch.einsum('nbd,kd->nbk',x,da);c1=O.positive_part(eta[0]*(a-lam))
     reconstruction=torch.einsum('nbk,kd->nbd',c1,dr)
     f=torch.einsum('nbd,kd->nbk',x-reconstruction,df);t=c1+eta[1]*(f-lam)
-    c2=torch.where(t>0,t,0);pieces=torch.autograd.grad(c2.square().sum(),(da,dr,df))
+    c2=O.positive_part(t);pieces=torch.autograd.grad(c2.square().sum(),(da,dr,df))
     assert all(p.norm()>1e-9 for p in pieces)
     torch.testing.assert_close(actual,sum(pieces),rtol=1e-7,atol=1e-9)
 

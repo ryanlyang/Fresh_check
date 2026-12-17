@@ -55,6 +55,14 @@ def math_checks(device=None,*,packet_root=None,small=False):
           reference_gradients={n:g for (n,_),g in zip(model.named_parameters(),gr)}),limit=64*2**20)
     return result
 
+def fp16_probe_backward(model,loss):
+    """Fixed scale for this diagnostic only. No scaler, updates or retries."""
+    from .config import AMP_GRADIENT_POLICY
+    scale=AMP_GRADIENT_POLICY['fp16_probe_loss_scale']
+    (loss*scale).backward()
+    scaled=gradients(model)
+    return {k:v/scale for k,v in scaled.items()},dict(scale=scale,scaled=scaled)
+
 def active(device,*,amp=False,packet_root=None,identity=None):
     if amp and device.type!='cuda':raise ValueError('Actual CUDA required')
     cases=[];active_names=set()
@@ -69,7 +77,11 @@ def active(device,*,amp=False,packet_root=None,identity=None):
             from .observations import collect
             with collect() as observed,fixed_geometry(model,geo),model_precision(model,device,training=role=='fp16'):
                 logits=model(*v);loss=(logits*torch.arange(1,11,device=device,dtype=torch.float64 if role=='fp64' else torch.float32)/10).sum()
-            loss.backward();outputs[role]=logits.detach().cpu();grads[role]=gradients(model)
+            if role=='fp16':
+                grads[role],probe=fp16_probe_backward(model,loss)
+            else:
+                loss.backward();grads[role]=gradients(model)
+            outputs[role]=logits.detach().cpu()
             samples[role]=observed['blocks']
         for name,g in grads['fp64'].items():
             if float(g.norm())>1e-12:active_names.add(name)
@@ -80,6 +92,7 @@ def active(device,*,amp=False,packet_root=None,identity=None):
           for i in range(8)} for role in samples}
         row=dict(n=n,seed=seed,inputs=values(raw,torch.device('cpu')),geometry=geo.cpu(),outputs=outputs,gradients=grads,
                  coding_samples=sample_ref,numerical_diagnostics=numeric,code_active_set_changes=activity)
+        if amp:row['fp16_probe']=probe
         path=f'probes/gradients/n{n}_s{seed}.pt'
         case=f'n={n} seed={seed}'
         try:

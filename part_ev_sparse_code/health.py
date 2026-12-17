@@ -54,16 +54,22 @@ def validate_sample(row):
         close(row[key].double(),reference,rtol=.01 if amp else 2e-4,atol=.001 if amp else 2e-5,norm=amp)
     close(row['t1'].double(),eta[0]*(row['a'].double()-lam),rtol=2e-4,atol=2e-5)
     close(row['t2'].double(),row['c1'].double()+eta[1]*(row['feedback'].double()-lam),rtol=2e-4,atol=2e-5)
-    if not torch.equal(row['c1'],row['t1'].relu()) or not torch.equal(row['c2'],row['t2'].relu()):raise ValueError('Forged coding activity/preactivation')
+    # Reconstruct rounded operations exactly. The FP64 oracle separately
+    # checks the expanded polynomial and its derivatives.
+    def expected_code(t):
+        q=t.clamp(0.,.01);u=100.*q
+        return torch.where(t<.01,(q*u)*(2.-u),t)
+    if any(not torch.equal(row[c],expected_code(row[t])) for c,t in [('c1','t1'),('c2','t2')]):
+        raise ValueError('Forged coding activity/preactivation')
     if not torch.equal(row['returned'],row['c2'].to(row['returned'].dtype)):raise ValueError('Forged code boundary activity')
-    diag=(row['c1'].double()+eta[1]*(row['a'].double()-d.square().sum(-1)*row['c1'].double()-lam)).relu()
+    diag=expected_code(row['c1'].double()+eta[1]*(row['a'].double()-d.square().sum(-1)*row['c1'].double()-lam))
     return dict(c1_active=int((row['t1']>0).sum()),c2_active=int((row['t2']>0).sum()),
       cast_active=int((row['returned']>0).sum()),feedback_norm=float((row['feedback']-row['a']).double().norm()),
       second_revision_norm=float((row['c2']-row['c1']).double().norm()),
       offdiagonal_code_difference_norm=float((row['c2'].double()-diag).norm()))
 
 def validate(row):
-    if not isinstance(row,dict) or row.get('schema')!='sparse_code_health_v1':raise ValueError('Sparse health schema')
+    if not isinstance(row,dict) or row.get('schema')!='sparse_code_health_v2':raise ValueError('Sparse health schema')
     if row['events']<1 or row['valid_particles']<row['events']:raise ValueError('Health population')
     if set(row['blocks'])!={str(i) for i in range(8)}:raise ValueError('All eight coding-health blocks')
     for sample in row['blocks'].values():validate_sample(sample)
@@ -88,7 +94,7 @@ def compare_observations(a,b):
         for key in ('raw_dictionary','threshold_raw','step_raw','t1','t2'):
             compare(actual[key],reference[key],path='sample.'+key)
         # Every remaining tensor was independently reconstructed above from its
-        # own raw operands, including the exact ReLU and boundary-cast laws.
+        # own raw operands, including the exact cubic and boundary-cast laws.
         # A half-precision GEMM/cast ulp is not a new preactivation tolerance.
         for key in ('t1','t2'):
             crossing=(actual[key]>0)!=(reference[key]>0)

@@ -4,24 +4,31 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 from .precision import scope
+from .config import TURN_ON_WIDTH
 
 def work_dtype(x):return torch.float64 if x.dtype==torch.float64 else torch.float32
+
+def turn_on(t):
+    """C1 positive part. Bound the polynomial input even in the unused branch."""
+    q=t.clamp(0.,TURN_ON_WIDTH)
+    u=q*(1./TURN_ON_WIDTH)
+    return torch.where(t>=TURN_ON_WIDTH,t,q*u*(2.-u))
 
 def finite_code(x,d,threshold,steps,*,mode='full'):
     """Finite generic dictionary program; frozen model supplies512 atoms/d128."""
     with scope('code.analysis'),torch.profiler.record_function('code.analysis'):analysis=F.linear(x,d)
     with torch.autocast(x.device.type,enabled=False),scope('code.revision'):
-        a=analysis.to(work_dtype(x));t1=steps[0]*(a-threshold);c1=F.relu(t1)
+        a=analysis.to(work_dtype(x));t1=steps[0]*(a-threshold);c1=turn_on(t1)
     reconstruction=feedback=t2=None
     if mode=='full':
         with scope('code.reconstruction'),torch.profiler.record_function('code.reconstruction'):reconstruction=F.linear(c1,d.T)
         with torch.autocast(x.device.type,enabled=False),scope('code.revision'):residual=x-reconstruction.to(work_dtype(x))
         with scope('code.feedback'),torch.profiler.record_function('code.feedback'):feedback=F.linear(residual,d)
         with torch.autocast(x.device.type,enabled=False),scope('code.revision'):
-            t2=c1+steps[1]*(feedback.to(work_dtype(x))-threshold);c2=F.relu(t2)
+            t2=c1+steps[1]*(feedback.to(work_dtype(x))-threshold);c2=turn_on(t2)
     elif mode=='diagonal':
         with torch.autocast(x.device.type,enabled=False),scope('code.revision'):
-            feedback=a-d.square().sum(-1)*c1;t2=c1+steps[1]*(feedback-threshold);c2=F.relu(t2)
+            feedback=a-d.square().sum(-1)*c1;t2=c1+steps[1]*(feedback-threshold);c2=turn_on(t2)
     elif mode=='one_step':c2=c1
     else:raise ValueError('Unknown finite-code mode')
     return c2,dict(a=a,t1=t1,c1=c1,reconstruction=reconstruction,feedback=feedback,t2=t2,c2=c2,analysis_dtype=analysis.dtype)

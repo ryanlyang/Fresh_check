@@ -2,16 +2,18 @@
 from copy import deepcopy
 from part_ev_fullscale.protocol import RECIPE, digest
 
-SCHEMA='part_ev_sparse_code_v1'
+SCHEMA='part_ev_sparse_code_v2'
+TURN_ON_WIDTH=.01
 CLASSES=['QCD','Hbb','Hcc','Hgg','H4q','Hqql','Zqq','Wqq','Tbqq','Tbl']
-SCIENCE=dict(version='competitive_sparse_code_state_ev_v1',seed=101,depth=8,width=128,atoms=512,
+SCIENCE=dict(version='competitive_sparse_code_state_ev_v2',seed=101,depth=8,width=128,atoms=512,
+ activation='one_sided_cubic_identity_tail',turn_on_width=TURN_ON_WIDTH,
  updates=2,nonnegative=True,dictionary='shared_analysis_reconstruction_smooth_row_norm_epsilon_squared_1e-6',
  thresholds='1e-4+logaddexp(rho,0)',steps='.2*sigmoid(gamma)',initial_threshold=.1,initial_steps=[.1,.1],
  reconstruction_order='x-Dc1_then_analyze',synthesis='separate_native_biased_fc2',
  retained='full_noncompact_all8_LW_State_EV_rank32_query64_native_padded_BN',
  input_channels=[2,17,4,1],class_blocks=2,ffn_norms='native_LN128_LN512',
  initialization='fresh_native_seed101_fc1_weight_to_rawW_no_new_draws',auxiliary_loss=False,
- precision='sparse_code_amp_v1',checkpoint='pure_FFN_rng_preserved_native_State_chunks_unchanged')
+ precision='sparse_code_amp_v2',checkpoint='pure_FFN_rng_preserved_native_State_chunks_unchanged')
 COUNTS=dict(candidate=2327478,control=2327462)
 TASK=dict(architecture='candidate',run_id='SPARSE_CODE_STATE_EV_LAYERWISE_RANGER',seed=101,recipe='ranger_full_v1')
 PLATFORM=dict(machine='aarch64',partition='tigris',gpu='gh200',gpus=1,local_batch=512,
@@ -38,7 +40,7 @@ DATA_CONFIG_SHA256='ed1c4a48aad82ad39d5d853d3def55885088cc6b18d56074c301fe0be11c
 DATA_CONFIG_LF_SHA256='185454c9614a72b244b716f4f8281f14ec83226833ecea102484036805dcf7a0'
 PROFILE_SCOPES={'code.analysis','code.reconstruction','code.feedback','code.synthesis',
  'code.ffn','code.native_attention','code.recompute','backward','optimizer'}
-AMP_GRADIENT_POLICY=dict(version='sparse_code_amp_v1',forward_lengths=[1,2,3,7,17,65,97,128],
+AMP_GRADIENT_POLICY=dict(version=SCIENCE['precision'],fp16_probe_loss_scale=256,forward_lengths=[1,2,3,7,17,65,97,128],
  forward_seeds=[2409,4291],gradient_cases=[[3,618],[7,1770],[128,4291]],
  gradient_unit='named_tensor_qkv_weight_slice_EV_State_head_and_step_scalar',forward_unit='ten_raw_logits_per_jet',
  state_clone='nonzero_State_output_Normal0_.02_private_seed_plus9000')

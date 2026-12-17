@@ -56,13 +56,13 @@ def compare(actual,expected,*,exact=False,path='state',errors=None):
 
 def modes(model):
     return dict(training={n:m.training for n,m in model.named_modules()},
-                precision='sparse_code_scoped_v1',
+                precision='sparse_code_scoped_v2',
                 trimmer_enabled={n:m.enabled for n,m in model.named_modules() if hasattr(m,'_counter')})
 
 def restore_rng_modes(model,row):
     declared=row['modes'];modules=dict(model.named_modules())
     if set(declared['training'])!=set(modules):raise ValueError('Mode inventory changed')
-    if declared['precision']!='sparse_code_scoped_v1':raise ValueError('Precision policy changed')
+    if declared['precision']!='sparse_code_scoped_v2':raise ValueError('Precision policy changed')
     for name,value in declared['training'].items():
         if type(value) is not bool:raise ValueError('Invalid module mode')
         modules[name].training=value
@@ -124,7 +124,7 @@ def validate_payload(row,model,authority,*,cuda_bytes=None):
         raise ValueError('Incomplete/mismatched attempt/optimizer/validation cursors')
     if set(row['modes']['training'])!=set(dict(model.named_modules())):
         raise ValueError('Missing named module modes')
-    if (set(row['modes'])!={'training','precision','trimmer_enabled'} or row['modes']['precision']!='sparse_code_scoped_v1'
+    if (set(row['modes'])!={'training','precision','trimmer_enabled'} or row['modes']['precision']!='sparse_code_scoped_v2'
             or set(row['modes']['trimmer_enabled'])!={n for n,m in model.named_modules() if hasattr(m,'_counter')}
             or any(type(v) is not bool for v in row['modes']['trimmer_enabled'].values())
             or any(type(v) is not bool for v in row['modes']['training'].values())):

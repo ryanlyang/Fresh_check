@@ -3,18 +3,23 @@ import math
 import torch
 from torch.nn import functional as F
 
+def positive_part(t):
+    # Independent expanded polynomial with the two outer regions explicit.
+    z=torch.where((t>0)&(t<.01),t,torch.zeros_like(t))
+    return torch.where(t>=.01,t,200*z.square()-10000*z.pow(3))
+
 def coding(x,w,rho,gamma,valid,*,gram=False,diagonal=False):
     # Explicit column dictionary, unlike the production row-linear program.
     d=torch.stack([row/torch.sqrt(torch.dot(row,row)+1e-6) for row in w],1)
     lam=1e-4+torch.logaddexp(rho,torch.zeros_like(rho));eta=.2/(1+torch.exp(-gamma))
     x=torch.where(valid.T[...,None],x,torch.zeros_like(x))
-    a=torch.einsum('dk,nbd->nbk',d,x);t1=eta[0]*(a-lam);c1=torch.where(t1>0,t1,torch.zeros_like(t1))
+    a=torch.einsum('dk,nbd->nbk',d,x);t1=eta[0]*(a-lam);c1=positive_part(t1)
     reconstruction=torch.einsum('dk,nbk->nbd',d,c1)
     if gram or diagonal:
         g=torch.einsum('dk,dj->kj',d,d)
         feedback=a-(g.diag()*c1 if diagonal else torch.einsum('kj,nbj->nbk',g,c1))
     else:feedback=torch.einsum('dk,nbd->nbk',d,x-reconstruction)
-    t2=c1+eta[1]*(feedback-lam);c2=torch.where(t2>0,t2,torch.zeros_like(t2))
+    t2=c1+eta[1]*(feedback-lam);c2=positive_part(t2)
     c2=torch.where(valid.T[...,None],c2,torch.zeros_like(c2))
     return c2,dict(x=x,d=d.T,threshold=lam,steps=eta,a=a,t1=t1,c1=c1,reconstruction=reconstruction,feedback=feedback,t2=t2,c2=c2)
 

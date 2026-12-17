@@ -12,7 +12,7 @@ Two local preparation tests passed using the pinned Weaver reader and generated 
 
 ## Design and resource decisions
 
-The scientific design is unchanged. User instructions supersede the plan's allocation segmentation option: the initial production chain contains exactly one benchmark-sized training job; actual live limits can reject it. Optional explicitly supplied aggregate budgets are honored; there is no inherited default resource ceiling. Recovery after unexpected interruption is reviewed, complete-state and separately journaled.
+The revised architecture and gradient probe are described below. The initial production chain contains exactly one benchmark-sized training job. Actual live limits can reject it. Optional explicitly supplied aggregate budgets are honored. Recovery after unexpected interruption is reviewed, complete-state and separately journaled.
 
 On 2026-12-17 the requested benchmark walltime changed to **135 minutes**. Subtracting the 900-second shutdown reserve gives a 7,200-second internal maximum. The actual allocation deadline further accounts for startup. All workloads and numerical gates remain mandatory. The failed run never reached timing, so feasibility within this budget remains unmeasured. Existing snapshots and benchmark-derived production walltime are unchanged.
 
@@ -22,7 +22,7 @@ The new package adapts operational patterns from the existing axial controller w
 
 The native YAML contract hash is the Windows CRLF encoding; its exact LF Git blob has a separately verified hash. Both exact encodings are recognized, changes to content still fail, and prepared campaigns remain bound to their actual frozen bytes. No YAML rewriting or semantic-equivalence relaxation occurs.
 
-Sampled coding health stores the first eight valid constituents of the first two jets per block, raw dictionary/threshold/step witnesses and raw preactivations/operations. Immediate restoration is exact. Later paired t1/t2 and parameter witnesses use the original capped trajectory tolerance; each trajectory's other operands, ReLU activity and native cast are independently reconstructed. Cast ulps are not substituted for the preactivation bound. Full-batch occupancy is separately logged as descriptive data and never changes the objective, LR, checkpoint selection or training budget. Diagnostics include unused-code counts/density, norms, coherence/spectral concentration, threshold/step ranges and second-revision/full-versus-diagonal effects, without a corrective objective or invented density target.
+Sampled coding health stores the first eight valid constituents of the first two jets per block, raw dictionary/threshold/step witnesses and raw preactivations/operations. Immediate restoration is exact. Later paired t1/t2 and parameter witnesses use the original capped trajectory tolerance. Each trajectory's other operands, cubic responses and native cast are independently reconstructed. Cast ulps are not substituted for the preactivation bound. Full-batch occupancy is separately logged as descriptive data and never changes the objective, LR, checkpoint selection or training budget. Diagnostics include unused-code counts/density, norms, coherence/spectral concentration, threshold/step ranges and second-revision/full-versus-diagonal effects, without a corrective objective or invented density target.
 
 The raw health tensors stay inside restart payloads. JSON pointers/completion records carry a typed independently verified digest over their raw bytes. Measured I/O includes the actual bounded health payload, populated optimizer/cache/slow state, all BNs, RNG and private generators. The validator derives its attempt count from the verified timing history and checks the raw health identity. This closes tensor-to-JSON and omitted-payload failure modes.
 
@@ -42,11 +42,25 @@ In a CPU FP16 autocast diagnostic on that fixture, 18 sparse-code ReLU decisions
 
 New gradient failures identify the fixture, precision pair and exact unit. Norm failures distinguish the L2 error, allowed limit, reference norm and largest element error. The worker retains the failed case and sampled code activity within the existing packet limits and re-raises the exception. The evidence validator rejects failure-marked cases. Any prospective change to the precision design requires explicit review, versioning and fresh evidence.
 
+## Revised candidate and probe
+
+Scientific version 2 changes both code updates, including the diagonal and one-update controls wherever applicable. On the same three-particle CPU fixture, promoting just the dictionary products to FP32 still left 150 gradient violations. Rounding enters upstream too. Version 2 therefore replaces the hard positive part with a one-sided cubic transition of fixed width .01, the original initial step times threshold. Its slope goes continuously from zero to the identity slope, reaching at most 4/3. The code stays zero for nonpositive inputs and equals its input above the transition. The implementation differentiates its actual forward function. The independent oracle uses an expanded polynomial. Small positive responses can shrink or round to zero at the FP16 boundary. This change may affect learned sparsity, memory, throughput and classification.
+
+In exploratory CPU tests we also tried a quadratic transition with a shifted tail and a rational positive part. The cubic preserves the original linear tail and hand-worked feedback examples. All choices were made using synthetic inputs. The original hard-ReLU result remains a failed qualification.
+
+With the cubic at N=128, the unit-scale CPU FP16 diagnostic still exceeded 12 gradient bounds, all in State-EV. The fixed 256-fold backward scale protects tiny intermediate gradients in this probe. Both reference passes use scale one. The worker saves scaled FP32 master gradients and the exact unscaled values. Review independently checks all 293 tensors before applying the original limits to 467 units. No adaptive scale search, loss changes in training, new optimizer steps or changes to the production GradScaler are involved.
+
+The scientific digest, AMP profile, controller and restart identities distinguish versions. A new run must freeze a fresh snapshot. Old campaigns keep their own workers, artifacts and admission outcomes.
+
 ## Local verification
 
-After the 135-minute revision, all **53** pipeline, source and evidence tests passed in 94.15 seconds with 15 warnings. The tests cover the generated `--time=135` and `--signal=B:TERM@900` arguments, the 7,200-second worker limit, distinction between L2 and element errors, bounded failure retention and rejection of failed evidence. These checks leave the GH200 failure unresolved.
+The six sparse-code suites passed 108 distinct tests on the revised candidate, including synthetic ROOT preparation, exact restart and trajectory comparisons, two checkout encodings, fixed probe scale and rejection of changed raw gradients. The seven source tests ran twice and count once. Local receipts are in `.tmp/sparse_cubic_*.xml`.
+
+On CPU FP16 autocast, all 2,802 comparisons against FP32 and FP64 passed. The worst error divided by its limit was .815 at length 3, .428 at length 7 and .204 at length 128. All 16 forward cases and their CE comparisons passed. The largest logit ratio in the forward bank was .661 or less. These are software diagnostics. CUDA rounding, admission, runtime and classification performance remain unverified.
 
 ### Earlier implementation checks
+
+After the 135-minute revision, all **53** pipeline, source and evidence tests passed in 94.15 seconds with 15 warnings. The tests cover the generated `--time=135` and `--signal=B:TERM@900` arguments, the 7,200-second worker limit, distinction between L2 and element errors, bounded failure retention and rejection of failed evidence. These checks leave the GH200 failure unresolved.
 
 Environment: existing Python 3.10, PyTorch 2.10.0+cpu and Weaver 0.4.17. No installation was performed. Final suite on 2026-12-17: **99 passed, zero failures/errors/skips, 73 warnings, 176.28 seconds**. Warnings are the preserved native TorchScript/autocast and mixed attention-mask deprecations. The local JUnit/log receipts are `.tmp/sparse_code_final.xml` and `.tmp/sparse_code_final.log` (scratch artifacts, not production evidence). Earlier complete run: 97 passed; additional populated-I/O/learning checks: 2 passed. No outstanding local failure remains.
 
@@ -64,4 +78,4 @@ Development failures/corrections: TorchDispatch boolean-result handling; synthet
 
 ## Remote qualification still required
 
-Each fresh snapshot requires Tigris environment, source, data, account, QoS, storage and initial-request preflight. The CUDA FP16 gradient bank failed on v2. Outstanding checks include the remaining numerical and operator banks, genuine GradScaler overflow, two-worker ROOT replay, batch-512/max-128 GPU and host peaks, both complete 20+4,200 timing arms, stress, audit and profile cases, validation and checkpoint I/O, cold startup, replay, full-size metrics, completed allocation authentication and live walltime feasibility. Missing or failed evidence blocks automatic production. Classification gains remain unproven. Exact plan, pipeline, review, status and recovery commands are in the README.
+Each fresh snapshot requires Tigris environment, source, data, account, QoS, storage and initial-request preflight. The CUDA FP16 gradient bank failed on the original scientific version in directory `sparse_s101_v2`. The revised candidate requires all numerical and operator banks, genuine GradScaler overflow, two-worker ROOT replay, batch-512/max-128 GPU and host peaks, both complete 20+4,200 timing arms, stress, audit and profile cases, validation and checkpoint I/O, cold startup, replay, full-size metrics, completed allocation authentication and live walltime feasibility. Missing or failed evidence blocks automatic production. Classification gains remain unproven. Exact plan, pipeline, review, status and recovery commands are in the README.

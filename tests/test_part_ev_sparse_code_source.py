@@ -35,6 +35,8 @@ def test_actual_git_snapshot_and_isolated_transitive_import_closure(tmp_path,aut
       max_train_hours=None,max_evaluate_hours=None,allocation_limit_hours=None,storage_policy='owned_remaining_plus_reserve_v1')
     launch=S.freeze(repo,output,proposal)
     assert P.verify_snapshot(output)==launch['source_sha256']
+    from part_ev_sparse_code.frozen_route import load as frozen_launch
+    assert frozen_launch(output,platform='tigris')['schema']==SCHEMA=='part_ev_sparse_code_v2'
     assert P.load_launch(output)['allow_segmented'] is False
     assert not S.dirty_relevant(repo)
     config=output/'source/particle_transformer/data/JetClass/JetClass_full.yaml'

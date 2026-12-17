@@ -64,6 +64,33 @@ def test_amp_gradient_error_identifies_unit_and_distinguishes_norm_from_maximum(
     assert 'l2_error=0.03535' in message and 'limit=0.031' in message
     assert 'reference_l2=3.0' in message and 'max_abs_error=0.025' in message
 
+@pytest.mark.parametrize('n,seed',[(3,618),(7,1770),(128,4291)])
+def test_cpu_half_cubic_probe_against_both_references_and_reject_bad_scale(n,seed):
+    # Synthetic CPU regression only. This never emits a GH200 proof.
+    cpu=torch.device('cpu')
+    raw=V.fixtures.batch(2,n,seed=seed);v=V.values(raw,cpu);geo=V.geometry(v[2])
+    model=V.nonzero_clone(build_model(trim=False,checkpointed=False),seed).eval()
+    with V.fixed_geometry(model,geo),torch.autocast('cpu',dtype=torch.float16):
+        logits=model(*v);objective=(logits*torch.arange(1,11,dtype=torch.float32)/10).sum()
+    actual,probe=V.fp16_probe_backward(model,objective)
+    packet=dict(fp16_probe=probe,gradients=dict(fp16=actual))
+    names=set(dict(model.named_parameters()))
+    assert probe['scale']==256
+    E.validate_probe_scale(packet,names)
+    for dtype in (torch.float32,torch.float64):
+        ref=V.nonzero_clone(build_model(trim=False,checkpointed=False),seed).to(dtype).eval()
+        with V.fixed_geometry(ref,geo):y=ref(*V.values(raw,cpu,dtype))
+        (y*torch.arange(1,11,dtype=dtype)/10).sum().backward()
+        assert len(Q.compare_gradients(actual,V.gradients(ref),amp=True))==467
+        for a,b in zip(logits,y):Q.close(a.double(),b.double(),rtol=.002,atol=.002,norm=True)
+    probe['scale']=1
+    with pytest.raises(ValueError,match='probe loss scale'):E.validate_probe_scale(packet,names)
+    probe['scale']=256
+    probe['scaled']['mod.embed.input_bn.weight'][0]+=1
+    with pytest.raises(ValueError,match='unscale mismatch'):E.validate_probe_scale(packet,names)
+    del probe['scaled']['mod.embed.input_bn.weight']
+    with pytest.raises(ValueError,match='Complete scaled'):E.validate_probe_scale(packet,names)
+
 def test_failed_gradient_keeps_bounded_diagnostics_and_rejects_admission(tmp_path,monkeypatch):
     original=V.gradients
     def altered(model):
