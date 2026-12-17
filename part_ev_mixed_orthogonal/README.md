@@ -16,12 +16,14 @@ The locked recipe remains fresh seed 101, batch 512, 1,000,000 attempted updates
 
 Routine final evaluation covers the complete balanced **5M validation population**, which overlaps checkpoint selection. Independent 20M test data stays sealed. No final gain or matched GH200-control result is claimed.
 
-Commit and synchronize relevant source before freezing a new run; use a fresh owned output directory. Exact Tigris commands:
+CPU preparation requests 16 GiB. It verifies all 1,050 train and validation files, then checks 4,096 jets per split using one fixed input file per class. The disposable audit alone uses this bounded sample. Benchmark and production loaders still receive the full inventory. Preparation logs record the phase and Linux process peak RSS in KiB.
+
+After a preparation failure, keep the old frozen directory intact. Commit and synchronize the fix, then submit a new pipeline using an unused output name. The example below uses `mixed_s101_v2`. Recovery with `resume` applies only to interrupted production training.
 
 ```bash
 cd /home/ryreu/atlas/Fresh_check
 MIXED_PY=/home/ryreu/miniforge3-aarch64/envs/part_ev_fullscale/bin/python
-MIXED_RUN="$PWD/checkpoints/part_ev_mixed_orthogonal/mixed_s101_v1"
+MIXED_RUN="$PWD/checkpoints/part_ev_mixed_orthogonal/mixed_s101_v2"
 
 # Read-only environment/resource/source preview
 "$MIXED_PY" -B scripts/submit_part_ev_mixed_orthogonal.py --mode plan --platform tigris --output "$MIXED_RUN"

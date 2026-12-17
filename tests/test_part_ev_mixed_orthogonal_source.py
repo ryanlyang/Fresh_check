@@ -43,7 +43,7 @@ def test_actual_git_snapshot_and_isolated_transitive_import_closure(tmp_path,aut
     # checkout impossible. Only the frozen root is added explicitly.
     code="""import sys,pathlib
 root=pathlib.Path(sys.argv[1]).resolve();sys.path.insert(0,str(root))
-from part_ev_mixed_orthogonal import model,protocol,runtime,engine,benchmark,evidence,submission
+from part_ev_mixed_orthogonal import model,protocol,runtime,engine,benchmark,evidence,submission,quality
 from part_ev_mixed_orthogonal.fixtures import batch
 import torch
 torch.set_num_threads(2)

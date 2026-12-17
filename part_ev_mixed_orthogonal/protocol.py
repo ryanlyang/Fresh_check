@@ -178,7 +178,7 @@ def prepare(output):
     from part_ev_fullscale.data import inspect_dataset,DATA_CONFIG,_validated_config
     from .model import build_model,inventory as parameter_inventory
     from .runtime import parameter_digest
-    from .quality import audit
+    from .quality import audit, progress
     from .verification import math_checks
     from .evidence import validate_math
     import torch
@@ -188,9 +188,17 @@ def prepare(output):
     if (output/'campaign.json').exists():raise FileExistsError('Already prepared; use a new output')
     check_storage(launch);env=runtime_environment()
     if env!=launch['environment'] or env['torch_cuda'] is None:raise ValueError('Preparation environment changed')
+    progress('inventory_start')
     data=inspect_dataset(launch['data'],include_test=False,check_entries=True)
-    contents={r['path']:sha(r['path']) for r in data_records(data)}
+    records=data_records(data)
+    progress('file_hashes_start',files=len(records))
+    contents={}
+    for index,record in enumerate(records,1):
+        contents[record['path']]=sha(record['path'])
+        if index%100==0 or index==len(records):
+            progress('file_hashes',completed=index,files=len(records))
     quality=audit(data);write(output/'input_quality.json',hashed(quality))
+    progress('model_inventory_start')
     inventories={};initial={};linears={};buffers={}
     for arm in COUNTS:
         model=build_model(arm)
@@ -199,6 +207,7 @@ def prepare(output):
         buffers[arm]=[dict(name=n,shape=list(v.shape),dtype=str(v.dtype)) for n,v in model.named_buffers()]
         if arm=='candidate':model.validate_buffers()
         del model
+    progress('independent_math_start')
     mathematical=math_checks(small=True,packet_root=output);validate_math(mathematical,small=True,packet_root=output)
     spec=hashed(dict(schema=SCHEMA,launch_sha256=launch['content_hash'],source_sha256=launch['source_sha256'],
         science=SCIENCE,science_sha256=science_hash(),parameters=COUNTS,tasks=[TASK],
@@ -209,7 +218,9 @@ def prepare(output):
         data_config_sha256=data_config_sha256,model_inventories=inventories,buffer_inventories=buffers,
         linear_inventories=linears,initial_parameter_sha256=initial,cpu_math=mathematical,
         input_quality_sha256=sha(output/'input_quality.json'),fixture_spec_reference=fixture_reference(),authorizes_training=False))
-    write(output/'campaign.json',spec);return spec
+    write(output/'campaign.json',spec)
+    progress('complete')
+    return spec
 
 def load(output,*,worker=False,environment=True):
     output=Path(output);launch=load_launch(output,worker=worker);row=checked(output/'campaign.json')
@@ -248,10 +259,8 @@ def load(output,*,worker=False,environment=True):
     from .evidence import validate_math
     validate_math(row['cpu_math'],small=True,packet_root=output)
     if sha(output/'input_quality.json')!=row['input_quality_sha256']:raise ValueError('Input quality authority changed')
-    quality=checked(output/'input_quality.json')
-    if (set(quality.get('splits',{}))!={'train','val'} or quality.get('raw_geometry_certified') is not True
-            or any(quality['splits'][s].get('events')!=4096 for s in ('train','val'))):
-        raise ValueError('Missing actual train/validation native-geometry input audit')
+    from .quality import validate as validate_quality
+    validate_quality(checked(output/'input_quality.json'),row['inventory'])
     if environment and row['environment']!=runtime_environment():raise ValueError('Preparation environment changed')
     verify_data(row);return row
 

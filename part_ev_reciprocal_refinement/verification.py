@@ -1,0 +1,204 @@
+"""Independent finite-program, all-route gradient, learning and execution proofs."""
+from contextlib import contextmanager
+from copy import deepcopy
+import torch
+from torch.nn import functional as F
+from . import fixtures,oracle as O,packets as Q
+from .model import build_model,nonzero_clone
+
+def values(raw,device,dtype=torch.float32):
+    return [raw[0][k].to(device=device,dtype=torch.bool if k=='pf_mask' else dtype).detach() for k in ('pf_points','pf_features','pf_vectors','pf_mask')]
+def weights(m):return {n:p.detach().cpu().clone() for n,p in m.state_dict().items()}
+def gradients(m):
+    result={n:p.grad.detach().cpu().clone() for n,p in m.named_parameters() if p.grad is not None}
+    if len(result)!=147:raise ValueError('Complete147 gradient tensor inventory')
+    return result
+
+def geometry(vectors):
+    from weaver.nn.model.ParticleTransformer import pairwise_lv_fts
+    with torch.no_grad(),torch.autocast(vectors.device.type,enabled=False):
+        n=vectors.shape[-1];i,j=torch.tril_indices(n,n,device=vectors.device)
+        return pairwise_lv_fts(vectors.float()[:,:,i],vectors.float()[:,:,j],num_outputs=4)
+
+@contextmanager
+def fixed_geometry(model,raw):
+    pair=model.mod.pair_embed.reference;original=pair.pairwise_lv_fts
+    pair.pairwise_lv_fts=lambda x,y:raw.to(device=x.device,dtype=x.dtype)
+    try:yield
+    finally:pair.pairwise_lv_fts=original
+
+def math_checks(device=None,*,packet_root=None,small=False):
+    torch.set_num_threads(min(4,torch.get_num_threads()))
+    model=nonzero_clone(build_model(trim=False,checkpointed=False),618).double().eval()
+    raw=fixtures.batch(2,65,seed=618);v=values(raw,torch.device('cpu'),torch.float64);v[1].requires_grad_();geo=geometry(v[2])
+    physical=Q.close(geo,O.geometry(v[2]),rtol=2e-5,atol=2e-6)
+    params={n:p.detach().clone().requires_grad_() for n,p in model.named_parameters()}
+    params.update({n:b.clone() for n,b in model.named_buffers()})
+    with fixed_geometry(model,geo):actual=model(*v)
+    features=v[1].detach().clone().requires_grad_();reference,_=O.full(features,v[3][:,0],params,geo.double())
+    checks={'logits':Q.close(actual,reference,rtol=1e-8,atol=1e-10)}
+    objective=torch.arange(1,11,dtype=torch.float64)/10
+    ga=torch.autograd.grad((actual*objective).sum(),(*model.parameters(),v[1]))
+    gr=torch.autograd.grad((reference*objective).sum(),(*[params[n] for n,_ in model.named_parameters()],features))
+    Q.close(ga[-1],gr[-1],rtol=1e-7,atol=1e-9)
+    active=[]
+    for (name,_),a,b in zip(model.named_parameters(),ga,gr):
+        checks[name]=Q.close(a,b,rtol=1e-7,atol=1e-9)
+        if float(b.norm())>1e-12:active.append(name)
+    if len(active)!=147:raise ValueError('Inactive intended finite-program parameter tensor')
+    result=dict(passed=True,execution='cpu_fp64_independent',case_n=65,case_seed=618,state_clone_seed=618,
+      parameters=1238324,gradient_tensors=147,checks=checks,active=sorted(active),physical=physical)
+    from .core_checks import checks as core_checks
+    result['core']=core_checks(packet_root=packet_root)
+    if packet_root is not None:
+        result['packet']=Q.save(packet_root,'probes/math/full_fp64.pt',dict(state=weights(model),inputs=v,geometry=geo,
+          actual=actual.detach(),reference=reference.detach(),actual_gradients={n:g for (n,_),g in zip(model.named_parameters(),ga)},
+          reference_gradients={n:g for (n,_),g in zip(model.named_parameters(),gr)},input_gradient=ga[-1],reference_input_gradient=gr[-1]),limit=64*2**20)
+    return result
+
+def active(device,*,amp=False,packet_root=None,identity=None):
+    if amp and device.type!='cuda':raise ValueError('Actual CUDA required')
+    cases=[];active_names=set()
+    from .config import AMP_GRADIENT_POLICY as POLICY
+    for n,seed in POLICY['gradient_cases']:
+        raw=fixtures.batch(2,n,seed=seed);geo=geometry(values(raw,device)[2]);outputs={};grads={};samples={};numeric={};input_gradients={}
+        for role in (('fp16','fp32','fp64') if amp else ('fp32','fp64')):
+            model=nonzero_clone(build_model(trim=False,checkpointed=False),seed).to(device).eval()
+            if role=='fp64':model=model.double()
+            v=values(raw,device,torch.float64 if role=='fp64' else torch.float32);v[1].requires_grad_()
+            from part_ev_screen.precision import model_precision
+            from .observations import collect
+            with collect() as observed,fixed_geometry(model,geo),model_precision(model,device,training=role=='fp16'):
+                logits=model(*v);loss=(logits*torch.arange(1,11,device=device,dtype=torch.float64 if role=='fp64' else torch.float32)/10).sum()
+            loss.backward();outputs[role]=logits.detach().cpu();grads[role]=gradients(model)
+            samples[role]=observed['blocks'];input_gradients[role]=v[1].grad.detach().cpu()
+        Q.close(input_gradients['fp32'].double(),input_gradients['fp64'],rtol=2e-5,atol=2e-4)
+        numeric['fp32_vs_fp64']=Q.compare_gradients(grads['fp32'],grads['fp64'])
+        for name,g in grads['fp64'].items():
+            if float(g.norm())>1e-12:active_names.add(name)
+        if amp:
+            for role in ('fp32','fp64'):
+                Q.close(input_gradients['fp16'].double(),input_gradients[role].double(),rtol=.01,atol=.001,norm=True)
+                numeric['fp16_vs_'+role]=Q.compare_gradients(grads['fp16'],grads[role],amp=True)
+                for a,b in zip(outputs['fp16'],outputs[role]):Q.close(a.double(),b.double(),rtol=.002,atol=.002,norm=True)
+        sample_ref=Q.save(packet_root,f'probes/math/operators_n{n}_s{seed}.pt',samples,limit=32*2**20) if packet_root is not None else samples
+        row=dict(n=n,seed=seed,inputs=values(raw,torch.device('cpu')),geometry=geo.cpu(),outputs=outputs,gradients=grads,input_gradients=input_gradients,
+                 operator_samples=sample_ref,numerical_diagnostics=numeric)
+        cases.append(Q.save(packet_root,f'probes/gradients/n{n}_s{seed}.pt',row,limit=48*2**20) if packet_root is not None else row)
+    result=dict(passed=True,amp=amp,execution='gh200' if device.type=='cuda' else 'cpu',binding=identity,
+      parameters=1238324,gradient_tensors=147,active=sorted(active_names),cases=cases)
+    if amp:
+        result['forward_cases'],result['shared_state']=forward_bank(device,amp=True,packet_root=packet_root)
+        from .force_bank import checks
+        result['force_bank']=checks(device,packet_root=packet_root)
+    return result
+
+def forward_bank(device,*,amp=False,packet_root=None):
+    from .config import AMP_GRADIENT_POLICY as POLICY
+    model=build_model(trim=False).to(device).eval();cases=[];shared={}
+    for seed in POLICY['forward_seeds']:
+        for n in POLICY['forward_lengths']:
+            raw=fixtures.batch(2,n,seed=seed);v=values(raw,device);geo=geometry(v[2]);key=f'n{n}_s{seed}'
+            shared[key]=geo.cpu();outputs={};forces={}
+            for role in ('fp32','fp64','fp16') if amp else ('fp32','fp64'):
+                m=build_model(trim=False).to(device).eval()
+                if role=='fp64':m=m.double()
+                x=values(raw,device,torch.float64 if role=='fp64' else torch.float32)
+                from part_ev_screen.precision import model_precision
+                from .observations import collect
+                with torch.no_grad(),collect() as observed,fixed_geometry(m,geo),model_precision(m,device,training=role=='fp16'):out=m(*x)
+                forces[role]=[[r['force'] for r in observed['blocks'][str(k)]['steps']] for k in range(3)]
+                outputs[role]=out.cpu()
+            labels=raw[1]['_label_']
+            for k in range(3):
+                for j in range(2):
+                    Q.close(forces['fp32'][k][j].double(),forces['fp64'][k][j],rtol=2e-4,atol=2e-5)
+                    if amp:
+                        for role in ('fp32','fp64'):
+                            for a,b in zip(forces['fp16'][k][j],forces[role][k][j]):Q.close(a.double(),b.double(),rtol=.002,atol=.002,norm=True)
+            Q.close(outputs['fp32'].double(),outputs['fp64'],rtol=2e-5,atol=2e-6)
+            if amp:
+                for role in ('fp32','fp64'):
+                    for a,b in zip(outputs['fp16'],outputs[role]):Q.close(a.double(),b.double(),rtol=.002,atol=.002,norm=True)
+                    Q.close(F.cross_entropy(outputs['fp16'].double(),labels),F.cross_entropy(outputs[role].double(),labels),rtol=.002,atol=.002)
+            row=dict(n=n,seed=seed,inputs=values(raw,torch.device('cpu')),geometry_key=key,outputs=outputs,forces=forces,labels=labels)
+            cases.append(Q.save(packet_root,f'probes/forward/{key}.pt',row,limit=8*2**20) if packet_root is not None else row)
+    ref=None if packet_root is None else Q.save(packet_root,'probes/numerical_state.pt',dict(state=weights(model),geometries=shared),limit=128*2**20)
+    return cases,ref
+
+def learning(device,*,packet_root=None):
+    from . import runtime as R
+    from part_ev_screen.precision import model_precision
+    model,opt,scaler=R.fresh('candidate',device,trim=False);initial=weights(model)
+    raw=fixtures.learning_batch();v,y=R.tensors(raw,device);history=[];active=set();first_health=None
+    while len(history)<64 and sum(1-r['skipped'] for r in history)<16:
+        row=R.step(model,opt,scaler,v,y,len(history),amp=device.type=='cuda',audit=len(history)==0)
+        if first_health is None:
+            first_health=row['diagnostics']
+            from .health import validate_sample
+            if any(sum(validate_sample(s)['motion_norms'])<=1e-12 for s in first_health['blocks'].values()):raise ValueError('No nonzero refinement action in fixed learning fixture')
+        for name,p in model.named_parameters():
+            if p.grad is not None and p.grad.isfinite().all() and p.grad.norm()>0:active.add(name)
+        history.append({k:v for k,v in row.items() if k not in ('diagnostics','refinement_statistics','precision')})
+    if sum(1-r['skipped'] for r in history)!=16 or len(active)!=147:raise ValueError('Fixture learning/active paths')
+    model.eval();current=weights(model)
+    with torch.no_grad(),model_precision(model,device,training=False):
+        after=F.cross_entropy(model(*v).float(),y);same=deepcopy(initial)
+        for n,b in model.named_buffers():same[n]=b.detach().cpu().clone()
+        model.load_state_dict(same);before=F.cross_entropy(model(*v).float(),y);model.load_state_dict(current)
+    if after>before*.99:raise ValueError(f'Fixed Ranger fixture did not learn: {float(before)} -> {float(after)}')
+    result=dict(passed=True,attempts=len(history),successful_updates=16,same_final_bn=True,
+      initial_loss=float(before),final_loss=float(after),active=sorted(active),history=history)
+    if packet_root is not None:result['packet']=Q.save(packet_root,'probes/learning.pt',dict(initial=initial,final=current,inputs=values(raw,torch.device('cpu')),labels=y.cpu(),first_health=first_health),limit=24*2**20)
+    return model,opt,scaler,result
+
+def execution(device,*,packet_root=None,shared_ref=None):
+    from . import runtime as R
+    from .precision import audit_precision,backward_phase
+    from part_ev_screen.precision import model_precision
+    model=build_model(trim=False).to(device).train();other=deepcopy(model)
+    for b in other.mod.macros:b.checkpointed=False
+    initial=R.parameter_digest(model);raw=fixtures.batch(2,65);v,y=R.tensors(raw,device)
+    rng=torch.get_rng_state().clone();cuda=torch.cuda.get_rng_state(device) if device.type=='cuda' else None
+    roles=[];precision=None
+    for target in (model,other):
+        torch.set_rng_state(rng)
+        if cuda is not None:torch.cuda.set_rng_state(cuda,device)
+        with audit_precision(target,expected_dtype=torch.float16 if device.type=='cuda' else torch.float32) as observed:
+            with model_precision(target,device,training=device.type=='cuda'):out=target(*v)
+            bn={n:b.detach().cpu().clone() for n,b in target.named_buffers()}
+            with backward_phase():out.float().square().sum().backward()
+        after={n:b.detach().cpu().clone() for n,b in target.named_buffers()}
+        from .restart import compare
+        compare(bn,after,exact=True)
+        roles.append(dict(logits=out.detach().cpu(),gradients=gradients(target),cpu_rng=torch.get_rng_state().clone(),
+          cuda_rng=torch.cuda.get_rng_state(device) if cuda is not None else None,batchnorm=dict(after_forward=bn,after_backward=after)))
+        if precision is None:precision=observed
+    Q.close(roles[0]['logits'],roles[1]['logits'],rtol=2e-5,atol=2e-6)
+    for name in roles[0]['gradients']:Q.close(roles[0]['gradients'][name],roles[1]['gradients'][name],rtol=2e-4,atol=2e-5)
+    compare(roles[0]['cpu_rng'],roles[1]['cpu_rng'],exact=True);compare(roles[0]['cuda_rng'],roles[1]['cuda_rng'],exact=True)
+    result=dict(passed=True,checkpoint_rng=True,batchnorm_once=True,query_chunk=64,precision=precision,initial_parameter_sha256=initial)
+    if packet_root is not None:
+        if shared_ref is None:raise ValueError('Shared raw numerical pool required')
+        result['packet']=Q.extend_numerical_state(packet_root,shared_ref,dict(inputs=values(raw,torch.device('cpu')),
+          initial_parameter_sha256=initial,roles=roles))
+    return result
+
+def failures(device,*,packet_root=None):
+    model=build_model(trim=False).to(device).eval();v=values(fixtures.batch(),device);negative=[]
+    for name,change in [('empty',lambda x:x[3].zero_()),('mask',lambda x:x.__setitem__(3,x[3].float()+.1)),('nonfinite',lambda x:x[1].fill_(float('nan')))]:
+        x=[t.clone() for t in v];change(x)
+        try:model(*x)
+        except (ValueError,FloatingPointError):negative.append(name)
+        else:raise ValueError('Invalid native input accepted')
+    result={}
+    with torch.no_grad():
+        for name,case in fixtures.structural_cases().items():
+            x=[t.to(device) for t in case];geo=geometry(x[2])
+            with fixed_geometry(model,geo):out=model(*x)
+            if not out.isfinite().all():raise ValueError('Invalid structural output')
+            result[name]=dict(logits=out.cpu(),geometry=geo.cpu())
+    Q.close(result['permuted']['logits'],result['wrapped']['logits'],rtol=2e-5,atol=2e-6)
+    row=dict(passed=True,cases=negative,structural_cases=list(result))
+    if packet_root is not None:row['packet']=Q.save(packet_root,'probes/input_structure.pt',result,limit=8*2**20)
+    return row
