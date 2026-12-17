@@ -57,6 +57,18 @@ def test_raw_checkpoint_and_structural_reconstruction(tmp_path):
     structural=V.failures(torch.device('cpu'),packet_root=tmp_path);E.validate_failures(structural,tmp_path)
     with pytest.raises(ValueError):Q.extend_numerical_state(tmp_path,row['packet'],{})
 
+def test_learning_packet_fits_and_raw_initial_feedback_and_loss_reconstruct(tmp_path):
+    _,_,_,row=V.learning(torch.device('cpu'),packet_root=tmp_path)
+    E.validate_learning(row,tmp_path,actual=False)
+    assert row['successful_updates']==16 and row['final_loss']<=.99*row['initial_loss']
+    assert row['packet']['bytes']<=24*2**20
+    raw=Q.load(tmp_path,row['packet'])
+    assert len(raw['first_health']['blocks'])==8
+    raw['first_health']['blocks']['0']['c2'].zero_()
+    row['packet']=Q.save(tmp_path,'probes/forged_learning.pt',raw,limit=24*2**20)
+    with pytest.raises(ValueError):E.validate_learning(row,tmp_path,actual=False)
+
+
 def test_green_summary_and_incomplete_population_never_admit(tmp_path):
     result=E.summarize({'complete':True,'passed':True},{},{},packet_root=tmp_path)
     assert result['passed'] is False and result['recommendation'] is None and result['failures']
@@ -87,3 +99,20 @@ def test_fixed_proof_categories_and_nonfinite_state(tmp_path):
     assert R.finite_state({'x':torch.ones(3),'y':[torch.ones(2,dtype=torch.float64),1.]})
     assert not R.finite_state({'x':torch.tensor(float('inf'))})
     assert not R.finite_state([1.,float('nan')])
+
+def test_owned_proof_credit_does_not_count_unknown_or_changed_files(tmp_path):
+    ref=Q.save(tmp_path,'probes/indexed.pt',{'a':torch.arange(6)},limit=4096)
+    assert P.written_proof_credit(tmp_path)==ref['bytes']
+    unknown=tmp_path/'probes/unknown.bin';unknown.write_bytes(b'x'*100)
+    assert P.written_proof_credit(tmp_path)==ref['bytes']
+    path=tmp_path/ref['file'];path.write_bytes(path.read_bytes()+b'changed')
+    with pytest.raises(ValueError):P.written_proof_credit(tmp_path)
+    path.unlink();assert P.written_proof_credit(tmp_path)==0
+
+def test_write_reserve_fails_before_publication_without_cleanup(tmp_path,monkeypatch):
+    import collections
+    Usage=collections.namedtuple('usage','total used free')
+    monkeypatch.setattr(P.shutil,'disk_usage',lambda _:Usage(1,1,0))
+    unknown=tmp_path/'preserve.txt';unknown.write_text('preserve')
+    with pytest.raises(OSError):Q.save(tmp_path,'probes/blocked.pt',{'x':torch.ones(3)},limit=4096)
+    assert not (tmp_path/'probes/blocked.pt').exists() and unknown.read_text()=='preserve'

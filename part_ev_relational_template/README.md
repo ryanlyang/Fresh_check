@@ -8,8 +8,12 @@ budget, not a classification-performance verdict. The original bound needs
 roughly **36.6% reduction** with other costs fixed. A subsequent supplied
 compiled-solver diagnostic (job **1433621**) passed qualification and reported
 **1.165--1.294x** synthetic compute throughput; it does not replace the failed
-full-schedule admission. The user-approved next check is a
-[paired compiled one-/two-GH200 diagnostic](GH200_COMPILED_SCALING_DIAGNOSTIC.md).
+full-schedule admission. The subsequent supplied
+[paired compiled one-/two-GH200 diagnostic](GH200_COMPILED_SCALING_DIAGNOSTIC.md)
+(jobs **1433664/1433665**) completed and reports **1.341--1.440x** scaling,
+with a worst two-node time of **1.1643 seconds/attempt**. Reusing the original
+other costs and margin gives a conditional **18.47-day** allocation calculation;
+actual distributed end-to-end feasibility and production admission remain pending.
 The [cost record and profiling limits](TIGRIS_RUNTIME_FEASIBILITY_1431309.md)
 preserve the supplied evidence. Do not rerun unchanged work or bypass the gate.
 

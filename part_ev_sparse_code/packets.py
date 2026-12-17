@@ -8,9 +8,21 @@ from . import protocol as P
 def save(root,relative,row,*,limit):
     path=P.owned(root,relative)
     if path.exists():raise ValueError('Raw proof path already exists: '+relative)
+    P.check_write_reserve(root,limit)
     atomic_torch_save(row,path);P.sync_directory(path.parent)
     if path.stat().st_size>limit:raise ValueError('Raw proof packet exceeds declared storage bound')
-    return dict(file=relative,sha256=P.sha(path),bytes=path.stat().st_size)
+    return register(root,dict(file=relative,sha256=P.sha(path),bytes=path.stat().st_size))
+
+def register(root,ref):
+    if not ref['file'].startswith('probes/'):raise ValueError('Only owned probe publications may be credited')
+    path=P.owned(root,ref['file'])
+    if not path.is_file() or path.stat().st_size!=ref['bytes'] or P.sha(path)!=ref['sha256']:raise ValueError('Unverified owned publication')
+    index=Path(root)/'owned_write_index.json'
+    row=P.checked(index) if index.exists() else dict(schema='sparse_owned_writes_v1',files={})
+    if row['schema']!='sparse_owned_writes_v1':raise ValueError('Owned write index schema')
+    files=dict(row['files']);files[ref['file']]=ref
+    P.write(index,P.hashed(dict(schema='sparse_owned_writes_v1',files=files)))
+    return ref
 
 def load(root,ref):
     if set(ref)!={'file','sha256','bytes'}:raise ValueError('Raw packet identity coverage')

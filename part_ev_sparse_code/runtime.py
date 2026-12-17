@@ -27,7 +27,7 @@ def stop_signal(*_):
     STOP=True
 
 def stopped():
-    marker=os.environ.get('EVMEASUREMENTAXIAL_STOP_FILE')
+    marker=os.environ.get('EVSPARSECODE_STOP_FILE')
     return STOP or time.monotonic()>=DEADLINE or bool(marker and Path(marker).exists())
 
 def log(stage,**fields):

@@ -1,6 +1,20 @@
 """Typed sampled coding witnesses; only bounded sign crossings may change counts."""
 import math
+import hashlib
 import torch
+
+def identity(value):
+    h=hashlib.sha256()
+    def add(x):
+        h.update(type(x).__name__.encode())
+        if isinstance(x,torch.Tensor):
+            a=x.detach().cpu().contiguous().numpy();h.update(str((a.shape,a.dtype)).encode());h.update(a.tobytes())
+        elif isinstance(x,dict):
+            for k in sorted(x):add(k);add(x[k])
+        elif isinstance(x,(tuple,list)):
+            for v in x:add(v)
+        else:h.update(repr(x).encode())
+    add(value);return h.hexdigest()
 
 def sampled(raw,valid,module):
     selected=valid[:2]&(valid[:2].cumsum(-1)<=8)

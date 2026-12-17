@@ -16,6 +16,8 @@ Periodic full checkpoints are written every1000 attempts, before/after validatio
 
 ## Tigris commands
 
+The axial benchmark requests **3 hours** on one GH200. The worker stops at the earlier of 9,900 seconds of benchmark work or 15 minutes before the Slurm end time. Startup and verification can reduce usable time. An incomplete benchmark blocks production. The three-hour limit applies only to the benchmark. Existing submissions retain their frozen source and separately scheduled walltime.
+
 First commit and synchronize the new package, its two scripts/two wrappers and the axial plan into the Tigris checkout. The controller refuses dirty or uncommitted relevant executable source. Preserve unrelated edits. Use the specified existing environment; this setup performs no installation.
 
 ```bash

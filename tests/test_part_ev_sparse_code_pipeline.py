@@ -89,6 +89,8 @@ def test_kernel_dispatch_lock(scheduler):
 
 def test_requests_resources_and_measured_chain():
     launch=launch_row(Path('fixture'));plan=plan_row()
+    assert '--time=180' in S.request('fixture',launch,'benchmark')
+    assert POLICY['max_seconds']==9900 and POLICY['max_seconds']+POLICY['shutdown_margin']==180*60
     for phase,cpu,mem in [('prepare',4,16),('summary',4,16),('dispatch',2,8),('complete',2,8),('report',4,32)]:
         request=S.request('fixture',launch,phase,plan=plan)
         assert f'--cpus-per-task={cpu}' in request and f'--mem={mem}G' in request
@@ -215,3 +217,35 @@ def test_full_continuation_bookkeeping_rejects_missing_replay(scheduler):
       train_replay_target_batches=1)
     publish()
     with pytest.raises(ValueError):audit_continuations(root,plan)
+
+def test_recovery_includes_increasing_replay_and_rejects_infeasibility():
+    from part_ev_sparse_code.continuation import recovery_feasibility
+    r=dict(train_allocations_minutes=[10000],seconds_per_attempt=.1,validation_128k_seconds=1.,
+      restart_write_seconds=.1,weights_write_seconds=.1,replay_train_seconds_per_batch=.001,
+      replay_val_seconds_per_batch=.001,cold_start_seconds=10.,admission_audit_seconds=5.,shutdown_margin_seconds=900)
+    state=dict(step=500000,validated_checks=25,train_batches_consumed=500000,validation_batches_consumed=62500)
+    result=recovery_feasibility({'recommendation':r},state)
+    assert result['projected_replay_seconds']==562.5 and result['remaining_attempts']==500000
+    r['replay_train_seconds_per_batch']=10
+    with pytest.raises(ValueError,match='including replay'):recovery_feasibility({'recommendation':r},state)
+
+@pytest.mark.parametrize('phase',['prepare','benchmark','summary','dispatch','train','complete','evaluate','report'])
+def test_unknown_ack_at_every_boundary_stays_unknown_without_retry(scheduler,monkeypatch,phase):
+    root,launch,calls=scheduler
+    def uncertain(argv,**kwargs):calls.append(argv);return ''
+    monkeypatch.setattr(S,'command',uncertain)
+    prefix='pipeline' if phase in ('prepare','benchmark','summary','dispatch') else 'production'
+    for _ in range(2):
+        with pytest.raises(ValueError):S.submit_one(root,launch,phase,prefix=prefix,plan=plan_row() if prefix=='production' else None)
+    assert len(calls)==1
+    assert P.read(root/(prefix+'_submissions.json'))[0]['status']=='unknown'
+
+def test_shutdown_warning_uses_measured_commit_reserve():
+    launch=launch_row(Path('fixture'));plan=plan_row();plan['recommendation']['shutdown_margin_seconds']=1800
+    assert '--signal=B:TERM@1800' in S.request('fixture',launch,'train',plan=plan)
+
+def test_foreign_cluster_ack_is_unknown_not_adopted(scheduler,monkeypatch):
+    root,launch,calls=scheduler;launch['qos_preflight']={'cluster':'expected'}
+    monkeypatch.setattr(S,'command',lambda *a,**kw:'1001;foreign')
+    with pytest.raises(ValueError,match='Foreign'):S.submit_one(root,launch,'prepare',prefix='pipeline')
+    assert P.read(root/'pipeline_submissions.json')[0]['status']=='unknown'

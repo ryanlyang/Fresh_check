@@ -282,6 +282,31 @@ def proof_storage(output):
 def amp_fixtures():
     return AMP_GRADIENT_POLICY
 
+def check_write_reserve(output,bytes_bound):
+    path=Path(output)
+    while not path.exists():path=path.parent
+    available=shutil.disk_usage(path).free
+    if available<POLICY['reserve_bytes']+bytes_bound:raise OSError('Insufficient free reserve for owned atomic publication; no cleanup performed')
+
+def written_proof_credit(output):
+    path=Path(output)/'owned_write_index.json'
+    if not path.exists():return 0
+    row=checked(path)
+    if row.get('schema')!='sparse_owned_writes_v1' or not isinstance(row.get('files'),dict):raise ValueError('Owned-write identity index changed')
+    credit=0
+    for relative,ref in row['files'].items():
+        import re
+        if (set(ref)!={'file','sha256','bytes'} or ref.get('file')!=relative or not relative.startswith('probes/')
+                or type(ref['bytes']) is not int or ref['bytes']<0 or not isinstance(ref['sha256'],str)
+                or not re.fullmatch('[0-9a-f]{64}',ref['sha256'])):raise ValueError('Owned proof-credit namespace/identity')
+        file=owned(output,relative)
+        # Reclaimed, redundant I/O/provisional objects give no credit. Required
+        # raw nodes are still independently demanded by the admission graph.
+        if not file.exists():continue
+        if not file.is_file() or file.stat().st_size!=ref['bytes'] or sha(file)!=ref['sha256']:raise ValueError('Owned proof-credit bytes changed')
+        credit+=ref['bytes']
+    return min(credit,POLICY['benchmark_bytes'])
+
 def check_storage(launch,*,production=False,extra=0):
     reserved=budget() if production or launch['auto_production'] else POLICY['benchmark_bytes']+POLICY['source_bytes']
     # Unknown files must not pay down future obligations. Release only phases
@@ -297,6 +322,8 @@ def check_storage(launch,*,production=False,extra=0):
         evidence=checked(output/'benchmark.json')
         if evidence.get('complete') is True and evidence.get('launch_sha256')==launch.get('content_hash'):
             credit+=POLICY['benchmark_bytes']  # Disposable evidence is sealed.
+        else:credit+=written_proof_credit(output)
+    else:credit+=written_proof_credit(output)
     if production or launch['auto_production']:
         run=run_directory(output)
         if (run/'restart_index.json').exists():

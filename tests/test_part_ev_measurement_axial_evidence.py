@@ -59,6 +59,18 @@ def test_io_cursor_uses_all_and_only_the_settling_and_measured_attempts():
         E.validate_io_cursor(state, dict(training, attempts=rows[21:]))
 
 
+def test_benchmark_overruns_three_hour_request_with_shutdown_reserve(tmp_path):
+    spec = dict(content_hash='a'*64, source_sha256='b'*64, science_sha256='c'*64,
+                data_contents_sha256='d'*64, environment={})
+    launch = dict(content_hash='e'*64)
+    row = P.hashed(dict(schema=E.SCHEMA, complete=True, parameters=E.COUNTS, seconds=9901,
+                        campaign_sha256=spec['content_hash'], launch_sha256=launch['content_hash'],
+                        source_sha256=spec['source_sha256'], science_sha256=spec['science_sha256'],
+                        data_contents_sha256=spec['data_contents_sha256'], environment_sha256=P.digest({})))
+    with pytest.raises(ValueError, match='benchmark duration'):
+        E.validate(row, spec, launch, packet_root=tmp_path)
+
+
 def test_incomplete_or_green_benchmark_does_not_admit():
     empty={'content_hash':'a'*64,'schema':'part_ev_measurement_axial_v1','complete':True,'passed':True}
     result=E.summarize(empty,{}, {})

@@ -41,12 +41,17 @@ def test_initial_prequeued_dispatch_and_exactly_one_production_chain(scheduler):
     root,launch,calls=scheduler
     first=S.finish_pipeline(root,launch)
     assert list(first['jobs'])==['prepare','benchmark','summary','dispatch']
+    assert [next(v for v in cmd if v.startswith('--time=')) for cmd in calls] == [
+        '--time=120', '--time=180', '--time=15', '--time=30']
+    assert '--signal=B:TERM@900' in calls[1] and '--gres=gpu:gh200:1' in calls[1]
+    assert POLICY['max_seconds'] == 9900 == 180 * 60 - POLICY['shutdown_margin']
     assert '--dependency=afterok:1001' in calls[1]
     assert '--dependency=afterany:1002' in calls[2]
     assert '--dependency=afterok:1003' in calls[3]
     assert S.finish_pipeline(root,launch)['status']=='already_queued'
     result=S.dispatch(root)
     assert list(result['jobs'])==['train','complete','evaluate','report']
+    assert '--time=600' in calls[4]  # Training follows the measured recommendation.
     assert '--dependency=afterany:1005' in calls[5]
     assert len(calls)==8
     assert S.dispatch(root)['status']=='already_submitted'
@@ -141,6 +146,7 @@ def test_plan_cli_read_only_without_gpu_or_scheduler(tmp_path,allocation):
     result=subprocess.run(argv,
       cwd=ROOT,text=True,capture_output=True,check=True)
     assert '"full_trainings": 1' in result.stdout and 'Read-only' in result.stdout
+    assert '"benchmark": 180' in result.stdout
     assert f'"requested_allocation_limit_hours": {"null" if allocation is None else allocation}' in result.stdout
     assert not target.exists()
 

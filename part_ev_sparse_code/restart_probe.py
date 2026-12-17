@@ -28,7 +28,8 @@ def state_hash(value):
 class StateBank:
     def __init__(self,root):self.root=Path(root);self.root.mkdir(parents=True,exist_ok=True)
     def put(self,row):
-        key=state_hash(row);relative='probes/states/'+key+'.pt';path=self.root/relative
+        from . import protocol as P
+        key=state_hash(row);relative='probes/states/'+key+'.pt';path=P.owned(self.root,relative)
         if path.exists():
             S.compare(trusted_load(path),row,exact=True)
             from . import protocol as P

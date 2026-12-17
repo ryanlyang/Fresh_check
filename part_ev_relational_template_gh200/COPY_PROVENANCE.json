@@ -1,0 +1,26 @@
+{
+  "base_files_sha256": {
+    "part_ev_relational_template_sporc/__init__.py": "6be403fd1b4755d774cd8a4b7a2869447409be2317c01d93e2ee53e2563b427f",
+    "part_ev_relational_template_sporc/benchmark.py": "2d0a71fafb768b7a34a1ed1d002cf8da6359bee7f77b99b382fbddda18a1a249",
+    "part_ev_relational_template_sporc/config.py": "473e5c946a6d2cbaaaa4abd09251fc15636864bf638adf7d23165d79c45ca606",
+    "part_ev_relational_template_sporc/context.py": "6205ee857fb8a194b6a4ce691bca072170f10885d9c974e0dd29dbee0dc0df59",
+    "part_ev_relational_template_sporc/continuation.py": "462c694b2cec6189c3dfa0238ddf20303f91756db0cdafd8f21fc7e1372e2b6a",
+    "part_ev_relational_template_sporc/engine.py": "cfd09cab321fb7344eedd46b96256c8a755192fb3fde66603919768838268426",
+    "part_ev_relational_template_sporc/evidence.py": "4e0a3cfc43e658b99cef503aee970f794b9deed1f41cd831b171aa7332b2869c",
+    "part_ev_relational_template_sporc/memory_evidence.py": "7e16ef3cc0c1fcbfc23cfe7b7d5c8c20a2874c930afe3ab32da2304f0dfe919a",
+    "part_ev_relational_template_sporc/model.py": "3fc8ae4ee16c57841ad9569b474791ddbf50f1302494ded917444ac0fe577741",
+    "part_ev_relational_template_sporc/population.py": "23feecf5f46d2e104c71c8fc48a2ee5a53d37c6a76ebdc9b91892c406ac2e5a3",
+    "part_ev_relational_template_sporc/precision.py": "9fd7582af16ef2496a6521c955eb6125e9865d2c8655e9eab8b5cdbd4bccb7f3",
+    "part_ev_relational_template_sporc/protocol.py": "6c8580f1a16edc90cf4dd5e310930c82ccf48b8c29fd0db69abf77bef7f4de1b",
+    "part_ev_relational_template_sporc/restart.py": "6570bb056432cd54c770e43b10ecccefc579351e3ff65c7679d57e9d50fed9cb",
+    "part_ev_relational_template_sporc/retention.py": "19397f113d59e8e2939a725727482847de676b1bd173bbe3af857c3934d6ef07",
+    "part_ev_relational_template_sporc/runtime.py": "a67fc0f847f2e1da0a5dc90bbf9ed4d977e7a81bd4fe30e9d1c0aa4e614bf278",
+    "part_ev_relational_template_sporc/shape_audit.py": "d9d254e36dd904dc5aeb3e613cc42ad30b162df6acaf667a74c2e4e761b77d9a",
+    "part_ev_relational_template_sporc/status.py": "7b27e33d163d99126e2c99b9f760948524765f9f63846651ffd66e6e1c46de59",
+    "part_ev_relational_template_sporc/submission.py": "776c4fefd1f50f5df241beb88da7b1bf43a2160832a6dd40489e8aa345c2d2ab",
+    "part_ev_relational_template_sporc/verification.py": "dab1c300f5c24770d52481454f7aa4338403aac09a00b5eb98af1bbed926a9b3",
+    "scripts/run_part_ev_relational_template_sporc.py": "47ee86022be63568fbadd7d2edfc47ed2dd68c4ac1958ce8f646cc9bffc21af0",
+    "scripts/submit_part_ev_relational_template_sporc.py": "719e7b232d585baf8a0a808fb8097783a0616ea7989affaa674fc649f5b64459"
+  },
+  "initial_change": "own namespace only; platform/compiler integration follows"
+}

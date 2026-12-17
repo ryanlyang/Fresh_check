@@ -160,6 +160,54 @@ reviewed production adoption and a fresh end-to-end distributed benchmark for
 real streams/trimming, validation, complete recovery and schedule feasibility.
 There is no automatic production or new reference training.
 
+## Supplied completed pair: jobs 1433664 and 1433665
+
+The user supplied both summaries on 2026-12-17. Slurm records exit `0:0` for
+the one-node job (8m45s) and two-node job (6m36s). Both summaries report
+`diagnostic_complete=true`, `authorizes_training=false` and
+`production_submission=false`. Total job durations include qualification and
+compilation; the following measured windows supply the compute comparison.
+
+| Case | One GH200 seconds/attempt | Two GH200 seconds/attempt | Compute speedup |
+| --- | ---: | ---: | ---: |
+| Ordinary | 1.462400 | 1.015364 | 1.440x |
+| Mixed multiplicity | 1.519088 | 1.110213 | 1.368x |
+| Seam/tails | 1.528302 | 1.109904 | 1.377x |
+| Extreme slack | 1.561737 | 1.164297 | 1.341x |
+| Near symmetric | 1.564321 | 1.156982 | 1.352x |
+
+All five global-input and initial/activated-weight identities match across
+worlds. The two-node report names distinct nodes gh-a-115 and gh-a-120;
+GPU/runtime identities match the baseline on gh-a-031. The summaries share:
+
+- Archive evidence: `a198d090576f16e4b837b90c7aac2863c091295d1e4b422cba81ece0c09ec99f`.
+- Declaration: `0f59294f327cc2928fc0f68e22b148a6b43a68927a73f512d90bf1bf048e95f0`.
+- Diagnostic source manifest: `dc93a65dc13ad556f6a2b04917016de20cf0e2a0c8aabd7634076c77bffc398f`.
+
+The summaries reference hashes for all three raw rank reports. Those files,
+their detailed qualification/memory/profile evidence and the remote frozen
+bundle were not independently downloaded or reauthenticated in this review.
+The findings here are the supplied summaries, not a fresh raw-file audit.
+
+For a conditional cost calculation only, reuse the original 0.00696118-second
+loading allowance, 15.4637014 hours of other base costs, 1.30 margin and 900-second
+shutdown allowance. Substituting each world's slowest measured compute time
+gives **24.49 days** for one GH200 and **18.47 days / 443.31 hours** for two.
+The latter leaves **36.69 hours** under 480 hours. Its compute-plus-old-loading
+bound is 1.1712584 seconds, below the earlier conditional 1.2728691-second target.
+These calculations retain the original margin and all 1M attempts/50 checks;
+they are not new measured end-to-end estimates. Two-node loading, validation,
+checkpoint synchronization, compilation/startup and recovery costs can differ.
+GPU-hour cost also increases when using two devices.
+
+This result supports considering reviewed adoption of the compiled two-node
+execution variant and a fresh full admission benchmark. Production remains
+blocked until that variant has complete stream, normalization, restart,
+continuation and measured full-schedule evidence. The original failed campaign
+is not edited or retrospectively admitted. No classification improvement or new
+full control training follows from this diagnostic. The `v1` directory is now
+completed evidence and must not be reused for submission.
+
 ## Local verification
 
 The first focused run passed **37 tests** in 25.34 seconds. It includes real CPU

@@ -30,7 +30,7 @@ def environment(python,source=None):
             'RANK','LOCAL_RANK','WORLD_SIZE','LOCAL_WORLD_SIZE','GROUP_RANK','ROLE_RANK','ROLE_WORLD_SIZE',
             'MASTER_ADDR','MASTER_PORT','CUDA_VISIBLE_DEVICES','CUDA_LAUNCH_BLOCKING','NVIDIA_TF32_OVERRIDE',
             'TORCH_ALLOW_TF32_CUBLAS_OVERRIDE','PYTORCH_CUDA_ALLOC_CONF','PYTORCH_ALLOC_CONF',
-            'CUBLAS_WORKSPACE_CONFIG','PYTHONHOME','EVMEASUREMENTAXIAL_STOP_FILE'):
+            'CUBLAS_WORKSPACE_CONFIG','PYTHONHOME','EVSPARSECODE_STOP_FILE'):
             env.pop(key,None)
     binary=Path(python).parent
     env.update(PATH=str(binary)+os.pathsep+env.get('PATH',''),PYTHONNOUSERSITE='1',
@@ -293,6 +293,8 @@ def submit_one(output,launch,phase,*,prefix,dependency=None,plan=None):
     answer=command(argv,env=environment(launch['python'],Path(output)/'source'))
     found=re.fullmatch(r'('+JOB_ID+r')(?:;[A-Za-z0-9_.-]+)?',answer)
     if not found:raise ValueError('Ambiguous sbatch acknowledgement; durable intent retained')
+    if ';' in answer and answer.split(';',1)[1]!=launch.get('qos_preflight',{}).get('cluster'):
+        raise ValueError('Foreign/unknown Slurm cluster acknowledgement; durable intent retained')
     row.update(status='recorded',job=found.group(1));P.write(Path(output)/(prefix+'_submissions.json'),rows)
     with (Path(output)/(prefix+'_job_ids.tsv')).open('a',encoding='utf-8') as stream:
         stream.write(phase+'\t'+row['job']+'\n');stream.flush();os.fsync(stream.fileno())
@@ -515,7 +517,7 @@ def resume(output,*,use_previous=False):
         run=P.run_directory(output);store=CheckpointStore(run,plan['content_hash'])
         if (run/'training_complete.json').exists():
             if use_previous:raise ValueError('Do not roll back an already complete training')
-            engine.audit_training(output,plan);phases=['complete','evaluate','report']
+            engine.audit_training(output,plan);phases=['complete','evaluate','report'];recovery=None
             report_path=Path(output)/'production/reports/sparse_code_report.json'
             if report_path.exists():
                 report=P.checked(report_path)
@@ -538,6 +540,8 @@ def resume(output,*,use_previous=False):
             S.restore(row,model,opt,scaler,engine.authority(plan),apply_rng=False,
                       cuda_bytes=plan['runtime']['gpu']['cuda_rng_state_bytes'])
             engine.verify_history(run,row['state'],plan)
+            from .continuation import recovery_feasibility
+            recovery=recovery_feasibility(plan,row['state'])
             order=production_order(plan);training=order[:-3]
             boundaries=plan['recommendation']['continuation_attempt_boundaries'];state=row['state']
             index=next((i for i,stop in enumerate(boundaries[1:]) if stop>state['step'] or
@@ -553,7 +557,7 @@ def resume(output,*,use_previous=False):
         if use_previous:store.select_previous(reviewed=True)
         prefix=f'resume_{number:03d}';jobs={};previous=None
         P.write(output/(prefix+'_origin.json'),P.hashed(dict(reviewed=True,production_sha256=plan['content_hash'],
-          first_phase=phases[0],restart_index_sha256=P.sha(store.pointer),old_jobs=sorted(known))))
+          first_phase=phases[0],restart_index_sha256=P.sha(store.pointer),old_jobs=sorted(known),recovery_projection=recovery)))
         for phase in phases:
             previous=submit_one(output,launch,phase,prefix=prefix,plan=plan,
                                 dependency=None if previous is None else ('afterany:' if phase=='complete' or phase.startswith('train_') else 'afterok:')+previous)

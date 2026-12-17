@@ -21,7 +21,7 @@ PLATFORM=dict(machine='aarch64',partition='tigris',gpu='gh200',gpus=1,local_batc
 POLICY=dict(warmup=20,measured=4200,windows=[1000,1000,1000,1000,200],
  fixed_warmup=10,fixed_steps=40,validation_events=128000,validation_batch=512,
  inference_batch=256,inference_warmup=10,inference_steps=20,latency_warmup=10,latency_steps=100,
- checkpoint_interval=1000,heartbeat=100,max_seconds=18000,shutdown_margin=900,
+ checkpoint_interval=1000,heartbeat=100,max_seconds=9900,shutdown_margin=900,
  max_skip_fraction=.05,memory_fraction=.9,host_memory_fraction=.9,margin=1.3,
  reserve_bytes=4*2**30,benchmark_bytes=4*2**30,source_bytes=256*2**20,max_resumes=8)
 PARITY=dict(math_rtol=1e-8,math_atol=1e-10,math_gradient_rtol=1e-7,math_gradient_atol=1e-9,
@@ -29,7 +29,7 @@ PARITY=dict(math_rtol=1e-8,math_atol=1e-10,math_gradient_rtol=1e-7,math_gradient
  amp_forward_rtol=.002,amp_forward_atol=.002,amp_gradient_rtol=.01,amp_gradient_atol=.001,
  restart_absolute=1e-4,restart_atol=1e-5,restart_rtol=1e-4,
  loss_absolute=2e-4,loss_atol=1e-4,loss_rtol=1e-5)
-MINUTES=dict(prepare=120,benchmark=330,summary=15,dispatch=30,complete=30,report=60)
+MINUTES=dict(prepare=120,benchmark=180,summary=15,dispatch=30,complete=30,report=60)
 DEFAULT_ALLOCATION_HOURS=None
 DATA_CONFIG_SHA256='ed1c4a48aad82ad39d5d853d3def55885088cc6b18d56074c301fe0be11c7f50'
 # The contract table records the Windows CRLF checkout. Git stores the exact

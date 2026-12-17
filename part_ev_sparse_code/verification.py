@@ -68,7 +68,7 @@ def active(device,*,amp=False,packet_root=None,identity=None):
             from part_ev_screen.precision import model_precision
             from .observations import collect
             with collect() as observed,fixed_geometry(model,geo),model_precision(model,device,training=role=='fp16'):
-                logits=model(*v);loss=(logits*torch.arange(1,11,device=device)/10).sum()
+                logits=model(*v);loss=(logits*torch.arange(1,11,device=device,dtype=torch.float64 if role=='fp64' else torch.float32)/10).sum()
             loss.backward();outputs[role]=logits.detach().cpu();grads[role]=gradients(model)
             samples[role]=observed['blocks']
         numeric['fp32_vs_fp64']=Q.compare_gradients(grads['fp32'],grads['fp64'])

@@ -10,7 +10,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from part_ev_sparse_code import protocol as P,submission as S
 from part_ev_sparse_code.frozen_route import load as frozen_launch
 from part_ev_sparse_code.config import (SCHEMA,SCIENCE,COUNTS,TASK,PLATFORM,POLICY,MINUTES,
-                                      DEFAULT_ALLOCATION_HOURS,AMP_GRADIENT_POLICY,science_hash,budget)
+                                      AMP_GRADIENT_POLICY,science_hash,budget)
 
 ROOT=Path(__file__).resolve().parents[1]
 

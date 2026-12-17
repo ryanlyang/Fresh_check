@@ -4,6 +4,17 @@ from pathlib import Path
 import re
 from . import protocol as P
 
+def state_summary(state):
+    """JSON-safe pointer/completion state, binding every raw health byte."""
+    result=deepcopy({k:v for k,v in state.items() if k!='last_health'})
+    health=state.get('last_health')
+    if health is None:result['last_health']=None
+    else:
+        from .health import validate,identity
+        validate(health)
+        result['last_health']=dict(schema='sparse_code_health_ref_v1',sha256=identity(health),attempt=health['attempt'])
+    return result
+
 class CheckpointStore:
     def __init__(self,root,campaign,*,event=None):
         self.root=Path(root);self.campaign=campaign;self.event=event or (lambda _:None)
@@ -42,7 +53,7 @@ class CheckpointStore:
         if path.exists():raise ValueError('Orphan generation must be reconciled before writing')
         self.event('before_payload');atomic_torch_save(payload,path);P.sync_directory(path.parent)
         self.event('after_payload')
-        entry=dict(file=relative,sha256=P.sha(path),state=deepcopy(payload['state']))
+        entry=dict(file=relative,sha256=P.sha(path),state=state_summary(payload['state']))
         new=P.hashed(dict(schema='sparse_code_restart_index_v1',campaign=self.campaign,
             generation=generation,latest=entry,previous=None if old is None else old['latest']))
         self.event('before_pointer');P.write(self.pointer,new);self.event('after_pointer')
@@ -56,7 +67,7 @@ class CheckpointStore:
         if P.sha(path)!=entry['sha256']:
             raise ValueError('Latest generation corrupt; explicit audited previous fallback required')
         payload=trusted_load(path)
-        if payload['state']!=entry['state']:raise ValueError('Restart summary/payload mismatch')
+        if state_summary(payload['state'])!=entry['state']:raise ValueError('Restart summary/payload mismatch')
         return payload
 
     def reclaim(self):
@@ -117,7 +128,7 @@ class CheckpointStore:
         path=P.owned(self.root,previous['file'])
         if P.sha(path)!=previous['sha256']:raise ValueError('Previous generation also corrupt')
         payload=trusted_load(path)
-        if payload['state']!=previous['state']:raise ValueError('Previous payload summary mismatch')
+        if state_summary(payload['state'])!=previous['state']:raise ValueError('Previous payload summary mismatch')
         audit=P.hashed(dict(schema='sparse_code_explicit_fallback_v1',campaign=self.campaign,
             from_generation=row['generation'],previous=previous,abandoned=row['latest']))
         P.write(self.root/f"fallback_{row['generation']:08d}.json",audit)

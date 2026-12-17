@@ -46,7 +46,7 @@ def checkpoint_trials(*args):
         path.unlink()
     path=P.owned(directory,'weights.pt')
     if P.sha(path)!=rows[-1]['weights_sha256']:raise ValueError('I/O weight copy changed before retirement')
-    path.unlink();store.pointer.unlink();P.sync_directory(directory)
+    path.unlink();store.pointer.unlink();P.sync_directory(directory/'restart');P.sync_directory(directory)
     result=dict(rows[-1],samples=rows)
     for key in ('restart_seconds','load_seconds','weights_seconds','weights_load_seconds','restart_bytes','weights_bytes'):
         result[key]=max(r[key] for r in rows)
@@ -129,10 +129,10 @@ def stream_model_probe(spec,device,output,*,audit_health=True):
     return run(spec,device,output)
 
 
-def timed_training(model,opt,scaler,iterator,device,*,warmup,steps,windows,audit=True,full128=False,stress_raw=None):
+def timed_training(model,opt,scaler,iterator,device,*,warmup,steps,windows,audit=True,full128=False,stress_raw=None,return_health=False):
     if sum(windows)!=steps:raise ValueError('Complete timing windows required')
     fixed=(stress_raw if stress_raw is not None else R.fixed_batch(512,128)) if full128 else None
-    rows=[];history=[];warm=[];window_start=None;window_index=0;count=0;shape_witnesses=[]
+    rows=[];history=[];warm=[];window_start=None;window_index=0;count=0;shape_witnesses=[];last_health=None
     initial_scale=scaler.get_scale();initial_growth=scaler.state_dict().get('_growth_tracker',0)
     initial_lookahead=opt.step_counter;precision=None;first_fetch=0.;first_hash=None
     for i in range(warmup+steps):
@@ -160,9 +160,13 @@ def timed_training(model,opt,scaler,iterator,device,*,warmup,steps,windows,audit
             counts=values[3].bool().sum(-1)
             shape_witnesses.append(dict(attempt=i+1,inputs=[list(x.shape) for x in values],body=observed,
                 valid_min=int(counts.min()),valid_max=int(counts.max()),valid_total=int(counts.sum())))
+        if result['diagnostics']:last_health=result['diagnostics']
         record={k:v for k,v in result.items() if k not in ('precision','diagnostics','coding_occupancy')}
         record['attempt']=i+1
         if i==0:precision=result['precision']
+        if result['diagnostics'] and (i+1)%1000==0 and arm_for(model)=='candidate':
+            from .health import summary
+            R.log('coding_health',attempt=i+1,blocks=summary(result['diagnostics'],result['coding_occupancy']))
         if i<warmup:warm.append(record)
         else:
             history.append(record);count+=1
@@ -173,7 +177,7 @@ def timed_training(model,opt,scaler,iterator,device,*,warmup,steps,windows,audit
                 window_index+=1;count=0;window_start=time.monotonic()
         if (i+1)%100==0:R.log('benchmark_training',attempt=i+1,loss=result['loss'])
     R.synchronize(device)
-    return dict(warmup=warmup,warmup_history=warm,measured_steps=steps,attempts=history,windows=rows,
+    evidence=dict(warmup=warmup,warmup_history=warm,measured_steps=steps,attempts=history,windows=rows,
         initial_scale=initial_scale,initial_lookahead=initial_lookahead,
         initial_growth_tracker=initial_growth,measured_initial_growth_tracker=start_growth,
         measured_initial_scale=start_scale,measured_initial_lookahead=start_lookahead,
@@ -182,6 +186,8 @@ def timed_training(model,opt,scaler,iterator,device,*,warmup,steps,windows,audit
         skips=sum(r['skipped'] for r in history),global_batch=512,precision=precision,
         first_fetch_seconds=first_fetch,first_batch_sha256=first_hash,shape_witnesses=shape_witnesses,
         capacity_type='max_full' if full128 and stress_raw is None else 'adversarial' if full128 else 'authentic_stream')
+    if return_health:evidence['_last_health']=last_health
+    return evidence
 
 def inference(model,device):
     model.eval();result={}
@@ -204,6 +210,8 @@ def checkpoint_probe(model,opt,scaler,training,loaders,output,device):
     state=initial_state();all_history=training['warmup_history']+training['attempts']
     state.update(step=len(all_history),successful_updates=sum(1-r['skipped'] for r in all_history),
         amp_skipped_steps=sum(r['skipped'] for r in all_history),train_batches_consumed=len(all_history))
+    from .packets import load
+    state['last_health']=load(output,training['last_health_packet'])
     auth=dict(probe='disposable_io');R.synchronize(device);start=time.monotonic()
     # The production save path also rechecks frozen source and remaining space.
     # Include that cost rather than extrapolating only torch.save.
@@ -211,21 +219,28 @@ def checkpoint_probe(model,opt,scaler,training,loaders,output,device):
     payload=S.snapshot(model,opt,scaler,state,auth,
                        loader_generators={k:v.generator.get_state() for k,v in loaders.items()})
     entry=store.publish(payload);write=time.monotonic()-start
+    from .packets import register
+    path=directory/entry['file']
+    register(output,dict(file=path.relative_to(output).as_posix(),sha256=entry['sha256'],bytes=path.stat().st_size))
     start=time.monotonic();saved=store.load()
     with torch.no_grad():next(model.parameters()).add_(1)
     S.restore(saved,model,opt,scaler,auth);R.synchronize(device);read=time.monotonic()-start
     S.compare(saved,payload,exact=True)
     start=time.monotonic();path=directory/'weights.pt'
+    P.check_write_reserve(output,8*COUNTS['candidate']+2*2**20)
     atomic_torch_save(dict(model=S.cpu_copy(model.state_dict())),path);P.sync_directory(path.parent)
     weight_write=time.monotonic()-start;start=time.monotonic()
     model.load_state_dict(trusted_load(path)['model'],strict=True);R.synchronize(device)
     weight_load=time.monotonic()-start
+    register(output,dict(file=path.relative_to(output).as_posix(),sha256=P.sha(path),bytes=path.stat().st_size))
     from .restart_probe import StateBank
     raw_state=StateBank(Path(output)).put(saved)
     return dict(passed=True,exact_complete_roundtrip=True,strict_whole_model=True,raw_state=raw_state,
         restart_seconds=write,load_seconds=read,weights_seconds=weight_write,weights_load_seconds=weight_load,
         restart_bytes=(directory/entry['file']).stat().st_size,weights_bytes=path.stat().st_size,
         restart_sha256=entry['sha256'],weights_sha256=P.sha(path))
+
+def arm_for(model):return 'candidate' if getattr(model,'sparse_arm',None)=='full' else 'control'
 
 def finite_file_probe(model,spec,output,device):
     directory=Path(output)/'probes/io';record=sorted(spec['inventory']['splits']['val']['files'],key=lambda r:r['name'])[0]
@@ -289,7 +304,12 @@ def run_arm(output,spec,launch,arm,device):
         cold_seconds=time.monotonic()-cold
         torch.cuda.reset_peak_memory_stats(device)
         sampler=D.HostSampler();sampler.start()
-        training=timed_training(model,opt,scaler,iterator,device,warmup=20,steps=4200,windows=POLICY['windows'])
+        training=timed_training(model,opt,scaler,iterator,device,warmup=20,steps=4200,windows=POLICY['windows'],return_health=arm=='candidate')
+        if arm=='candidate':
+            from .packets import save
+            health=training.pop('_last_health')
+            if health is None:raise ValueError('Missing actual periodic coding-health state')
+            training['last_health_packet']=save(output,'probes/math/timing_last_health.pt',health,limit=8*2**20)
         io=checkpoint_trials(model,opt,scaler,training,loaders,output,device) if arm=='candidate' else None
         # Real stream/loading and each arm's full computation are timed.
         validation=validate(model,val,device,128000,audit=True)

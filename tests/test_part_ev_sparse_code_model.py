@@ -168,3 +168,14 @@ def test_native_ffn_standin_proves_integration_without_modifying_native_forward(
     for n in (3,7):
         x=inputs(n)
         with torch.no_grad():torch.testing.assert_close(candidate(*x),native(*x),rtol=2e-5,atol=2e-6)
+
+def test_new_map_has_no_cross_jet_reduction_and_independent_jet_permutations():
+    module=build_model(trim=False).mod.blocks[0].coding.double()
+    x=torch.randn(7,2,128,generator=torch.Generator().manual_seed(453),dtype=torch.float64,requires_grad=True)
+    valid=torch.ones(2,7,dtype=torch.bool);out=module(x,valid)
+    gradient=torch.autograd.grad(out[:,0].sum(),x)[0]
+    assert gradient[:,1].count_nonzero()==0 and gradient[:,0].norm()>0
+    orders=[torch.tensor([6,2,0,1,4,5,3]),torch.tensor([3,5,1,6,2,0,4])]
+    permuted=torch.stack([x.detach()[order,b] for b,order in enumerate(orders)],1)
+    ref=torch.stack([out.detach()[order,b] for b,order in enumerate(orders)],1)
+    torch.testing.assert_close(module(permuted,valid),ref,rtol=1e-8,atol=1e-10)

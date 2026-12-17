@@ -20,9 +20,25 @@ def recommend(timing,validation,io,cold,replay,metric_seconds,finite,launch,*,au
       train_allocations_minutes=[minutes],continuation_attempt_boundaries=[0,1000000],segments=1,
       seconds_per_attempt=tau,margin=1.3,cold_start_seconds=cold,shutdown_margin_seconds=reserve,
       validation_seconds=500*tv,interrupted_validation_allowance_seconds=0,admission_audit_seconds=audit_seconds,
+      validation_128k_seconds=tv,restart_write_seconds=tr,weights_write_seconds=tw,
+      replay_train_seconds_per_batch=replay['train_seconds_per_batch'],replay_val_seconds_per_batch=replay['val_seconds_per_batch'],
       write_seconds=1120*tr+51*tw,replay_seconds=[0.],evaluate_hours=math.ceil(eval_minutes/60),
       evaluate_minutes=eval_minutes,evaluation_seconds=eval_seconds,
       note='Full measured single allocation with safety margin. Unexpected interruption requires reviewed complete-state recovery.')
+
+def recovery_feasibility(plan,state):
+    """Reviewed resume must budget remaining work AND actual-cursor replay."""
+    r=plan['recommendation'];attempt=state['step'];checks=50-state['validated_checks']
+    if not 0<=attempt<=1000000 or not 0<=checks<=50:raise ValueError('Invalid recovery work position')
+    replay=state['train_batches_consumed']*r['replay_train_seconds_per_batch']+state['validation_batches_consumed']*r['replay_val_seconds_per_batch']
+    writes=1000-attempt//1000+2*checks+6
+    seconds=1.3*((1000000-attempt)*r['seconds_per_attempt']+10*checks*r['validation_128k_seconds']+
+      writes*r['restart_write_seconds']+(checks+1)*r['weights_write_seconds']+
+      r['cold_start_seconds']+r['admission_audit_seconds']+replay)+r['shutdown_margin_seconds']
+    required=math.ceil(seconds/60);frozen=r['train_allocations_minutes'][0]
+    if required>frozen:raise ValueError(f'Reviewed recovery needs {required} minutes including replay; frozen single allocation is {frozen}; no clamping/reset/silent extension')
+    return dict(remaining_attempts=1000000-attempt,remaining_checks=checks,projected_replay_seconds=replay,
+                required_minutes=required,requested_minutes=frozen)
 
 def production_order(plan):
     r=plan['recommendation'];minutes=r['train_allocations_minutes']

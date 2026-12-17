@@ -22,7 +22,7 @@ from . import protocol as P,runtime as R,restart as S
 from .config import TASK,COUNTS,POLICY,recipe
 from .model import deployment
 from .precision import audit_precision
-from .retention import CheckpointStore
+from .retention import CheckpointStore,state_summary
 from .metrics import classification_metrics
 from .streams import TrackedIterator,descriptors
 
@@ -143,7 +143,7 @@ def finalize(run,store,state,spec):
             if os.path.exists(temp):os.unlink(temp)
     if P.sha(target)!=state['best_checkpoint_sha256']:raise ValueError('Final selected byte copy changed')
     P.write(run/'training_complete.json',P.hashed(dict(complete=True,task=TASK,
-        production_sha256=spec['content_hash'],state=state,
+        production_sha256=spec['content_hash'],state=state_summary(state),
         best_checkpoint_sha256=state['best_checkpoint_sha256'],restart_index_sha256=P.sha(store.pointer))))
 
 def train(output,spec,device):
@@ -171,8 +171,7 @@ def train(output,spec,device):
                 finalize(run,store,state,spec);return
             if (R.ATTEMPT_LIMIT is not None and state['step']>=R.ATTEMPT_LIMIT
                     and state['validated_checks']==state['step']//20000):
-                # Reviewed recovery can requeue the finite chain. Already
-                # committed earlier segments stop without replaying loaders.
+                # Completed work does not replay loaders during reviewed recovery.
                 raise SystemExit(75)
         elif any((run/d).exists() for d in ('restart','selected','validation')):
             raise ValueError('Artifacts without a restart pointer; never reset a partial run')
@@ -216,10 +215,11 @@ def train(output,spec,device):
                                           production_sha256=spec['content_hash']))
                     if metric['accuracy']>state['best_accuracy']:
                         relative=f'selected/check_{check:02d}.pt';path=P.owned(run,relative)
+                        P.check_storage(P.load_launch(output),production=True)
                         atomic_torch_save(dict(model=S.cpu_copy(model.state_dict()),task=TASK,
                             deployment=deployment(),source_sha256=spec['source_sha256'],
                             production_sha256=spec['content_hash'],validation=metric,
-                            inference_state=dict(precision='fp32_with_input_fp64',trimmers={n:m._counter for n,m in model.named_modules()
+                            inference_state=dict(precision='native_fp32',trimmers={n:m._counter for n,m in model.named_modules()
                                                                            if hasattr(m,'_counter')})),path)
                         P.sync_directory(path.parent)
                         state.update(best_accuracy=metric['accuracy'],best_check=check,best_file=relative,
@@ -264,7 +264,7 @@ def audit_training(output,spec):
     if done.get('complete') is not True or done.get('task')!=TASK or done.get('production_sha256')!=spec['content_hash']:
         raise ValueError('Wrong training completion authority')
     store=CheckpointStore(run,spec['content_hash']);row=store.load();state=row['state']
-    if done['state']!=state or P.sha(store.pointer)!=done['restart_index_sha256']:
+    if done['state']!=state_summary(state) or P.sha(store.pointer)!=done['restart_index_sha256']:
         raise ValueError('Completion/restart state differs')
     checks=verify_history(run,state,spec,complete=True)
     audit_continuations(output,spec)
@@ -282,7 +282,7 @@ def audit_training(output,spec):
         raise ValueError('Selected checkpoint provenance differs')
     load_selected(model,selected['model'])
     inference=selected.get('inference_state',{})
-    if (inference.get('precision')!='fp32_with_input_fp64' or
+    if (inference.get('precision')!='native_fp32' or
             set(inference.get('trimmers',{}))!={n for n,m in model.named_modules() if hasattr(m,'_counter')}
             or any(type(v) is not int or v<0 for v in inference['trimmers'].values())):
         raise ValueError('Missing selected native inference/trimming state')

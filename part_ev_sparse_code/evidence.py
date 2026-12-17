@@ -22,11 +22,13 @@ def validate_math(row,*,small=False,packet_root=None):
     from .restart import compare
     from .core_checks import reconstruct
     require(row['execution']=='cpu_fp64_independent' and (row['case_n'],row['case_seed'],row['state_clone_seed'])==(65,618,618),'Frozen full mathematics fixture')
+    require(row['parameters']==2327478 and row['gradient_tensors']==293,'Mathematical inventory metadata')
     raw=Q.load(packet_root,row['packet']);model=nonzero_clone(build_model(trim=False,checkpointed=False),618).double().eval()
     compare(raw['state'],dict(model.state_dict()),exact=True)
     compare(raw['inputs'],values(fixtures.batch(2,65,seed=618),torch.device('cpu'),torch.float64),exact=True)
     compare(raw['geometry'],geometry(raw['inputs'][2]),exact=True)
-    Q.close(raw['geometry'],O.geometry(raw['inputs'][2]),rtol=2e-5,atol=2e-6)
+    physical=Q.close(raw['geometry'],O.geometry(raw['inputs'][2]),rtol=2e-5,atol=2e-6)
+    require(row['physical']==physical,'Reconstructed physical diagnostic/limits')
     parameters={n:p.detach().clone().requires_grad_() for n,p in model.named_parameters()}
     parameters.update({n:b.clone() for n,b in model.named_buffers()})
     expected,_=O.full(raw['inputs'][1],raw['inputs'][3][:,0],parameters,raw['geometry'].double())
@@ -277,23 +279,19 @@ def validate_restart(row,spec,root,job,gpu,*,actual=True):
         else:require(len(trial['records'])==len(references[family]),'Matching continuation attempt count')
 
 
-def validate_checks(checks,spec,*,packet_root=None,job_id=None,gpu=None):
-    require(set(checks)==CHECKS and all(r.get('passed') is True for r in checks.values()),'Complete substantive benchmark gates')
-    validate_math(checks['math'],packet_root=packet_root)
-    from .restart_probe import binding
-    require(checks['active_amp']['binding']==checks['active_fp32']['binding']==binding(spec,job_id,gpu),'Bound numerical packets/source/job')
-    for key in ('active_fp32','active_amp'):validate_active(checks[key],spec,packet_root)
-    require(checks['active_amp']['amp'] is True and checks['active_fp32']['amp'] is False,'Separate numerical roles')
-    validate_restart(checks['restart'],spec,packet_root,job_id,gpu)
-    learning=checks['learning'];history(learning['history'],learning['attempts'],0,65536.)
+def validate_learning(learning,packet_root,*,actual=True):
+    skips,_,_=history(learning['history'],learning['attempts'],0,65536. if actual else 1.,enabled=actual)
     require(learning['successful_updates']==16 and 16<=learning['attempts']<=64 and learning['same_final_bn'] is True,'Actual native Ranger learning')
+    require(learning['attempts']-skips==16,'Sixteen observed successful native updates')
     packet=Q.load(packet_root,learning['packet'])
     from .model import build_model
     from . import fixtures
     from .verification import values
     from .restart import compare
     model=build_model(trim=False).eval();compare(packet['inputs'],values(fixtures.learning_batch(),torch.device('cpu')),exact=True)
+    compare(packet['labels'],fixtures.learning_batch()[1]['_label_'],exact=True)
     compare(packet['initial'],dict(model.state_dict()),exact=True)
+    require(set(learning['active'])=={n for n,_ in model.named_parameters()},'Learning parameter-route coverage')
     from .health import validate as validate_health,validate_sample
     validate_health(packet['first_health'])
     require(packet['first_health']['attempt']==1,'Learning begins at fresh first attempt')
@@ -308,6 +306,36 @@ def validate_checks(checks,spec,*,packet_root=None,job_id=None,gpu=None):
         model.load_state_dict(same);initial=torch.nn.functional.cross_entropy(model(*packet['inputs']).float(),packet['labels'])
     require(float(final)<=.99*float(initial),'Learning with identical final BN buffers')
     require(abs(float(final)-learning['final_loss'])<=.002+.002*abs(float(final)) and abs(float(initial)-learning['initial_loss'])<=.002+.002*abs(float(initial)),'Raw learning losses')
+
+
+def validate_io(io,training,packet_root,*,cuda_bytes=None):
+    """Rebuild populated I/O proof, including the actual periodic health state."""
+    require(io['passed'] is True and io['exact_complete_roundtrip'] is True and io['strict_whole_model'] is True and len(io['samples'])==3,'Three complete checkpoint I/O trials')
+    from .model import build_model
+    from .restart import validate_payload,compare
+    from .health import validate as validate_health
+    model=build_model(trim=False);health=Q.load(packet_root,training['last_health_packet']);validate_health(health)
+    count=len(training['warmup_history'])+len(training['attempts'])
+    require(count>0 and health['attempt']<=count,'Actual timing health position')
+    for sample in io['samples']:
+        raw=Q.load(packet_root,sample['raw_state']);validate_payload(raw,model,{'probe':'disposable_io'},cuda_bytes=cuda_bytes)
+        require(raw['state']['step']==count,'Populated I/O follows all measured real-stream attempts')
+        require(raw['state']['last_health'] is not None,'I/O includes actual bounded health payload')
+        compare(raw['state']['last_health'],health,exact=True)
+    for k in ('restart_seconds','load_seconds','weights_seconds','weights_load_seconds','restart_bytes','weights_bytes'):
+        require(all(positive(r[k]) for r in io['samples']) and io[k]==max(r[k] for r in io['samples']),'Worst-of-three measured I/O '+k)
+    p=COUNTS['candidate'];require(io['restart_bytes']<=24*p+16*2**20 and io['weights_bytes']<=8*p+2*2**20,'Populated storage allowance')
+
+
+def validate_checks(checks,spec,*,packet_root=None,job_id=None,gpu=None):
+    require(set(checks)==CHECKS and all(r.get('passed') is True for r in checks.values()),'Complete substantive benchmark gates')
+    validate_math(checks['math'],packet_root=packet_root)
+    from .restart_probe import binding
+    require(checks['active_amp']['binding']==checks['active_fp32']['binding']==binding(spec,job_id,gpu),'Bound numerical packets/source/job')
+    for key in ('active_fp32','active_amp'):validate_active(checks[key],spec,packet_root)
+    require(checks['active_amp']['amp'] is True and checks['active_fp32']['amp'] is False,'Separate numerical roles')
+    validate_restart(checks['restart'],spec,packet_root,job_id,gpu)
+    validate_learning(checks['learning'],packet_root)
     require(checks['execution']['checkpoint_rng'] is True and checks['execution']['batchnorm_once'] is True and checks['execution']['query_chunk']==64,'Actual nested recomputation')
     validate_execution(checks['execution'],spec,packet_root)
     validate_failures(checks['failure_detection'],packet_root)
@@ -363,16 +391,7 @@ def validate(row,spec,launch,*,packet_root=None):
     candidate=row['models']['candidate'];io=candidate['io'];file=candidate['finite_file']
     require(set(candidate['adversarial'])=={'near_collinear','mixed_multiplicity'},'Actual adversarial maximum-shape cases')
     for stress in candidate['adversarial'].values():timed(stress,warmup=10,steps=40,windows=[40],arm='candidate',spec=spec)
-    require(io['passed'] is True and io['exact_complete_roundtrip'] is True and io['strict_whole_model'] is True and len(io['samples'])==3,'Three complete checkpoint I/O trials')
-    from .model import build_model
-    from .restart import validate_payload
-    io_model=build_model(trim=False)
-    for sample in io['samples']:
-        raw=Q.load(packet_root,sample['raw_state']);validate_payload(raw,io_model,{'probe':'disposable_io'},cuda_bytes=gpu['cuda_rng_state_bytes'])
-        require(raw['state']['step']==4230,'Populated I/O follows all measured real-stream attempts')
-    for k in ('restart_seconds','load_seconds','weights_seconds','weights_load_seconds','restart_bytes','weights_bytes'):
-        require(all(positive(r[k]) for r in io['samples']) and io[k]==max(r[k] for r in io['samples']),'Worst-of-three measured I/O '+k)
-    p=COUNTS['candidate'];require(io['restart_bytes']<=24*p+16*2**20 and io['weights_bytes']<=8*p+2*2**20,'Populated storage allowance')
+    validate_io(io,candidate['training'],packet_root,cuda_bytes=gpu['cuda_rng_state_bytes'])
     require(file['passed'] is True and file['events']==100000 and file['file']['num_entries']==100000 and file['reader']=='native_finite_file_workers0' and all(positive(file[k]) for k in ('processing_seconds','write_seconds','read_seconds','bytes')),'Complete finite-file evaluation I/O')
     for split in ('train','val'):
         replay=candidate['replay_timing'];windows=replay[split+'_windows']
