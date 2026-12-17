@@ -25,6 +25,7 @@ from part_ev_frontier_sporc.memory_lifecycle import Phase
 
 
 from . import protocol as P
+from . import direct as D
 
 
 def continuation_record(output,state,spec,*,replay_seconds=None):
@@ -226,7 +227,9 @@ def create(ctx):
                         values=y=None
                         state['phase']='validation_pending';save(store,base,opt,scaler,state,spec,loaders,rank,world)
                         R.root_call(lambda:enforce_health(run,state),rank,world)
-                        needed=spec['recommendation']['validation_commit_seconds']
+                        # Direct launches have no measured validation projection;
+                        # the unchanged per-batch deadline/rollback checks apply.
+                        needed=0 if D.enabled(spec) else spec['recommendation']['validation_commit_seconds']
                         if not R.agree(time.monotonic()+needed<R.DEADLINE,device,world):raise SystemExit(75)
                         metric=validate(base,val_iter,device,rank,world,1280000)
                         if metric is None:
@@ -422,13 +425,15 @@ def create(ctx):
                 observed_run_bytes=P.used_bytes(run),owned_remaining=P.check_storage(P.load_launch(output),production=True),
                 note='Observed post-evaluation size, not a continuously sampled filesystem high-water mark.'),
             metrics=observed,allocated_cost=allocated_cost(output),independent_test=False,comparison='unavailable',
-            note='Candidate-only, seed 101; full validation overlaps selection. No matched-control or independent-test claim.'))
+            note='Candidate-only, seed 101; full validation overlaps selection. No matched-control or independent-test claim.',
+            **({'direct_training':D.policy(),'benchmark_admitted':False,'execution_exception':D.NOTICE} if D.enabled(spec) else {})))
         directory=Path(output)/'production/reports';P.write(directory/'report.json',result)
         lines=['# '+cfg.title+' - GH200','',result['note'],'',
             f"Parameters: {COUNTS['candidate']:,}; selected check: {result['selected_check']}; accuracy: {100*observed['accuracy']:.4f}%.",
             '', 'Comparison unavailable; no donor result was guessed.', '',
             'Raw class-wise rejection counts/intervals and complete learning history are in report.json.',
             'Training timers exclude queue/startup/replay and some checkpoint overhead; they are not total allocated GPU-hours.','']
+        if D.enabled(spec):lines[2:2]=[D.NOTICE,'']
         lines+=['## Training-time validation','','Check | Attempt | Accuracy','--- | ---: | ---:']
         lines += [f"{r['check']} | {r['step']:,} | {100*r['accuracy']:.4f}%" for r in checks]
         lines+=['','Full validation accuracy is distinct from the selection curve above.',

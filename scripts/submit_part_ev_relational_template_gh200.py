@@ -8,13 +8,14 @@ import re
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from part_ev_relational_template_gh200 import protocol as P,submission as S
+from part_ev_relational_template_gh200 import direct as D
 from part_ev_relational_template_gh200.config import (SCHEMA,SCIENCE,COUNTS,TASK,PLATFORM,POLICY,MINUTES,
                                       DEFAULT_ALLOCATION_HOURS,science_hash,budget)
 
 ROOT=Path(__file__).resolve().parents[1]
 
 def parse(argv=None):
-    parser=argparse.ArgumentParser(description=__doc__)
+    parser=argparse.ArgumentParser(description=__doc__,allow_abbrev=False)
     parser.add_argument('--mode',required=True,choices=('plan','benchmark','pipeline','review','dispatch','resume','status','reconcile','repair'))
     parser.add_argument('--output',required=True,type=Path)
     parser.add_argument('--platform',choices=('tigris',))
@@ -29,9 +30,11 @@ def parse(argv=None):
         help='Require the full measured 1M-update training in one allocation; fail admission rather than split. Use an explicit sufficient --allocation-hours ceiling.')
     parser.add_argument('--max-evaluate-hours',type=int,default=24)
     parser.add_argument('--reviewed',action='store_true')
+    parser.add_argument('--skip-benchmark',action='store_true',help='Explicit fresh unbenchmarked prepare/dispatch/20-day production route.')
     parser.add_argument('--use-previous',action='store_true')
     parser.add_argument('--journal');parser.add_argument('--phase');parser.add_argument('--job')
     args=parser.parse_args(argv)
+    if args.skip_benchmark and args.mode not in ('plan','pipeline'):parser.error('--skip-benchmark is frozen only for a new plan/pipeline')
     if args.mode in ('pipeline','dispatch','resume','reconcile','repair') and not args.reviewed:parser.error('Explicit --reviewed authority required')
     if args.mode=='reconcile' and not all((args.journal,args.phase,args.job)):parser.error('Reconcile requires --journal --phase --job')
     if args.mode!='reconcile' and any((args.journal,args.phase,args.job)):parser.error('Reconciliation arguments only for reconcile')
@@ -57,13 +60,13 @@ def proposal(args,*,inspect_environment=True):
         env=json.loads(text)
         if env.get('torch_cuda') is None or env.get('distributed_capabilities')!={'available':True,'nccl':True}:
             raise ValueError('The existing GH200 interpreter must provide CUDA/NCCL before submission')
-    return dict(schema=SCHEMA,science_sha256=science_hash(),repo=str(ROOT),output=str(args.output),
+    return D.configure(args,dict(schema=SCHEMA,science_sha256=science_hash(),repo=str(ROOT),output=str(args.output),
         platform='tigris',resources=PLATFORM,policy=POLICY,tasks=[TASK],python=python,environment=env,
         data=str(args.data.resolve()),account=args.account,auto_production=args.mode=='pipeline',
         max_train_hours=args.max_train_hours,max_evaluate_hours=args.max_evaluate_hours,
         allocation_limit_hours=args.allocation_hours,
         single_training_allocation=True,production_walltime_minutes=28800,
-        storage_policy='owned_remaining_plus_reserve_v1',reservation_bytes=budget())
+        storage_policy='owned_remaining_plus_reserve_v1',reservation_bytes=budget()))
 
 def launch(args):
     if args.mode in ('review','dispatch','resume','status','reconcile','repair'):
@@ -85,11 +88,12 @@ def launch(args):
         single_training_allocation=intended['single_training_allocation'],
         aggregate_train_cost_limit_hours=intended['max_train_hours'],
         note='Full batch-512 1M-attempt/50-check candidate; disposable native benchmark is not a full control.')
+    preview.update(D.preview(intended,MINUTES))
     print(json.dumps(preview,indent=2))
     if args.mode=='plan':
         print('Read-only. No files/jobs changed. Run reviewed pipeline on GH200.');return
     if intended['environment'] is None:raise ValueError('Queue on Linux aarch64 GH200 with its existing interpreter')
-    phases=['prepare','benchmark','summary']+(['dispatch'] if args.mode=='pipeline' else [])
+    phases=D.phases(intended) if D.enabled(intended) else ['prepare','benchmark','summary']+(['dispatch'] if args.mode=='pipeline' else [])
     intended['allocation_limit_hours']=S.allocation_limit(intended)
     with P.file_lock(ROOT/'checkpoints/part_ev_relational_template_gh200/.submission.lock',blocking=False):
         P.check_storage(intended)
@@ -100,7 +104,7 @@ def launch(args):
         frozen=S.freeze(ROOT,args.output,intended)
         print(json.dumps(S.finish_pipeline(args.output,frozen),indent=2))
     print('Campaign:',args.output)
-    print('Benchmark-gated candidate production authorized.' if intended['auto_production'] else
+    print(D.NOTICE if D.enabled(intended) else 'Benchmark-gated candidate production authorized.' if intended['auto_production'] else
           'Benchmarks only; later production requires reviewed dispatch.')
     print('Existing campaigns, queues, environments and data unchanged.')
 

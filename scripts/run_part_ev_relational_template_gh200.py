@@ -27,16 +27,18 @@ def main(a):
         from part_ev_relational_template_gh200.execution import configure
         configure(a.output,rank,world)
     from part_ev_relational_template_gh200.context import context
-    from part_ev_relational_template_gh200 import protocol as P,submission as S
+    from part_ev_relational_template_gh200 import protocol as P,submission as S,direct as D
     if a.phase=='inspect':
         if platform.system()!='Linux' or platform.machine()!='aarch64':raise ValueError('Inspect on GH200 aarch64')
         print(json.dumps(P.runtime_environment()));return 0
     ctx=context();launch=P.load_launch(a.output,worker=True)
+    if D.enabled(launch) and a.phase in ('benchmark','summary'):raise ValueError('Direct output has no benchmark/summary phase')
     if a.phase=='prepare':P.prepare(a.output);return 0
     if a.phase in ('summary','review'):
         row=P.review(a.output)
         if a.phase=='summary':P.write(a.output/'summary.json',P.hashed(row))
-        print(json.dumps(row,indent=2));return 0 if row['passed'] else 1
+        print(json.dumps(row,indent=2))
+        return (0 if row.get('preparation_verified') else 1) if D.enabled(launch) else (0 if row['passed'] else 1)
     if a.phase=='status':
         from part_ev_relational_template_gh200.status import display
         print(json.dumps(display(a.output),indent=2));return 0
@@ -47,7 +49,8 @@ def main(a):
         elif a.phase=='repair':row=S.finish_pipeline(a.output,launch,reviewed=True)
         else:row=S.reconcile(a.output,a.journal,a.intent_phase,a.job)
         print(json.dumps(row,indent=2));return 0
-    spec=P.load(a.output,worker=True) if a.phase=='benchmark' else P.load_production(a.output,worker=True)
+    direct_train=D.enabled(launch) and a.phase=='train'
+    spec=D.worker_request(P,a.output) if direct_train else P.load(a.output,worker=True) if a.phase=='benchmark' else P.load_production(a.output,worker=True)
     if a.phase=='complete':ctx.engine.audit_training(a.output,spec);return 0
     if a.phase=='report':ctx.engine.report(a.output,spec);return 0
     R=ctx.runtime;rank,world,device,gpu=R.setup(launch,training=a.phase!='evaluate')
@@ -59,6 +62,14 @@ def main(a):
     margin=max(900,spec.get('recommendation',{}).get('shutdown_margin_seconds',0))
     R.DEADLINE=time.monotonic()+max(0,float(os.environ['SLURM_JOB_END_TIME'])-time.time()-margin)
     try:
+        if direct_train:
+            observed=dict(platform='tigris',resources=ctx.config.RESOURCES,world_size=2,global_batch=512,local_batch=256,gpu=gpu,
+                tf32=False,cudnn_benchmark=False,nccl_environment={k:v for k,v in os.environ.items() if k.startswith(('NCCL_','TORCH_NCCL_'))})
+            def bind():
+                D.authenticate_worker(S,a.output,launch,spec)
+                plan=D.bind_runtime(S,a.output,spec,observed)
+                return plan,D.verify_origin(P,S.journal,a.output,plan,a.phase)
+            spec,direct_limit=R.root_call(bind,rank,world)
         from part_ev_relational_template_gh200.execution import Session
         with Session(a.output) as execution:
             ctx.execution=execution
@@ -78,7 +89,7 @@ def main(a):
                     observed=dict(platform='tigris',resources=ctx.config.RESOURCES,world_size=2,global_batch=512,local_batch=256,gpu=gpu,
                         tf32=False,cudnn_benchmark=False,nccl_environment={k:v for k,v in os.environ.items() if k.startswith(('NCCL_','TORCH_NCCL_'))})
                     if observed!=spec['runtime']:raise ValueError('GH200 hardware/driver/DDP execution differs from admission')
-                    R.ATTEMPT_LIMIT=S.enter_segment(a.output,spec,a.phase)
+                    R.ATTEMPT_LIMIT=direct_limit if direct_train else S.enter_segment(a.output,spec,a.phase)
                     try:ctx.engine.train(a.output,spec,device,rank,world)
                     except SystemExit as error:
                         if error.code==75:

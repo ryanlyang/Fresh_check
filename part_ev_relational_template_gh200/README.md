@@ -6,6 +6,11 @@ single-GH200/SPORC packages, campaigns, diagnostics and jobs are unchanged.
 `COPY_PROVENANCE.json` records the existing distributed implementation from
 which checkpoint, transaction, admission and controller code was isolated.
 
+The user's later explicit [direct-launch exception](DIRECT_TRAINING.md) supports
+a fresh `--skip-benchmark` output with prepare -> dispatch -> 20-day training.
+It leaves existing benchmark campaigns alone and labels its results unbenchmarked.
+All benchmark admission descriptions below concern the default route.
+
 ## Scientific and execution boundaries
 
 Fresh seed 101; full noncompact all-eight layerwise State-EV plus the unchanged
@@ -132,7 +137,9 @@ schema-v1 campaign remains failed and unchanged; use a fresh output for v2.
 
 Pre-production software tests exercise rejection of incomplete/forged completion
 and evaluation evidence. Actually completing training/evaluation belongs to
-the later stages, not initial benchmark admission. No check is waived.
+the later stages, not initial benchmark admission. The default route waives no
+check; the separately authorized direct route explicitly bypasses benchmark
+admission and measured feasibility as documented above.
 
 ## Queueing after local verification
 

@@ -12,6 +12,7 @@ from . import protocol as P
 from .config import MINUTES,POLICY,PLATFORM,SCHEMA,TASK,science_hash,budget
 
 from .continuation import production_order
+from . import direct as D
 
 JOB_ID=r'[1-9][0-9]*'
 TERMINAL={'COMPLETED','FAILED','CANCELLED','TIMEOUT','OUT_OF_MEMORY','NODE_FAIL','PREEMPTED','BOOT_FAIL','DEADLINE','REVOKED'}
@@ -20,6 +21,7 @@ from part_ev_relational_template.submission import REQUIRED_FILES as MODEL_FILES
 REQUIRED_FILES|=MODEL_FILES
 REQUIRED_FILES.add('part_ev_relational_template_gh200/shape_audit.py')
 REQUIRED_FILES.add('part_ev_relational_template_gh200/execution.py')
+REQUIRED_FILES.add('part_ev_relational_template_gh200/direct.py')
 REQUIRED_FILES|={'part_ev_relational_template_gh200/'+name+'.py' for name in ('restart_policy','restart_packets','restart_probe','restart_evidence')}
 
 
@@ -49,6 +51,7 @@ def environment(python,source=None):
     return env
 
 def request(output,launch,phase,*,dependency=None,plan=None,script=None):
+    D.validate_phase(launch,phase,plan)
     train=phase=='train' or re.fullmatch(r'train_00[0-8]',phase) is not None
     if train or phase=='evaluate':
         if plan is None or plan.get('authorizes_training') is not True or plan.get('tasks')!=[TASK]:
@@ -81,7 +84,7 @@ def request(output,launch,phase,*,dependency=None,plan=None,script=None):
     cpus=12 if gpu else 2 if small else 8
     mem=128 if gpu else 16 if phase=='report' else 4 if small else 64
     output=Path(output)
-    argv=['sbatch','--parsable','--job-name=evrelational_gh200_'+phase,'--partition=tigris',
+    argv=['sbatch','--parsable','--job-name=evrelational_gh200_'+phase+D.suffix(launch),'--partition=tigris',
         '--account='+launch['account'],'--nodes='+str(nodes),'--ntasks='+str(nodes),'--ntasks-per-node=1','--cpus-per-task='+str(cpus),
         '--mem='+str(mem)+'G','--time='+str(minutes),'--output='+str(output/'logs/%x_%j.out'),
         '--error='+str(output/'logs/%x_%j.err'),'--export=ALL','--kill-on-invalid-dep=yes','--no-requeue']
@@ -112,6 +115,8 @@ def preflight(output,launch,requests):
         if not shutil.which(name):raise ValueError('Missing Slurm command '+name)
     command(['squeue','--me','--noheader','--format=%i'])
     requests=list(requests)
+    if D.enabled(launch) and any(row[-1] in ('prepare','dispatch') for row in requests):
+        requests.append(request(Path(output),launch,'train',plan=D.preflight_plan(launch),script=requests[0][-3]))
     benchmarks=[row for row in requests if '--job-name=evrelational_gh200_benchmark' in row]
     if benchmarks:
         # Resource feasibility only. This request is never submitted and grants
@@ -192,7 +197,7 @@ def record_stop(output,plan,phase):
     if not re.fullmatch(JOB_ID,job):raise ValueError('Stop requires an owned allocation identity')
     planned=R.ATTEMPT_LIMIT is not None and state['step']>=R.ATTEMPT_LIMIT
     deadline=time.monotonic()>=R.DEADLINE
-    validation_margin=(state['phase']=='validation_pending' and state['validated_checks']<state['step']//20000
+    validation_margin=(not D.enabled(plan) and state['phase']=='validation_pending' and state['validated_checks']<state['step']//20000
         and time.monotonic()+plan['recommendation']['validation_commit_seconds']>=R.DEADLINE)
     P.write(run/'stops'/f'{job}.json',P.hashed(dict(job=job,phase=phase,production_sha256=plan['content_hash'],
         controlled=bool(planned or deadline or validation_margin),reason='planned_attempt_boundary' if planned else 'allocation_deadline' if deadline else 'validation_margin' if validation_margin else 'external_stop',
@@ -275,7 +280,7 @@ def finish_pipeline(output,launch,*,reviewed=False):
     """Initial submission or reviewed missing-tail repair; never duplicate a root."""
     output=Path(output)
     with P.file_lock(output/'.initial_pipeline.lock',blocking=False):
-        rows=journal(output,'pipeline');order=['prepare','benchmark','summary']+(['dispatch'] if launch['auto_production'] else [])
+        rows=journal(output,'pipeline');order=D.phases(launch) if D.enabled(launch) else ['prepare','benchmark','summary']+(['dispatch'] if launch['auto_production'] else [])
         if [r['phase'] for r in rows]!=order[:len(rows)]:raise ValueError('Initial pipeline order changed')
         for index,row in enumerate(rows):
             dependency=None if index==0 else ('afterany:' if row['phase']=='summary' else 'afterok:')+rows[index-1]['job']
@@ -302,7 +307,7 @@ def dispatch(output,*,reviewed=False):
         plan=P.production_spec(output);rows=journal(output,'production')
         order=production_order(plan);recorded=[r['phase'] for r in rows]
         if rows:
-            if recorded!=order[:len(rows)] or P.checked(output/'production.json')!=plan:
+            if recorded!=order[:len(rows)] or P.checked(D.dispatch_file(output,launch))!=plan:
                 raise ValueError('Partial production authority/order changed')
             if recorded==order:return dict(status='already_submitted',jobs={r['phase']:r['job'] for r in rows})
             if not reviewed:raise ValueError('Partial chain requires reviewed reconciliation before continuing')
@@ -314,7 +319,7 @@ def dispatch(output,*,reviewed=False):
         missing=order[len(rows):]
         requests=[request(output,launch,p,plan=plan) for p in missing]
         preflight(output,launch,requests)
-        P.write(output/'production.json',plan);P.write(output/'production/campaign.json',plan)
+        D.write_request(P,output,launch,plan,rows)
         jobs={r['phase']:r['job'] for r in rows};previous=rows[-1]['job'] if rows else None
         for phase in missing:
             previous=submit_one(output,launch,phase,prefix='production',plan=plan,
@@ -384,6 +389,9 @@ def scheduler_user():
 
 def allocation_identity(jobs,launch,*,required_state='COMPLETED'):
     """Actual completed allocation, exit, command, dependency and path authority."""
+    if D.enabled(launch):
+        import sys
+        return D.authenticate_allocations(sys.modules[__name__],jobs,launch,required_state=required_state)
     text=command(['sacct','-X','--starttime=1970-01-01','--noheader','--parsable2',
         '--jobs='+','.join(sorted(jobs)),
         '--format=JobIDRaw%32,JobName%128,User%64,Account%128,Partition%64,State%64,AllocTRES%512,ExitCode%32,SubmitLine%8192,StdOut%2048,StdErr%2048'])
@@ -491,6 +499,9 @@ def resume(output,*,use_previous=False):
         preflight(output,launch,[request(output,launch,p,plan=plan) for p in phases])
         if use_previous:store.select_previous(reviewed=True)
         prefix=f'resume_{number:03d}';jobs={};previous=None
+        if D.enabled(plan) and phases[0]=='train':
+            P.write(output/(prefix+'_origin.json'),P.hashed(dict(production_sha256=plan['content_hash'],
+                reviewed=True,first_phase='train',restart_index_sha256=P.sha(store.pointer),measured_feasibility=False)))
         for phase in phases:
             previous=submit_one(output,launch,phase,prefix=prefix,plan=plan,
                                 dependency=None if previous is None else ('afterany:' if phase=='complete' or phase.startswith('train_') else 'afterok:')+previous)

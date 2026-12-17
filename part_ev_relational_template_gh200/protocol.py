@@ -11,6 +11,7 @@ from part_ev_fullscale.protocol import digest, file_sha256 as sha, read_json as 
 from part_ev_fullscale.protocol import write_json, file_lock
 from .config import (SCHEMA,SCIENCE,COUNTS,TASK,PLATFORM,POLICY,PARITY,
                      recipe,science_hash,budget,IDENTITY_POLICY)
+from . import direct as D
 
 SOURCE_PACKAGES = ('part_ev_relational_template_gh200','part_ev_relational_template','part_ev_ideas_sporc','part_ev_frontier_sporc','part_ev_reference_frames','part_ev_fullscale','part_ev_state_compare',
     'part_ev_state_speed','part_ev_message_study','part_layerwise_screen','part_ev_screen',
@@ -26,6 +27,7 @@ from scripts.part_ev_relational_compiled_scaling_policy import FILES as DIAGNOST
 SOURCE_FILES+=tuple('scripts/'+name for name in DIAGNOSTIC_HELPERS)
 SOURCE_FILES+=('part_ev_relational_template_gh200/COPY_PROVENANCE.json',)
 SOURCE_FILES+=('part_ev_relational_template_gh200/RESTART_SKIP_ADMISSION_REVIEW.md',)
+SOURCE_FILES+=('part_ev_relational_template_gh200/DIRECT_TRAINING.md',)
 
 def source_allowed(name):
     p=Path(name)
@@ -138,6 +140,9 @@ def load_launch(output,*,worker=False):
         raise ValueError('Frozen exact twenty-day single-allocation authority required')
     if type(row.get('single_training_allocation',False)) is not bool:
         raise ValueError('Invalid reviewed single-training-allocation choice')
+    if D.enabled(row):
+        D.check_limits(row)
+        if row['auto_production'] is not True:raise ValueError('Direct launch requires its initially queued dispatcher')
     if worker:
         verify_host(row)
         if Path(__file__).resolve().parents[1]!=output/'source':
@@ -199,7 +204,8 @@ def prepare(output):
         environment=env,inventory=data,data_contents=contents,data_contents_sha256=digest(contents),
         data_config_sha256=sha(DATA_CONFIG),model_inventories=inventories,buffer_inventories=buffers,
         linear_inventories=linears,initial_parameter_sha256=initial,cpu_math=mathematical,native_identity_inventory=native_identity,
-        input_quality_sha256=sha(output/'input_quality.json'),authorizes_training=False))
+        input_quality_sha256=sha(output/'input_quality.json'),authorizes_training=False,
+        **({'direct_training':D.policy()} if D.enabled(launch) else {})))
     write(output/'campaign.json',spec);return spec
 
 def load(output,*,worker=False,environment=True):
@@ -210,6 +216,7 @@ def load(output,*,worker=False,environment=True):
         identity_policy=IDENTITY_POLICY,
         authorizes_training=False)
     if any(row.get(k)!=v for k,v in fixed.items()):raise ValueError('Prepared relational-template contract changed')
+    if D.enabled(row)!=D.enabled(launch):raise ValueError('Prepared direct route changed')
     if digest(row['data_contents'])!=row['data_contents_sha256']:
         raise ValueError('Data content evidence changed')
     if set(row['model_inventories'])!=set(COUNTS) or set(row['initial_parameter_sha256'])!=set(COUNTS):
@@ -311,6 +318,9 @@ def check_storage(launch,*,production=False,extra=0):
 def production_spec(output):
     from .evidence import summarize
     output=Path(output);launch=load_launch(output);spec=load(output)
+    if D.enabled(launch):
+        from . import submission
+        return D.training_request(submission,output,launch,spec)
     evidence=checked(output/'benchmark.json');summary=summarize(evidence,spec,launch,packet_root=output)
     if not summary['passed']:raise ValueError('Benchmark not admitted: '+str(summary['failures']))
     from .submission import authenticate_benchmark
@@ -327,7 +337,11 @@ def production_spec(output):
 
 def load_production(output,*,worker=False):
     load(output,worker=worker);saved=checked(Path(output)/'production.json')
-    if saved!=production_spec(output):raise ValueError('Production admission/evidence changed')
+    expected=production_spec(output)
+    if D.enabled(expected):
+        from . import submission
+        D.verify_bound(submission,output,expected,saved)
+    elif saved!=expected:raise ValueError('Production admission/evidence changed')
     if checked(Path(output)/'production/campaign.json')!=saved:raise ValueError('Production campaign copy changed')
     return saved
 
@@ -337,6 +351,7 @@ def run_directory(output):
 def review(output):
     from .evidence import summarize
     output=Path(output);launch=load_launch(output)
+    if D.enabled(launch):return D.review(sys.modules[__name__],output)
     missing=[name for name in ('campaign.json','benchmark.json') if not (output/name).exists()]
     if missing:return dict(schema=SCHEMA,passed=False,complete=False,authorizes_training=False,
                            failures=['Missing '+', '.join(missing)],recommendation=None)
