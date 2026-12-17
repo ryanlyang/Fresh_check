@@ -94,7 +94,7 @@ def test_cache_is_bounded_and_symlinks_not_used(tmp_path,monkeypatch):
 
 
 @pytest.mark.parametrize('phase,nodes,gpu,minutes',[
-    ('prepare',1,False,120),('benchmark',2,True,330),('summary',1,False,15),('dispatch',1,False,30),
+    ('prepare',1,False,120),('benchmark',2,True,150),('summary',1,False,15),('dispatch',1,False,30),
     ('train',2,True,28800),('complete',1,False,30),('evaluate',1,True,120),('report',1,False,60)])
 def test_exact_resources_and_full_twenty_day_production(tmp_path,phase,nodes,gpu,minutes):
     l=launch(tmp_path);request=S.request(tmp_path,l,phase,plan=plan())
@@ -103,6 +103,11 @@ def test_exact_resources_and_full_twenty_day_production(tmp_path,phase,nodes,gpu
     assert ('--gres=gpu:gh200:1' in request)==gpu
     assert '--cpus-per-task='+str(12 if gpu else 2 if phase in ('summary','dispatch','report') else 8) in request
     if phase=='train':assert '--signal=B:TERM@900' in request and '--no-requeue' in request
+    if phase=='benchmark':
+        from part_ev_relational_template import config as original
+        assert C.POLICY['max_seconds']==8100 and C.POLICY['shutdown_margin']==900
+        assert C.POLICY['max_seconds']+C.POLICY['shutdown_margin']==60*minutes
+        assert original.MINUTES['benchmark']==330 and original.POLICY['max_seconds']==18000
 
 
 def test_shortened_or_unadmitted_train_requests_are_rejected(tmp_path):

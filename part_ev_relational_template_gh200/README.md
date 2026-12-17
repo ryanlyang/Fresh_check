@@ -70,8 +70,10 @@ and block blind retries or a second production root.
 Benchmark and training request two nodes, each with one GH200, 12 CPUs and
 128 GiB host memory. Each node independently retains the original 90% host/GPU
 memory bound; one node's spare memory cannot hide another node exceeding its
-allocation. Benchmark retains the existing 330-minute request and 18,000-second
-internal bound. Production requests **exactly 28,800 minutes /
+allocation. Benchmark requests **150 minutes / 02:30:00**, with an 8,100-second
+(2-hour-15-minute) internal bound and the existing 15-minute shutdown margin.
+The shorter allocation does not shorten any required benchmark work; incomplete
+evidence still blocks production. Production requests **exactly 28,800 minutes /
 20-00:00:00**, not the shorter measured recommendation. The measured required
 minutes and aggregate cost remain independently recorded and must fit 480 hours
 with the original 1.30 margin and shutdown allowance. A smaller live limit is
@@ -149,6 +151,8 @@ CPU and Weaver 0.4.17. It covers this variant, the compiled solver/toolchain and
 scaling diagnostics, native mathematics/model/audits, and the existing distributed
 controller suite. The skips require unavailable usable Gloo transport (one test)
 or two actual A100s/NCCL (two inherited tests).
+The subsequent 150-minute benchmark request and matching internal cutoff passed
+all 10 focused resource, initial-pipeline and submission-preflight checks.
 
 Evidence includes real CPU AOT forward/backward for all 309 parameter tensors,
 complete populated Ranger/checkpoint continuation, precision-observer routing,
