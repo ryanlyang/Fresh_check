@@ -10,12 +10,12 @@ The initial submission queues **prepare -> benchmark -> summary/admission -> dep
 
 New benchmark submissions request **three hours (`--time=180`)**, with a 9,900-second internal limit and at least 900 seconds reserved for shutdown, further bounded by the actual allocation deadline after startup. All required workloads and admission gates remain mandatory; incomplete evidence blocks production. This changes new frozen snapshots only, not an existing campaign or job. Production walltime remains benchmark-derived as described above.
 
-Commit and synchronize relevant source before freezing a new run. Use a new owned output directory. These commands are supplied for the user; no job was submitted during implementation:
+For the preparation OOM retry, synchronize the committed fix and use a fresh output directory. The old snapshot still has the original loader, and there is no training checkpoint to resume after a preparation failure. The CPU audit now reads the first official file of each class per split and checks all 4,096 sampled jets per split. The inventory, headers and hashes still cover all 1,050 train and validation files. Preparation logs include phase and Linux peak RSS. The benchmark and training use the complete native streams.
 
 ```bash
 cd /home/ryreu/atlas/Fresh_check
 SPARSE_PY=/home/ryreu/miniforge3-aarch64/envs/part_ev_fullscale/bin/python
-SPARSE_RUN="$PWD/checkpoints/part_ev_sparse_code/sparse_s101_v1"
+SPARSE_RUN="$PWD/checkpoints/part_ev_sparse_code/sparse_s101_v2"
 "$SPARSE_PY" -B scripts/submit_part_ev_sparse_code.py --mode plan --platform tigris --output "$SPARSE_RUN"
 "$SPARSE_PY" -B scripts/submit_part_ev_sparse_code.py --mode pipeline --platform tigris --output "$SPARSE_RUN" --reviewed
 "$SPARSE_PY" -B scripts/submit_part_ev_sparse_code.py --mode review --output "$SPARSE_RUN"

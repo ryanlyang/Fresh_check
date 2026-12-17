@@ -1,5 +1,17 @@
 # Sparse-code implementation decisions and verification
 
+## Preparation memory correction
+
+Slurm reported `OUT_OF_MEMORY` for CPU preparation on December 17. The job listing does not identify the exact allocation that failed. The original quality audit gave a zero-worker Weaver loader all 1,000 training files. With the native 1% fetch, each window has one million jets. Weaver 0.4.17 builds the next table before yielding the first batch, even with asynchronous reads disabled. Two sets of 24 padded FP32 channels at length 128 alone require about 22.9 GiB. The job requests 16 GiB.
+
+Only the disposable input audit now selects one predetermined file per class (`000` for training and `120` for validation). Each native window contains 10,000 jets. The sampled identities therefore change. The unchanged seed-101 reader still supplies eight batches of 512 per split. Each split releases its loader and iterator before the next one opens. Groups of 32 jets go through the same four physical features on all 8,256 padded lower-triangle pairs per jet, including self-pairs. No BN or training computation runs on those groups. The quality record binds the full inventory digest, file names, batch fingerprints, multiplicities, feature bounds and padded pair counts. The loader checks the record again before accepting the prepared campaign.
+
+Every train and validation file still receives header, count and SHA-256 checks. Benchmark, production, replay, evaluation, resource requests and admission limits are unchanged. New Linux preparation logs emit the current phase and process peak RSS in KiB. A failed preparation requires a fresh snapshot and output directory. The earlier campaign stays intact.
+
+Two local preparation tests passed using the pinned Weaver reader and generated ROOT data. They covered full preparation and reload with 1,050 paths, the four native 10,000-jet reads, all 8,192 audited jets, rejection of altered evidence and failure on a nonfinite wrapped pair. The Windows test process peaked at 903,299,072 bytes (0.84 GiB). The synthetic jets had three real constituents padded to 128. This measurement cannot establish peak RSS on Tigris. All 34 source and pipeline tests also passed.
+
+## Design and resource decisions
+
 The scientific design is unchanged. User instructions supersede the plan's allocation segmentation option: the initial production chain contains exactly one benchmark-sized training job; actual live limits can reject it. Optional explicitly supplied aggregate budgets are honored; there is no inherited default resource ceiling. Recovery after unexpected interruption is reviewed, complete-state and separately journaled.
 
 User-requested resource revision on 2026-12-17: new benchmark requests use 180 minutes instead of 330. The internal maximum is 9,900 seconds instead of 18,000, retaining a 900-second shutdown reserve and the earlier actual allocation deadline when startup consumed time. The plan's resource paragraph is updated accordingly; scientific computation, workload coverage, admission thresholds and benchmark-derived production walltime are unchanged. No existing frozen snapshot or queued job is edited. Three-hour feasibility remains to be measured; incomplete evidence still prevents production.
