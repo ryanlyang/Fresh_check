@@ -109,6 +109,17 @@ there is no automatic extra training allocation, migration or duplicate chain.
 Replay and observed lost tails remain separately reported. Full distributed
 recovery must pass the benchmark before production can be admitted.
 
+**Approved native-skip restart revision (schema v2):** each of four disposable
+continuation trials must complete 12 successful updates within 64 attempts,
+matching the uninterrupted attempt/skip history and preserving all original state
+and CE bounds. Parameters and complete Ranger state must stay exact on a skip;
+native BatchNorm buffers and RNG continue through the forward and must match
+across restored trajectories. Health is captured on every attempt without
+turning ordinary compiled calls into eager audits. Summary and dispatch reopen
+the bounded raw state/health packets and independently reconstruct the proof.
+See the [approved review](RESTART_SKIP_ADMISSION_REVIEW.md). The original failed
+schema-v1 campaign remains failed and unchanged; use a fresh output for v2.
+
 ## Stage-specific gates
 
 | Milestone | Required evidence | Blocks |
@@ -133,7 +144,7 @@ directories. In the Tigris shell:
 ```bash
 cd /home/ryreu/atlas/Fresh_check
 REL_PY=/home/ryreu/miniforge3-aarch64/envs/part_ev_fullscale/bin/python
-REL_OUT=checkpoints/part_ev_relational_template_gh200/compiled_2gh200_s101_20d_v1
+REL_OUT=checkpoints/part_ev_relational_template_gh200/compiled_2gh200_s101_20d_restartv2
 
 "$REL_PY" -B scripts/submit_part_ev_relational_template_gh200.py \
   --mode plan --output "$REL_OUT"
@@ -149,7 +160,7 @@ software, runtime, source, storage, correctness or feasibility gate.
 
 ## Verification status
 
-**Benchmark queue-ready software:** the final local regression passed **377
+Before the native-skip revision, the broad local regression passed **377
 tests, with 3 skipped**, in 458.67 seconds on Windows/Python 3.10, Torch 2.10
 CPU and Weaver 0.4.17. It covers this variant, the compiled solver/toolchain and
 scaling diagnostics, native mathematics/model/audits, and the existing distributed
@@ -160,6 +171,16 @@ all 10 focused resource, initial-pipeline and submission-preflight checks.
 The pre-freeze launcher correction subsequently passed 20 source/preflight,
 resource, dispatch and submission-rejection checks, including reproduction of
 the missing-launcher failure and verification that rejected preflights stop.
+
+**Schema-v2 benchmark queue-ready software:** the affected four-module suite
+passed **89 tests** in 678.99 seconds. Three subsequent focused tests passed in
+149.90 seconds with stricter generator and native-buffer validation; the final
+cross-process witness-order check also passed. The suite includes CPU FP16 and
+FP32 forward execution, native GradScaler overflow injection after the disk
+boundary, four matching 13-attempt/12-success paths, full independent numerical
+packet reconstruction, unchanged BatchNorm forward behavior, all-skips exhaustion
+at 64 attempts, stopped-probe failure evidence, and resealed bad proof rejection.
+These are local CPU/software results, not actual two-node production admission.
 
 Evidence includes real CPU AOT forward/backward for all 309 parameter tensors,
 complete populated Ranger/checkpoint continuation, precision-observer routing,

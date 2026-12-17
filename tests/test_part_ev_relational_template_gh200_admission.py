@@ -11,6 +11,7 @@ from part_ev_relational_template_gh200.execution import POLICY
 @pytest.fixture(scope='module')
 def compiled_controller(distributed_controller):
     raw,spec,launch=deepcopy(distributed_controller)
+    spec['policy']=C.POLICY
     launch.update(allocation_limit_hours=480,max_train_hours=480,single_training_allocation=True,production_walltime_minutes=28800)
     raw.pop('content_hash');raw['schema']=C.SCHEMA
     gpu=raw['runtime']['gpu'];gpu.update(name='SYNTHETIC GH200 METADATA NOT MEASURED',capability=[9,0])
@@ -46,9 +47,21 @@ def compiled_controller(distributed_controller):
     return P.hashed(raw),spec,launch
 
 
-def test_complete_synthetic_reducer_path_requires_full_twenty_day_request(compiled_controller):
+@pytest.fixture
+def envelope_restart(compiled_controller,monkeypatch):
+    # Only the surrounding synthetic reducer envelope is exercised here.
+    # Real full-state restart packet reconstruction has a separate test module.
+    from part_ev_relational_template_gh200 import restart_evidence
+    expected=deepcopy(compiled_controller[0]['checks']['restart'])
+    def validate(rows,*a,**kw):
+        if rows!=expected:raise ValueError('Changed synthetic restart envelope')
+        return True
+    monkeypatch.setattr(restart_evidence,'validate',validate)
+
+
+def test_complete_synthetic_reducer_path_requires_full_twenty_day_request(compiled_controller,envelope_restart,tmp_path):
     raw,spec,launch=compiled_controller
-    result=E.summarize(raw,spec,launch)
+    result=E.summarize(raw,spec,launch,packet_root=tmp_path)
     assert result['passed'],result
     assert result['authorizes_training'] is False
     assert result['recommendation']['train_allocations_minutes']==[28800]
@@ -58,7 +71,7 @@ def test_complete_synthetic_reducer_path_requires_full_twenty_day_request(compil
 @pytest.mark.parametrize('fault',['compiler_missing','compiler_cpu','compiler_gradient','compiler_sweeps',
     'profile_missing','profile_recompile','no_backend','eager_only','cache','one_node','timed_recompile','timed_bypass','late_bypass',
     'memory','health','restart','completion','cost'])
-def test_resealed_bad_evidence_remains_non_admitting(compiled_controller,fault):
+def test_resealed_bad_evidence_remains_non_admitting(compiled_controller,fault,envelope_restart,tmp_path):
     raw,spec,launch=deepcopy(compiled_controller);raw.pop('content_hash')
     if fault=='compiler_missing':raw['checks'].pop('compiler')
     elif fault=='compiler_cpu':raw['checks']['compiler'][0]['execution']['compiler']['cpu_test']=True
@@ -78,7 +91,12 @@ def test_resealed_bad_evidence_remains_non_admitting(compiled_controller,fault):
     elif fault=='restart':raw['checks']['restart'][0]['trials'][1]['updates'][0]['skipped']=1
     elif fault=='completion':raw['checks']['software']['completion_rejections'].remove('step')
     elif fault=='cost':launch['max_train_hours']=1
-    assert not E.summarize(P.hashed(raw),spec,launch)['passed']
+    assert not E.summarize(P.hashed(raw),spec,launch,packet_root=tmp_path)['passed']
+
+
+def test_old_zero_skip_green_restart_without_new_packets_cannot_admit(compiled_controller,tmp_path):
+    raw,spec,launch=compiled_controller
+    assert not E.summarize(raw,spec,launch,packet_root=tmp_path)['passed']
 
 
 def test_host_bound_applies_to_each_distinct_node_not_the_sum():

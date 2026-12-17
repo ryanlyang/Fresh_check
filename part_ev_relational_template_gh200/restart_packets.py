@@ -239,3 +239,13 @@ def compare_points(comparator,actual,reference,actual_point,reference_point,erro
         comparator(metadata(actual),metadata(reference),errors=errors)
         errors['max_tolerance_ratio']=max(errors.get('max_tolerance_ratio',0.),0.)
     else:comparator(actual,reference,errors=errors)
+
+
+def canonical_errors(errors):
+    # Health groups contain sets. Across worker/reader processes their iteration
+    # order can differ; retain every witness and value with a stable ordering.
+    from copy import deepcopy
+    value=deepcopy(errors)
+    for record in value.get('health_differences',[]):
+        record['differences']=sorted(record['differences'],key=lambda row:json.dumps(row,sort_keys=True,allow_nan=False))
+    return value

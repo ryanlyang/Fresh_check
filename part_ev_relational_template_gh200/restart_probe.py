@@ -1,7 +1,7 @@
 """Bounded native-skip continuation; production arithmetic is not changed."""
 from pathlib import Path
 from .restart_policy import PROFILE,AUTHORITY,VERSION
-from .restart_packets import Store,local_binding,require,compare_points,pack,unpack
+from .restart_packets import Store,local_binding,require,compare_points,pack,unpack,canonical_errors
 
 def summary(trace,packet):
     trials=[]
@@ -116,6 +116,7 @@ def run(ctx,base,ddp,opt,scaler,learned,device,rank,world,output,*,proof_binding
             require(state['successful_updates']-16==12,'Restart did not reach twelve successes within 64 attempts')
             require(validated and (label!='resumed' or resumed),'Restart split/validation coverage')
             require(len(trial['updates'])==len(references),'Complete matching restart attempt sequence')
+        for trial in trace['trials']:trial['errors']=canonical_errors(trial['errors'])
         trace['complete']=True
     except BaseException as error:
         trace.update(error=type(error).__name__+': '+str(error),failure_context=dict(position,scale_after=scaler.get_scale()))

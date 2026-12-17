@@ -1,8 +1,10 @@
 # Relational two-GH200 restart-skip review
 
-Status: proposed admission-policy revision, not implemented or approved for this
-variant. Existing zero-skip admission remains in force. No remote work, job or
-environment changes are authorized by this document.
+Status: the user explicitly approved implementing and testing this revision on
+2026-12-17. Fresh schema-v2 campaigns use `relational_gh200_native_skip_restart_v1`.
+The implementation replaces the zero-skip diagnostic requirement; all other
+admission and scientific requirements remain. No remote work, job or environment
+change has been performed by this implementation.
 
 ## Recorded failure
 
@@ -18,19 +20,18 @@ gradient, coordinated-failure and learning records. This shows where execution
 reached; the supplied extracts are not independent reconstruction of complete
 production admission.
 
-The current continuation test switches from the learnable 20-jet fixture to
+The original continuation test switches from the learnable 20-jet fixture to
 10-jet fixtures with lengths cycling through 7, 8 and 9. Sixteen successes on
 the first population do not establish a settled scaler for the second. The
 exception does not retain the failed trial, offset or scaler transition.
 Batch-dependent scaled-gradient overflow is a supported explanation, not a
 verified identification of the exact failed remote position or tensor.
 
-## Proposed replacement requirement
+## Approved replacement requirement
 
-The earlier approved scalar/vector native-skip probe is relevant prior
-engineering evidence, not authorization to change relational admission. This
-proposal replaces the current zero-skip requirement and must be explicitly
-reviewed as a different, versioned admission policy.
+The earlier scalar/vector native-skip probe supplied prior engineering evidence.
+The user's separate approval now authorizes this different, versioned relational
+admission policy; it does not retroactively pass the original failed campaign.
 
 - Start every trial from the same complete post-learning state, preserving
   native scaler initialization and backoff. Require 12 successful updates in at
@@ -92,7 +93,53 @@ AMP flag. The corrected v2 scopes both autocast controls, matching the intended
 emulated precision. The setup failure is retained separately and is not
 classification or admission evidence.
 
-Scripts and reports remain disposable local artifacts. No production code,
-admission requirement, frozen campaign, data, remote job or environment has
-been changed. Fresh actual two-node evidence remains required even if the
-proposed revision is approved and implemented.
+These pre-implementation scripts and reports remain disposable local artifacts.
+The approved implementation changes fresh restart verification and its independent
+reader, not model/training arithmetic or existing frozen campaigns. Fresh actual
+two-node evidence remains required before any production admission.
+
+## Implementation
+
+The probe retains every attempt, its actual solver route, all-rank typed health
+and raw threshold values. Content-addressed, pickle-free NPZ banks retain complete
+parameters and Ranger state. Mutable forward buffers stay in each full-state
+point, so a skip can reuse an exact parameter bank without hiding buffer changes.
+The bounded typed codec is adapted from the existing scalar/vector restart
+packet implementation; this variant owns its bindings, buffer separation and
+relational-health reconstruction and does not modify that implementation.
+Each trial has an independently compared immediate restore; the split is saved
+after three successes, and FP32 validation occurs after four successes.
+
+Summary and dispatch reopen bounded raw transcripts and numerical banks, validate
+their source/science/job/GPU binding and reconstruct native scaler transitions,
+parameters/Ranger preservation, BatchNorm forward counters, complete buffer/RNG
+continuation, health, actual execution routes and original numerical bounds.
+Failure transcripts retain trial/attempt/scale context without waiting for a
+failed peer. The 64-attempt ceiling, checkpoint/numerical/transcript bounds and
+the existing aggregate 4-GiB disposable limit remain blocking.
+
+## Implementation verification
+
+The affected restart, runtime/controller, admission and source-closure suite
+passed **89 tests** in 678.99 seconds. Subsequent focused checks passed three
+tests in 149.90 seconds for the complete independent reader, missing private
+generators and frozen BatchNorm buffers. A further unit check verifies stable
+health-witness ordering across process hash seeds without dropping any value or
+changing a comparison bound.
+
+Both CPU FP32 and CPU FP16 cases used actual native GradScaler overflow
+injection after the three-success disk boundary. Every trial completed 13
+attempts with 12 successes and one skip; summary and dispatch-style independent
+reads reconstructed the complete proof. The numerical banks reused the same
+parameters/Ranger packet on a skip while retaining updated native forward
+buffers. The all-skips case rejected after exactly 64 attempts and kept its
+failure context; a stopped case rejected before any attempted update.
+
+Adversarial cases include resealed changes to parameters/moments on a skip,
+buffer values/counters, private RNG/loaders, scaler/growth, LR/input/counters,
+split/validation positions, health/raw predicates, actual solver route, source
+and profile identity, missing/corrupt raw states/checkpoints and green summaries.
+The constructor/recipe/resource checks retain the architecture, initialization,
+optimizer/LR, production schedule and allocation policy. Warnings are existing
+Torch/Weaver deprecations. Actual two-node GH200 restart/health, memory/storage
+and full-schedule timing admission remain pending; no jobs were submitted.

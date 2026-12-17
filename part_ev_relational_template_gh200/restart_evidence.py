@@ -1,6 +1,6 @@
 """Independent CPU reconstruction of every attempted restart transition."""
 from pathlib import Path
-from .restart_packets import Store,read_transcript,require,unpack,compare_points
+from .restart_packets import Store,read_transcript,require,unpack,compare_points,canonical_errors
 from .restart_policy import PROFILE,VERSION,AUTHORITY
 
 def joint_gradient_health(healths,skipped):
@@ -55,9 +55,15 @@ def validate(rows,root,identity,learning,*,cuda_bytes=None,actual=False):
     expected_state.update(step=origin,successful_updates=16,amp_skipped_steps=origin-16,train_batches_consumed=origin,
         exposure_train={'jets':20*origin},last_health=None)
     native.compare(initial['state'],expected_state,exact=True)
+    import torch
     for rank,learned in enumerate(learning):
         require(learned['rank']==rank and learned['attempts']==origin and learned['successful_updates']==16,'Authenticated learning boundary')
         scaler=initial['rank_states'][rank]['scaler'];enabled=bool(scaler)
+        require(enabled==identity['scaler_enabled'],'Declared restart scaler enablement')
+        generators=initial['rank_states'][rank]['loader_generators']
+        expected_generators={k:torch.Generator().manual_seed(101+rank).get_state() for k in ('train','val')}
+        native.compare(generators,expected_generators,exact=True)
+        native.compare(initial['rank_states'][rank]['modes'],native.modes(base),exact=True)
         if actual:require(learned['initial_scale']==65536. and enabled,'Native initial scaler required')
         skipped,_,scale=M.history(learned['history'],origin,learned['initial_lookahead'],learned['initial_scale'],
             growth_tracker=learned['initial_growth_tracker'],enabled=enabled)
@@ -116,6 +122,7 @@ def validate(rows,root,identity,learning,*,cuda_bytes=None,actual=False):
                 require(row['lookahead']==state['successful_updates']%6==current['shared']['optimizer']['step_counter'],'Lookahead follows successful updates')
                 local_overflow=joint_gradient_health([p['last_health'] for p in current['rank_states']],row['skipped'])
                 for private_before,private_after in zip(previous['rank_states'],current['rank_states']):
+                    native.compare(private_after['loader_generators'],private_before['loader_generators'],exact=True)
                     old,new=private_before['scaler'],private_after['scaler'];health=private_after['last_health']
                     require(health is not None,'Per-attempt restart health required')
                     from part_ev_relational_template.health import validate as validate_health
@@ -157,7 +164,7 @@ def validate(rows,root,identity,learning,*,cuda_bytes=None,actual=False):
                 previous=current
             require(successes==12 and validated,'Twelve successful updates and validation required')
             require((trial['trial']=='resumed' and split_seen) or (trial['trial']!='resumed' and trial['split'] is None),'Exactly one resumed split boundary')
-            require(trial['errors']==errors,'Restart comparison summary differs from raw full states')
+            require(trial['errors']==canonical_errors(errors),'Restart comparison summary differs from raw full states')
         require(rows[rank]==summary(trace,rows[rank]['packet']),'Restart rank summary differs from raw evidence')
     files=list((Path(root)/'states').glob('*'))
     require(len(files)==len(used)<=PROFILE['max_unique_states'] and {p.name for p in files}=={Path(n).name for n in used},'Complete referenced restart state inventory')
