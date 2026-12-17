@@ -4,9 +4,42 @@ Declared 2026-12-16 following approval to target solver/backward execution
 efficiency. This is an implemented **opt-in diagnostic**, not a production
 execution change or production admission. No existing package, frozen source,
 campaign, environment or submission is modified by the trial. No job was
-submitted while implementing it. Qualified GH200 Inductor correctness and speed
-evidence remain pending; the first allocated attempt stopped during compiler
-bootstrap, as recorded below.
+submitted while implementing it. The first allocated attempt stopped during
+compiler bootstrap. The user subsequently supplied successful qualification
+and paired timings for job 1433621, recorded below. Production admission remains
+separate and blocked by the original cost rejection.
+
+## Supplied completed trial: job 1433621
+
+On 2026-12-17 the user pasted the bounded extraction from fresh `v3` output.
+The report has `diagnostic_complete=true`, `phase=complete`, no error,
+`authorizes_training=false` and wall time 876.86796 seconds. The host compiler
+passed, as did all nine sweep cases and four full-model FP32/AMP cases, each
+covering 309 parameter-gradient tensors. The five paired arm-report hashes
+matched during the user's extraction. The remote raw files were not fetched or
+independently audited in this session.
+
+| Case | Eager seconds/attempt | Compiled seconds/attempt | Compute speedup |
+| --- | ---: | ---: | ---: |
+| Ordinary | 1.733993 | 1.487805 | 1.165x |
+| Mixed multiplicity | 1.970872 | 1.522691 | 1.294x |
+| Seam/tails | 1.875127 | 1.538896 | 1.218x |
+| Extreme slack | 1.924059 | 1.530210 | 1.257x |
+| Near symmetric | 1.938068 | 1.546988 | 1.253x |
+
+All arms report zero post-warmup skips. Maximum paired CE absolute error is
+6.5088272e-5. Allocated memory is unchanged at 34.8046 GiB; reservation falls
+from 39.1504 to 38.6094 GiB. Diagnostic usage is 98,275,206 bytes, including
+compiler cache and metadata at the reported check. This is successful supplied
+engineering evidence within the diagnostic's bounds, not an accuracy/rejection
+result, complete continuation proof or revised production admission.
+
+Keeping the original loading allowance, other measured costs and 1.30 margin
+fixed, substituting the slowest compiled synthetic time gives a conditional
+24.2-day allocation estimate. About 1.22x additional compute throughput would
+meet that conditional 20-day target. This does not replace an end-to-end
+benchmark. The user approved the next [paired compiled one-/two-GH200 diagnostic](GH200_COMPILED_SCALING_DIAGNOSTIC.md);
+earlier uncompiled scaling and compiler speedups are not multiplied as evidence.
 
 ## Observed GH200 attempt: job 1432347
 
@@ -83,9 +116,8 @@ Inductor forward/backward compilation and every original qualification gate
 remain mandatory. Both paired arms use the same declared host environment.
 
 Keep the existing `v1` preflight failure and `v2` allocated failure unchanged;
-use fresh `diagnostics/relational_solver_efficiency_1431309_v3`. Native compilation
-under the archived worker environment and all GH200 performance results remain
-pending.
+use fresh `diagnostics/relational_solver_efficiency_1431309_v3` for this declared
+correction. Its subsequently supplied completed result is recorded above.
 
 ## Evidence motivating the trial
 

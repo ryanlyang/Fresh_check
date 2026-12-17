@@ -4,9 +4,13 @@
 completed, but summary **1431310** rejected a projected **745.67-hour** full
 allocation against both frozen **480-hour** limits. Production remains blocked.
 This is computational infeasibility for the current execution under the declared
-budget, not a classification-performance verdict. With other measured costs
-fixed, the attempt-time bound needs roughly **36.6% reduction** to fit; no speedup
-has been established. The [cost record and profiling limits](TIGRIS_RUNTIME_FEASIBILITY_1431309.md)
+budget, not a classification-performance verdict. The original bound needs
+roughly **36.6% reduction** with other costs fixed. A subsequent supplied
+compiled-solver diagnostic (job **1433621**) passed qualification and reported
+**1.165--1.294x** synthetic compute throughput; it does not replace the failed
+full-schedule admission. The user-approved next check is a
+[paired compiled one-/two-GH200 diagnostic](GH200_COMPILED_SCALING_DIAGNOSTIC.md).
+The [cost record and profiling limits](TIGRIS_RUNTIME_FEASIBILITY_1431309.md)
 preserve the supplied evidence. Do not rerun unchanged work or bypass the gate.
 
 **Conditional two-GH200 diagnostic (2026-12-16):** the supplied inventory shows

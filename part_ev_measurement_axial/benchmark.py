@@ -289,7 +289,8 @@ def run_arm(output,spec,launch,arm,device):
         cold_seconds=time.monotonic()-cold
         torch.cuda.reset_peak_memory_stats(device)
         sampler=D.HostSampler();sampler.start()
-        training=timed_training(model,opt,scaler,iterator,device,warmup=20,steps=4200,windows=POLICY['windows'])
+        training=timed_training(model,opt,scaler,iterator,device,warmup=POLICY['warmup'],
+                                steps=POLICY['measured'],windows=POLICY['windows'])
         io=checkpoint_trials(model,opt,scaler,training,loaders,output,device) if arm=='candidate' else None
         # Real stream/loading and each arm's full computation are timed.
         validation=validate(model,val,device,128000,audit=True)

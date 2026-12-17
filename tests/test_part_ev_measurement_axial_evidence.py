@@ -43,6 +43,22 @@ def test_complete_fp32_fp64_gradient_bank_independently_reconstructed(tmp_path):
     with pytest.raises(ValueError,match='CUDA'):V.active(torch.device('cpu'),amp=True)
     assert len(row['active'])==595
 
+def test_io_cursor_uses_all_and_only_the_settling_and_measured_attempts():
+    # Include a skipped attempt in each period. Both still consume a batch.
+    rows = [dict(attempt=i, skipped=int(i in (4, 240))) for i in range(1, 4221)]
+    training = dict(warmup_history=rows[:20], attempts=rows[20:])
+    state = dict(step=4220, train_batches_consumed=4220, amp_skipped_steps=2, successful_updates=4218)
+    E.validate_io_cursor(state, training)
+    for step in (4200, 4219, 4221, 4230):
+        with pytest.raises(ValueError, match='Populated I/O'):
+            E.validate_io_cursor(dict(state, step=step, train_batches_consumed=step,
+                                      successful_updates=step-2), training)
+    with pytest.raises(ValueError, match='Populated I/O'):
+        E.validate_io_cursor(dict(state, amp_skipped_steps=1, successful_updates=4219), training)
+    with pytest.raises(ValueError, match='Complete real-stream'):
+        E.validate_io_cursor(state, dict(training, attempts=rows[21:]))
+
+
 def test_incomplete_or_green_benchmark_does_not_admit():
     empty={'content_hash':'a'*64,'schema':'part_ev_measurement_axial_v1','complete':True,'passed':True}
     result=E.summarize(empty,{}, {})

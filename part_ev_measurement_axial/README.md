@@ -1,6 +1,6 @@
 # Particle/measurement axial transformer
 
-Independent implementation of [the scientific plan](../part_ev_state_compare/PARTICLE_MEASUREMENT_AXIAL_TRANSFORMER_PLAN.md). One seed-101 candidate; no additional full control training. No jobs have been submitted and no RC environment/campaign or independent test data has been changed.
+Independent implementation of [the scientific plan](../part_ev_state_compare/PARTICLE_MEASUREMENT_AXIAL_TRANSFORMER_PLAN.md). One seed-101 candidate with no additional full control training. Two reported Tigris attempts stopped during CPU preparation. The corrections below have been tested locally. GH200 admission is pending.
 
 The model has eight stages of four persistent width-64 measurement banks. Every stage performs family attention, same-family particle attention with shared physical bias/EV/contextual State-EV, then four FFNs. Valid-only native pair BatchNorm runs once per forward. Families fuse only at the final boundary; both native class blocks remain. Construction verifies 2,539,618 parameters, 595 tensors and 12 BN modules. Native inputs, CE/Ranger/LR, batch 512, 1M attempted updates and 50 validation checks remain locked.
 
@@ -21,7 +21,7 @@ First commit and synchronize the new package, its two scripts/two wrappers and t
 ```bash
 cd /home/ryreu/atlas/Fresh_check
 AXIAL_PY=/home/ryreu/miniforge3-aarch64/envs/part_ev_fullscale/bin/python
-AXIAL_RUN=$PWD/checkpoints/part_ev_measurement_axial/axial_s101_v1
+AXIAL_RUN=$PWD/checkpoints/part_ev_measurement_axial/axial_s101_v3
 ```
 
 Production walltime comes from the benchmark's measured full-training projection, including the declared safety margin and shutdown allowance. The commands below impose **no optional per-job walltime cap**: omit `--allocation-hours`. If the measured full run fits one permitted allocation, dispatch requests that duration even when it exceeds five or ten days. Actual account/partition/QoS limits still apply. If those require segmentation, admission selects the smallest feasible continuation chain, at most nine allocations, preserving one complete training trajectory.
@@ -86,8 +86,16 @@ Walltime follow-up: **18 scheduler/source tests passed** in17.74 seconds (`.tmp/
 
 Initial local failures exposed malformed NumPy RNG exception handling and an unclear missing-completion error; both were corrected. One test incorrectly queried LR outside the1M-attempt budget; it now checks rejection. Numerical fixture comparisons were corrected to reuse identical native FP32 geometry across roles, and input-gradient fixtures now create independent leaf tensors. No scientific tolerance or training rule was relaxed.
 
-Tigris preparation job1433635 failed before data inspection because the initial pin used the Windows CRLF YAML hash while the frozen Git archive contains LF. This was reproduced locally at the same preparation guard. The corrected validator accepts only the two exact, verified line-ending forms of the unchanged native YAML and records the actual frozen-byte identity. Both the live CLI preflight and Git-archive freeze now validate it. The earlier source-closure test had not exercised this guard; regression coverage now includes both Git line-ending modes, preparation's actual guard, content-change rejection and exact post-preparation byte binding. Preserve `axial_s101_v1`; after committing/synchronizing the fix, use an unused output such as `axial_s101_v2` with the same pipeline command. Do not edit a frozen snapshot or its manifests in place.
+Tigris preparation job1433635 failed before data inspection because the initial pin used the Windows CRLF YAML hash while the frozen Git archive contains LF. This was reproduced locally at the same preparation guard. The corrected validator accepts only the two exact, verified line-ending forms of the unchanged native YAML and records the actual frozen-byte identity. Both the live CLI preflight and Git-archive freeze now validate it. The earlier source-closure test had not exercised this guard; regression coverage now includes both Git line-ending modes, preparation's actual guard, content-change rejection and exact post-preparation byte binding.
 
 YAML-fix verification: **22 scheduler/source tests passed** in26.12 seconds (`.tmp/measurement_axial_yaml_fix.xml`); the final **7 source tests passed** in19.31 seconds (`.tmp/measurement_axial_yaml_source_final.xml`), including rejection of a changed committed YAML before creating an output. Python compilation passed. No remote checks, jobs, environment changes or test-data reads were performed during this fix.
+
+### Retry after CPU preparation exhausted host memory
+
+Slurm reported `OUT_OF_MEMORY` after 20 minutes 35 seconds. The old input audit could load two million padded training events for a 4,096-jet check. The new audit uses the first official file per class in each split and still checks 4,096 training and 4,096 validation jets. Preparation still verifies the headers and hashes of all 1,050 files. Linux preparation logs include each phase and the process peak resident memory in `peak_rss_kib`. The CPU request remains 16 GiB. The benchmark and production retain the complete native streams.
+
+After committing and synchronizing the correction, use the pipeline command above with an unused output such as `axial_s101_v3`. Preserve the failed runs and their frozen source. No training checkpoint exists to resume after a preparation failure.
+
+**42 targeted local tests passed.** Five preparation tests covered native Weaver reads, full preparation and reload on a synthetic hard-linked 1,050-file inventory, a separate dense 128-particle fixture and failure handling. The Windows pytest process peaked at 981.2 MiB. The synthetic files used three constituents per event. Remote launcher, runtime identity and storage checks were substituted for that test. The other 37 tests covered numerical evidence, checkpoint I/O, source freezing and submission, including rejection of incorrect benchmark checkpoint positions. Local receipts are `.tmp/measurement_axial_prepare_memory.xml` and `.tmp/measurement_axial_retry_gates.xml`. Actual Tigris preparation memory still requires measurement.
 
 Actual CUDA AMP/overflow, ROOT/two-worker model continuation, full-capacity peaks, live Slurm/filesystem compatibility and measured full-training feasibility have **not** run. They remain fail-closed benchmark gates. No training, evaluation, independent-test result or performance gain is claimed.

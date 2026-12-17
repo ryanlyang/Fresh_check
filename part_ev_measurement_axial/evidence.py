@@ -74,6 +74,18 @@ def timed(row,*,warmup,steps,windows,arm,spec,capacity=False):
             require(item['body']==[expected_body]*8 and item['inputs']==[[512,c,128] for c in (2,17,4,1)]
                 and (item['valid_min'],item['valid_max'],item['valid_total'])==(128,128,512*128),'Measured512x128 full backward/recompute capacity')
 
+def validate_io_cursor(state, training):
+    """The I/O trials precede validation and the separate full-length stress arm."""
+    settling, measured = training['warmup_history'], training['attempts']
+    require((len(settling), len(measured)) == (POLICY['warmup'], POLICY['measured']),
+            'Complete real-stream history before checkpoint I/O')
+    total = POLICY['warmup'] + POLICY['measured']
+    skips = sum(r['skipped'] for block in (settling, measured) for r in block)
+    require(state['step'] == state['train_batches_consumed'] == total == measured[-1]['attempt']
+            and state['amp_skipped_steps'] == skips and state['successful_updates'] == total - skips,
+            'Populated I/O follows all measured real-stream attempts')
+
+
 def process_peak(row):
     require(type(row.get('process_tree_hwm_sum')) is int and row['process_tree_hwm_sum']>0,'Observed host high water')
     return max(row['process_tree_hwm_sum'],row['process_tree_rss'],row.get('sampled_process_tree_peak',0))
@@ -322,7 +334,7 @@ def validate(row,spec,launch,*,packet_root=None):
             and positive(cold['seconds']) and cold['initial_parameter_sha256']==spec['initial_parameter_sha256'][arm]
             and cold['first_batch_sha256']==model['training']['first_batch_sha256'] and model['cold_start_seconds']>=cold['seconds'],
             'Actual cold process startup and first fetch')
-        timed(model['training'],warmup=20,steps=4200,windows=POLICY['windows'],arm=arm,spec=spec)
+        timed(model['training'],warmup=POLICY['warmup'],steps=POLICY['measured'],windows=POLICY['windows'],arm=arm,spec=spec)
         timed(model['stress'],warmup=10,steps=40,windows=[40],arm=arm,spec=spec,capacity=True)
         v=model['validation'];require(v['events']==128000 and positive(v['seconds']) and 0<=v['metric_seconds']<v['seconds'],'Actual validation timing')
         precision(v['precision'],'torch.float32',arm,spec)
@@ -342,7 +354,7 @@ def validate(row,spec,launch,*,packet_root=None):
     io_model=build_model(trim=False)
     for sample in io['samples']:
         raw=Q.load(packet_root,sample['raw_state']);validate_payload(raw,io_model,{'probe':'disposable_io'},cuda_bytes=gpu['cuda_rng_state_bytes'])
-        require(raw['state']['step']==4230,'Populated I/O follows all measured real-stream attempts')
+        validate_io_cursor(raw['state'], candidate['training'])
     for k in ('restart_seconds','load_seconds','weights_seconds','weights_load_seconds','restart_bytes','weights_bytes'):
         require(all(positive(r[k]) for r in io['samples']) and io[k]==max(r[k] for r in io['samples']),'Worst-of-three measured I/O '+k)
     p=COUNTS['candidate'];require(io['restart_bytes']<=24*p+16*2**20 and io['weights_bytes']<=8*p+2*2**20,'Populated storage allowance')
