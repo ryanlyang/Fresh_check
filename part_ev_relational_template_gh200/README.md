@@ -49,7 +49,7 @@ derivatives are not claimed.
 
 Pinned existing native Spack GCC 13.2.0 identities are verified through the same
 CC/CXX policy as the diagnostics. No package installation, module load/unload or
-change to the existing Python environment is performed. Compiler caches are
+change to the existing Python environment is performed. Inductor/Triton disk caches are
 isolated by world/rank and bounded at a shared 512 MiB. They consume the existing
 4-GiB disposable allowance; source/probe/storage/reserve ceilings are not raised.
 After sealing the benchmark, 512 MiB remains reserved for future compiler writes.
@@ -68,8 +68,10 @@ alone. Unknown acknowledgements and partial chains retain durable intentions
 and block blind retries or a second production root.
 
 Benchmark and training request two nodes, each with one GH200, 12 CPUs and
-128 GiB host memory. Benchmark retains the existing 330-minute request and
-18,000-second internal bound. Production requests **exactly 28,800 minutes /
+128 GiB host memory. Each node independently retains the original 90% host/GPU
+memory bound; one node's spare memory cannot hide another node exceeding its
+allocation. Benchmark retains the existing 330-minute request and 18,000-second
+internal bound. Production requests **exactly 28,800 minutes /
 20-00:00:00**, not the shorter measured recommendation. The measured required
 minutes and aggregate cost remain independently recorded and must fit 480 hours
 with the original 1.30 margin and shutdown allowance. A smaller live limit is
@@ -141,7 +143,21 @@ software, runtime, source, storage, correctness or feasibility gate.
 
 ## Verification status
 
-Local verification is in progress. Actual two-node full preparation/benchmark,
-compiled-plus-audit behavior under CUDA, restart/continuation, memory, storage
-and measured 20-day feasibility remain pending. No new remote job or environment
-change has been performed by this implementation session.
+**Benchmark queue-ready software:** the final local regression passed **377
+tests, with 3 skipped**, in 458.67 seconds on Windows/Python 3.10, Torch 2.10
+CPU and Weaver 0.4.17. It covers this variant, the compiled solver/toolchain and
+scaling diagnostics, native mathematics/model/audits, and the existing distributed
+controller suite. The skips require unavailable usable Gloo transport (one test)
+or two actual A100s/NCCL (two inherited tests).
+
+Evidence includes real CPU AOT forward/backward for all 309 parameter tensors,
+complete populated Ranger/checkpoint continuation, precision-observer routing,
+fatal silent-bypass checks, frozen-source imports, shell syntax, exact resource
+requests, one-chain dispatch and negative completion/evaluation/admission gates.
+Synthetic controller witnesses test rejection/reconstruction; they cannot admit
+production or establish CUDA correctness or speed.
+
+Actual remote preflight and two-node full preparation/benchmark, compiled-plus-
+audit behavior under CUDA, restart/continuation, memory, storage and measured
+20-day feasibility remain pending. No new remote job or environment change has
+been performed by this implementation session.

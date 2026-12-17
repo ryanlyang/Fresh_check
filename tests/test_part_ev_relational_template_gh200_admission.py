@@ -79,3 +79,10 @@ def test_resealed_bad_evidence_remains_non_admitting(compiled_controller,fault):
     elif fault=='completion':raw['checks']['software']['completion_rejections'].remove('step')
     elif fault=='cost':launch['max_train_hours']=1
     assert not E.summarize(P.hashed(raw),spec,launch)['passed']
+
+
+def test_host_bound_applies_to_each_distinct_node_not_the_sum():
+    records=[dict(process_tree_hwm_sum=70*2**30,process_tree_rss=60*2**30) for _ in (0,1)]
+    E.host(records)
+    records[1]['process_tree_hwm_sum']=120*2**30
+    with pytest.raises(ValueError,match='per-node'):E.host(records)

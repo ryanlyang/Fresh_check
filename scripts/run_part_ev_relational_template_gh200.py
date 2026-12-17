@@ -12,7 +12,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 def parse(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--phase',required=True,choices=('inspect','prepare','benchmark','summary','review','dispatch','resume',
-        'status','reconcile','repair','train','complete','evaluate','report',*[f'train_{i:03d}' for i in range(9)]))
+        'status','reconcile','repair','train','complete','evaluate','report'))
     p.add_argument('--output',type=Path);p.add_argument('--reviewed',action='store_true');p.add_argument('--use-previous',action='store_true')
     p.add_argument('--journal');p.add_argument('--intent-phase');p.add_argument('--job')
     a=p.parse_args(argv)

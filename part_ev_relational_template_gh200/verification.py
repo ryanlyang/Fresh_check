@@ -20,10 +20,24 @@ def compiler_checks(ctx,spec,device,rank,world,session,*,distributed=True):
     from scripts import diagnose_part_ev_relational_compiled_scaling as G
     start=time.monotonic();session.phase='qualification'
     sweeps=[];models=[];derivatives=[]
-    with session.eager_reference():
-        E.sweep_qualification(session.execution,device,sweeps)
-        E.full_model_qualification(spec,device,session.execution,models)
-        gradients=G.gradient_probe(spec,device,rank,world if distributed else 1,session.execution,derivatives)
+    stage='sweeps'
+    try:
+        with session.eager_reference():
+            E.sweep_qualification(session.execution,device,sweeps)
+            stage='full_model'
+            E.full_model_qualification(spec,device,session.execution,models)
+            stage='distributed_gradients'
+            gradients=G.gradient_probe(spec,device,rank,world if distributed else 1,session.execution,derivatives)
+    except Exception as error:
+        import os
+        job=os.environ.get('SLURM_JOB_ID','local')
+        if job!='local' and not job.isdigit():raise ValueError('Invalid compiler failure job identity') from error
+        path=session.output/'probes'/f'compiler_qualification_failure_{job}_rank_{rank}.json'
+        if path.exists():raise FileExistsError('Compiler failure evidence already exists; preserve it') from error
+        ctx.protocol.write(path,ctx.protocol.hashed(dict(passed=False,phase=stage,rank=rank,world_size=world,
+            seconds=time.monotonic()-start,sweep_qualification=sweeps,full_model_qualification=models,
+            gradient_cases=derivatives,error=type(error).__name__+': '+str(error)[:8192],authorizes_training=False)))
+        raise
     return dict(passed=True,rank=rank,world_size=world,policy=__import__(__package__+'.execution',fromlist=['POLICY']).POLICY,
         sweep_qualification=sweeps,full_model_qualification=models,gradients=gradients,
         seconds=time.monotonic()-start,optimizer_updates=0,execution=session.evidence())

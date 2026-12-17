@@ -196,11 +196,13 @@ def validate_checks(checks,spec,*,packet_root=None,job_id=None,gpu=None):
         and p['initial_phases']==['prepare','benchmark','summary','dispatch'] and p['unknown_no_retry'] is True,'Substantive transaction/S4/S5/controller rejection tests')
 
 def host(records):
-    peak=sum(M.process_peak(r) for r in records)
     for r in records:
+        # This variant authenticates distinct nodes with one rank per node.
+        # Each requested 128-GiB node must satisfy its own unchanged 90% bound.
+        peak=M.process_peak(r)
         require(not any(r.get('memory.events',{}).get(k,0) for k in ('oom','oom_kill')),'Host OOM')
         if type(r.get('memory.max')) is int and type(r.get('memory.peak')) is int:peak=max(peak,r['memory.peak'])
-    require(peak<.90*128*2**30,'Complete joint host high-water bound')
+        require(peak<.90*128*2**30,'Complete per-node host high-water bound')
 
 def validate(row,spec,launch,*,packet_root=None):
     from part_ev_fullscale.protocol import digest

@@ -81,3 +81,14 @@ def test_default_proposal_cannot_choose_shorter_training(tmp_path,monkeypatch):
     assert row['production_walltime_minutes']==28800 and row['single_training_allocation']
     for option in ('--allocation-hours','--max-train-hours'):
         with pytest.raises(SystemExit):cli.parse(['--mode','plan','--output',str(output),option,'120'])
+
+
+def test_runtime_compiler_identity_omits_nonrepeatable_probe_duration(monkeypatch):
+    from part_ev_relational_template_gh200 import execution
+    calls=[]
+    def probe(env):
+        calls.append(1)
+        return dict(policy=execution.K.POLICY,compilers={'fixture':'no native compiler executed'},seconds=float(len(calls)))
+    monkeypatch.setattr(execution.K,'probe',probe)
+    a=P.runtime_environment();b=P.runtime_environment()
+    assert a==b and a['host_compiler']==dict(policy=execution.K.POLICY,compilers={'fixture':'no native compiler executed'})

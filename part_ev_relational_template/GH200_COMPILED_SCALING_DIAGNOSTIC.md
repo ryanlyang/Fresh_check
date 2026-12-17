@@ -208,6 +208,11 @@ is not edited or retrospectively admitted. No classification improvement or new
 full control training follows from this diagnostic. The `v1` directory is now
 completed evidence and must not be reused for submission.
 
+The user's subsequent implementation approval is realized in the isolated
+[two-node production pipeline](../part_ev_relational_template_gh200/README.md).
+It retains a fresh full admission benchmark and an exact 20-day request; this
+diagnostic does not admit that pipeline or change the original failed campaign.
+
 ## Local verification
 
 The first focused run passed **37 tests** in 25.34 seconds. It includes real CPU

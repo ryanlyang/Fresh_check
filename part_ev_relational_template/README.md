@@ -17,6 +17,12 @@ actual distributed end-to-end feasibility and production admission remain pendin
 The [cost record and profiling limits](TIGRIS_RUNTIME_FEASIBILITY_1431309.md)
 preserve the supplied evidence. Do not rerun unchanged work or bypass the gate.
 
+**Approved implementation follow-up (2026-12-17):** the isolated
+[compiled two-node GH200 pipeline](../part_ev_relational_template_gh200/README.md)
+now provides a fresh full benchmark and authenticated automatic dispatch with an
+exact 20-day production request. Its actual remote admission remains pending;
+the original rejected campaign and the diagnostic evidence remain unchanged.
+
 **Conditional two-GH200 diagnostic (2026-12-16):** the supplied inventory shows
 one GH200 per node, so two GPUs require two nodes. The new
 [fixed-workload scaling diagnostic](GH200_SCALING_DIAGNOSTIC.md) prepares a

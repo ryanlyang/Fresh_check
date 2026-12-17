@@ -1,4 +1,4 @@
-"""Factories bind only this execution namespace; Tigris module globals are untouched."""
+"""Factories isolate controller state; execution.Session owns the worker-local solver overlay."""
 from functools import cached_property
 from importlib import import_module
 from types import SimpleNamespace
