@@ -453,7 +453,10 @@ def report(output,spec):
     reduction=isolated_evaluation_metrics(run/'full_validation',records,contract);observed=reduction['metrics']
     if saved['metrics']!=observed:raise ValueError('Stored metrics disagree with predictions')
     from .status import allocated_cost
+    from part_ev_tigris_direct import pipeline as direct
+    unmeasured=direct.enabled(spec)
     result=P.hashed(dict(complete=True,task=TASK,parameters=COUNTS['candidate'],
+        **({'direct_training':direct.policy()} if unmeasured else {}),
         production_sha256=spec['content_hash'],launch_sha256=spec['launch_sha256'],
         selected_check=done['state']['best_check'],training=done['state'],checks=checks,
         deployment=deployment(),parameter_inventory=spec['model_inventories']['candidate'],
@@ -462,7 +465,7 @@ def report(output,spec):
             observed_run_bytes=P.used_bytes(run),owned_remaining=P.check_storage(P.load_launch(output),production=True),
             note='Observed post-evaluation size, not a continuously sampled filesystem high-water mark.'),
         metrics=observed,allocated_cost=allocated_cost(output),independent_test=False,comparison='unavailable',
-        note='Candidate-only, seed 101; full validation overlaps selection. No matched-control or independent-test claim.'))
+        note=('Benchmark skipped. No benchmark admission. ' if unmeasured else '')+'Candidate-only, seed 101; full validation overlaps selection. No matched-control or independent-test claim.'))
     directory=Path(output)/'production/reports';P.write(directory/'reciprocal_refinement_report.json',result)
     lines=['# Reciprocal energy refinement attention','',result['note'],'',
         f"Parameters: {COUNTS['candidate']:,}; selected check: {result['selected_check']}; accuracy: {100*observed['accuracy']:.4f}%.",
@@ -473,7 +476,7 @@ def report(output,spec):
     lines += [f"{r['check']} | {r['step']:,} | {100*r['accuracy']:.4f}%" for r in checks]
     lines+=['','Full validation accuracy is distinct from the selection curve above.',
             'Class-wise rejection includes undefined zero-survivor cases and conditional counting intervals in the JSON.',
-            'Allocated GPU-hours (including benchmark/retries): '+str(result['allocated_cost']['gpu_hours']),
+            ('Allocated GPU-hours (including retries): ' if unmeasured else 'Allocated GPU-hours (including benchmark/retries): ')+str(result['allocated_cost']['gpu_hours']),
             '', 'Architecture, source/evidence hashes, parameter inventory, runtime and owned storage are in the JSON.','']
     directory.mkdir(parents=True,exist_ok=True);(directory/'reciprocal_refinement_report.md').write_text('\n'.join(lines),encoding='utf-8')
     return result

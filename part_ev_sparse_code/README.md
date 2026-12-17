@@ -1,5 +1,7 @@
 # Competitive sparse-code State-EV
 
+**Optional direct training.** See the [20-day Tigris commands and caveats](../part_ev_tigris_direct/README.md) for the explicit `--skip-benchmark` exception on a fresh output. The benchmark requirements and measured scheduling below describe the default route. Existing dispatchers remain independent and may also launch training.
+
 Independent seed-101 implementation of [the scientific plan](../part_ev_state_compare/COMPETITIVE_SPARSE_CODE_UPDATES_PLAN.md). Candidate, benchmark and automatic controller are implemented. See [implementation decisions and verification](IMPLEMENTATION_DECISIONS.md) for the evidence and remaining qualification requirements. **Software queue-readiness does not mean GH200 production admission or demonstrated classification improvement.**
 
 All eight particle FFNs perform two width-512 nonnegative code updates. One differentiably normalized dictionary supplies analysis, reconstruction and reconstruction feedback; native biased synthesis remains separate. Native normalization, dropout, in-place residual dtype, full noncompact all-eight LW State-EV and both class-attention blocks remain. The candidate has **2,327,478 parameters, 293 parameter tensors and 13 mutable BNs**. Diagonal-feedback, one-update, native-reference and wider-FFN controls are definitions only; the automatic campaign runs only the candidate. CE-only Ranger, seed 101, batch 512, 1,000,000 attempted updates and 50 checks are unchanged.

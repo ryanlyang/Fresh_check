@@ -1,5 +1,7 @@
 # Particle/measurement axial transformer
 
+**Optional direct training.** See the [20-day Tigris commands and caveats](../part_ev_tigris_direct/README.md) for the explicit `--skip-benchmark` exception on a fresh output. The benchmark requirements and measured scheduling below describe the default route. Existing dispatchers remain independent and may also launch training.
+
 Independent implementation of [the scientific plan](../part_ev_state_compare/PARTICLE_MEASUREMENT_AXIAL_TRANSFORMER_PLAN.md). One seed-101 candidate with no additional full control training. The third Tigris attempt passed preparation and stopped in the GH200 AMP gradient check. The corrected edge projection requires fresh admission.
 
 The model has eight stages of four persistent width-64 measurement banks. Every stage performs family attention, same-family particle attention with shared physical bias/EV/contextual State-EV, then four FFNs. Valid-only native pair BatchNorm runs once per forward. Families fuse only at the final boundary; both native class blocks remain. Construction verifies 2,539,618 parameters, 595 tensors and 12 BN modules. Native inputs, CE/Ranger/LR, batch 512, 1M attempted updates and 50 validation checks remain locked.

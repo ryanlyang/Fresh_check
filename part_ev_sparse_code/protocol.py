@@ -15,10 +15,14 @@ from part_ev_fullscale.protocol import write_json, file_lock
 from .config import (SCHEMA,SCIENCE,COUNTS,TASK,PLATFORM,POLICY,PARITY,AMP_GRADIENT_POLICY,RESTART_PROBE_POLICY,
                      recipe,science_hash,budget,DATA_CONFIG_SHA256,DATA_CONFIG_LF_SHA256)
 
-SOURCE_PACKAGES = ('part_ev_sparse_code','part_ev_fullscale','part_ev_state_compare',
+from part_ev_tigris_direct import pipeline as direct
+
+SOURCE_PACKAGES = ('part_ev_tigris_direct','part_ev_sparse_code','part_ev_fullscale','part_ev_state_compare',
     'part_ev_state_speed','part_ev_message_study','part_layerwise_screen','part_ev_screen',
     'part_ev_gpu_scaling','part_ev_state_fullscale')
-SOURCE_FILES = ('scripts/run_part_ev_sparse_code.py','scripts/submit_part_ev_sparse_code.py',
+SOURCE_FILES = ('part_ev_tigris_direct/__init__.py','part_ev_tigris_direct/pipeline.py',
+    'part_ev_tigris_direct/README.md',
+    'scripts/run_part_ev_sparse_code.py','scripts/submit_part_ev_sparse_code.py',
     'sbatch/run_part_ev_sparse_code.sh','sbatch/submit_part_ev_sparse_code.sh',
     'part_ev_state_compare/COMPETITIVE_SPARSE_CODE_UPDATES_PLAN.md',
     'part_ev_state_compare/LOCKED_JETCLASS_COMPARISON_CONTRACT.md',
@@ -113,8 +117,9 @@ def verify_host(launch):
 
 def load_launch(output,*,worker=False):
     output=Path(output).resolve(strict=True);row=checked(output/'launch.json')
+    direct.check_limits(row)
     expected=dict(schema=SCHEMA,science_sha256=science_hash(),output=str(output),
-        platform='tigris',resources=PLATFORM,policy=POLICY,tasks=[TASK],
+        platform='tigris',resources=PLATFORM,policy=direct.effective_policy(POLICY,row),tasks=[TASK],
         source_sha256=verify_snapshot(output),storage_policy='owned_remaining_plus_reserve_v1',
         allow_segmented=False,max_continuations=0,single_training_allocation=True)
     if (any(row.get(k)!=v for k,v in expected.items())
@@ -206,7 +211,7 @@ def prepare(output):
     mathematical=math_checks(small=True,packet_root=output);validate_math(mathematical,small=True,packet_root=output)
     spec=hashed(dict(schema=SCHEMA,launch_sha256=launch['content_hash'],source_sha256=launch['source_sha256'],
         science=SCIENCE,science_sha256=science_hash(),parameters=COUNTS,tasks=[TASK],
-        recipes={'ranger_full_v1':recipe()},policy=POLICY,parity=PARITY,resources=PLATFORM,
+        recipes={'ranger_full_v1':recipe()},policy=direct.effective_policy(POLICY,launch),parity=PARITY,resources=PLATFORM,
         amp_gradient_policy=AMP_GRADIENT_POLICY,amp_gradient_fixtures=amp_fixtures(),
         restart_probe_policy=RESTART_PROBE_POLICY,
         environment=env,inventory=data,data_contents=contents,data_contents_sha256=digest(contents),
@@ -221,7 +226,7 @@ def load(output,*,worker=False,environment=True):
     output=Path(output);launch=load_launch(output,worker=worker);row=checked(output/'campaign.json')
     fixed=dict(schema=SCHEMA,launch_sha256=launch['content_hash'],source_sha256=launch['source_sha256'],
         science=SCIENCE,science_sha256=science_hash(),parameters=COUNTS,tasks=[TASK],
-        recipes={'ranger_full_v1':recipe()},policy=POLICY,parity=PARITY,resources=PLATFORM,
+        recipes={'ranger_full_v1':recipe()},policy=direct.effective_policy(POLICY,launch),parity=PARITY,resources=PLATFORM,
         amp_gradient_policy=AMP_GRADIENT_POLICY,amp_gradient_fixtures=amp_fixtures(),
         restart_probe_policy=RESTART_PROBE_POLICY,
         authorizes_training=False)
@@ -371,6 +376,9 @@ def check_storage(launch,*,production=False,extra=0):
 def production_spec(output):
     from .evidence import summarize
     output=Path(output);launch=load_launch(output);spec=load(output)
+    if direct.enabled(launch):
+        from . import submission
+        return direct.training_request(submission,output,launch,spec)
     evidence=checked(output/'benchmark.json');summary=summarize(evidence,spec,launch,packet_root=output)
     if not summary['passed']:raise ValueError('Benchmark not admitted: '+str(summary['failures']))
     from .submission import authenticate_benchmark
@@ -387,7 +395,11 @@ def production_spec(output):
 
 def load_production(output,*,worker=False):
     load(output,worker=worker);saved=checked(Path(output)/'production.json')
-    if saved!=production_spec(output):raise ValueError('Production admission/evidence changed')
+    expected=production_spec(output)
+    if direct.enabled(expected):
+        from . import submission
+        direct.verify_bound(submission,output,expected,saved)
+    elif saved!=expected:raise ValueError('Production admission/evidence changed')
     if checked(Path(output)/'production/campaign.json')!=saved:raise ValueError('Production campaign copy changed')
     return saved
 
@@ -397,6 +409,7 @@ def run_directory(output):
 def review(output):
     from .evidence import summarize
     output=Path(output);launch=load_launch(output)
+    if direct.enabled(launch):return direct.review(sys.modules[__name__],output)
     missing=[name for name in ('campaign.json','benchmark.json') if not (output/name).exists()]
     if missing:return dict(schema=SCHEMA,passed=False,complete=False,authorizes_training=False,
                            failures=['Missing '+', '.join(missing)],recommendation=None)

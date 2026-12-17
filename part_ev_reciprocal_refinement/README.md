@@ -1,5 +1,7 @@
 # Reciprocal energy refinement
 
+**Optional direct training.** See the [20-day Tigris commands and caveats](../part_ev_tigris_direct/README.md) for the explicit `--skip-benchmark` exception on a fresh output. The benchmark requirements and measured scheduling below describe the default route. Existing dispatchers remain independent and may also launch training.
+
 Independent implementation of [the scientific plan](../part_ev_state_compare/RECIPROCAL_ENERGY_REFINEMENT_PLAN.md). Software verification, remote submission preflight, actual benchmark admission, training completion and final reporting are distinct milestones. No classification gain is established.
 
 The candidate retains native embedding, two full early State-EV blocks and native class/readout. Three independent width128 macroblocks each execute two differentiable analytic potential-gradient steps. The observation anchor is a separate, graph-connected embedding copy. Five physical bias heads share the native prefix. Parameter training is CE-only with the locked fresh101 Ranger recipe.

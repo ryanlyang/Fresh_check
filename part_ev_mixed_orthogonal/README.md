@@ -1,5 +1,7 @@
 # Mixed orthogonal/interaction attention
 
+**Optional direct training.** See the [20-day Tigris commands and caveats](../part_ev_tigris_direct/README.md) for the explicit `--skip-benchmark` exception on a fresh output. The benchmark requirements and measured scheduling below describe the default route. Existing dispatchers remain independent and may also launch training.
+
 Independent seed-101 implementation of [the scientific plan](../part_ev_state_compare/MIXED_ORTHOGONAL_INTERACTION_ATTENTION_PLAN.md). Implemented and locally verified as **benchmark queue-ready software**; actual GH200 admission and classification improvement are separate, unproven milestones. See [decisions and verification](IMPLEMENTATION_DECISIONS.md) for the mathematical and operational evidence.
 
 Particle blocks 0–3 remain the full eight-head LW State-EV reference. In blocks 4–7, six conventional physics/ordinary-EV/State-EV heads remain; heads 6–7 become mean-preserving rank-eight-factor Cayley value transports. Their old physical bias and pair-value output channels are actually removed. Native width 128, all FFNs, head scaling/output projections, residual casts, both class-attention blocks and the complete input/preprocessing interface remain. The candidate has **2,298,006 parameters, 293 parameter tensors and 13 mutable BNs**. No auxiliary objective or additional optimizer step is used.

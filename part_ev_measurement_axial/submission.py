@@ -8,6 +8,7 @@ import shlex
 import shutil
 import subprocess
 import tarfile
+from part_ev_tigris_direct import pipeline as direct
 from . import protocol as P
 from .config import MINUTES,POLICY,PLATFORM,SCHEMA,TASK,science_hash,budget
 
@@ -42,6 +43,7 @@ def environment(python,source=None):
     return env
 
 def request(output,launch,phase,*,dependency=None,plan=None,script=None):
+    direct.validate_phase(launch,phase,plan)
     train=phase=='train' or re.fullmatch(r'train_00[0-8]',phase) is not None
     if train or phase=='evaluate':
         if plan is None or plan.get('authorizes_training') is not True or plan.get('tasks')!=[TASK]:
@@ -68,7 +70,7 @@ def request(output,launch,phase,*,dependency=None,plan=None,script=None):
     cpu_resources={'prepare':(4,16),'summary':(4,16),'dispatch':(2,8),'complete':(2,8),'report':(4,32)}
     cpus,mem=(12,128) if gpu else cpu_resources[phase]
     output=Path(output)
-    argv=['sbatch','--parsable','--job-name=evmeasurementaxial_tigris_'+phase,'--partition=tigris',
+    argv=['sbatch','--parsable','--job-name=evmeasurementaxial_tigris_'+phase+direct.suffix(launch),'--partition=tigris',
         '--account='+launch['account'],'--nodes=1','--ntasks=1','--cpus-per-task='+str(cpus),
         '--mem='+str(mem)+'G','--time='+str(minutes),'--output='+str(output/'logs/%x_%j.out'),
         '--error='+str(output/'logs/%x_%j.err'),'--export=ALL','--kill-on-invalid-dep=yes','--no-requeue']
@@ -92,7 +94,7 @@ def check_requested_training_budget(output,launch,requests):
     for argv in existing+requests:
         if argv[-1]=='train' or re.fullmatch(r'train_00[0-8]',argv[-1]):
             total+=int(next(v.split('=',1)[1] for v in argv if v.startswith('--time=')))
-    if total>60*launch['max_train_hours']:raise ValueError('Reviewed aggregate requested training allocation ceiling exhausted')
+    if launch.get('max_train_hours') is not None and total>60*launch['max_train_hours']:raise ValueError('Reviewed aggregate requested training allocation ceiling exhausted')
     return total
 
 def check_partition(launch,requests):
@@ -112,6 +114,9 @@ def preflight(output,launch,requests):
         if not shutil.which(name):raise ValueError('Missing Slurm command '+name)
     queued=command(['squeue','--array','--me','--noheader','--format=%i|%q'])
     qos=resolve_qos(launch['account'],launch.get('qos'))
+    if direct.enabled(launch) and any(argv[-1] in ('train','prepare','dispatch') for argv in requests):
+        live=allocation_limit(dict(launch,qos_preflight=qos))
+        direct.check_limits(dict(launch,allocation_limit_hours=live))
     if launch.get('qos')!=qos['qos']:raise ValueError('Actual account/QoS differs from frozen initial preflight')
     if launch.get('qos_preflight',{}).get('cluster')!=qos['cluster']:raise ValueError('Actual Slurm cluster changed')
     limits=[r.split('|') for r in qos['qos_policy'].splitlines() if r.split('|')[0]==qos['qos']]
@@ -169,7 +174,11 @@ def allocation_limit(launch):
     """S2 bound for later planning; scheduler test-only still checks each real request."""
     fields=dict(x.split('=',1) for x in command(['scontrol','show','partition','tigris','-o']).split() if '=' in x)
     if fields.get('State')!='UP':raise ValueError('Tigris partition is not UP')
-    declared=launch['allocation_limit_hours'] or launch['max_train_hours'];value=fields.get('MaxTime','')
+    declared=launch['allocation_limit_hours'] or launch['max_train_hours']
+    if direct.enabled(launch):
+        if 'MaxTime' not in fields:raise ValueError('Cannot establish live partition walltime')
+        declared=declared or direct.TRAIN_HOURS
+    value=fields.get('MaxTime','')
     values=[value]
     qos=launch.get('qos_preflight')
     if qos is not None:
@@ -186,6 +195,7 @@ def allocation_limit(launch):
 
 def enter_segment(output,plan,phase):
     """Authenticate the immediately preceding controlled stop, not just afterany."""
+    if direct.enabled(plan):return direct.verify_origin(P,journal,output,plan,phase)
     order=production_order(plan)
     if phase not in order or not (phase=='train' or phase.startswith('train_')):raise ValueError('Undeclared train phase')
     if phase.startswith('train_') and int(phase[-3:])>0:
@@ -234,7 +244,7 @@ def record_stop(output,plan,phase):
     planned=R.ATTEMPT_LIMIT is not None and state['step']>=R.ATTEMPT_LIMIT
     deadline=time.monotonic()>=R.DEADLINE
     validation_margin=(state['phase']=='validation_pending' and state['validated_checks']<state['step']//20000
-        and time.monotonic()+plan['recommendation']['validation_seconds']/50>=R.DEADLINE)
+        and not direct.enabled(plan) and time.monotonic()+plan['recommendation']['validation_seconds']/50>=R.DEADLINE)
     P.write(run/'stops'/f'{job}.json',P.hashed(dict(job=job,phase=phase,production_sha256=plan['content_hash'],
         controlled=bool(planned or deadline or validation_margin),reason='planned_attempt_boundary' if planned else 'allocation_deadline' if deadline else 'validation_margin' if validation_margin else 'external_stop',
         step=state['step'],restart_sha256=P.sha(run/'restart_index.json'))))
@@ -309,6 +319,8 @@ def submit_one(output,launch,phase,*,prefix,dependency=None,plan=None):
     answer=command(argv,env=environment(launch['python'],Path(output)/'source'))
     found=re.fullmatch(r'('+JOB_ID+r')(?:;[A-Za-z0-9_.-]+)?',answer)
     if not found:raise ValueError('Ambiguous sbatch acknowledgement; durable intent retained')
+    if direct.enabled(launch) and ';' in answer and answer.split(';',1)[1]!=launch.get('qos_preflight',{}).get('cluster'):
+        raise ValueError('Foreign/unknown Slurm cluster acknowledgement; durable intent retained')
     row.update(status='recorded',job=found.group(1));P.write(Path(output)/(prefix+'_submissions.json'),rows)
     with (Path(output)/(prefix+'_job_ids.tsv')).open('a',encoding='utf-8') as stream:
         stream.write(phase+'\t'+row['job']+'\n');stream.flush();os.fsync(stream.fileno())
@@ -319,7 +331,7 @@ def finish_pipeline(output,launch,*,reviewed=False):
     """Initial submission or reviewed missing-tail repair; never duplicate a root."""
     output=Path(output)
     with P.file_lock(output/'.initial_pipeline.lock',blocking=False):
-        rows=journal(output,'pipeline');order=['prepare','benchmark','summary','dispatch']
+        rows=journal(output,'pipeline');order=direct.phases(launch)
         if [r['phase'] for r in rows]!=order[:len(rows)]:raise ValueError('Initial pipeline order changed')
         for index,row in enumerate(rows):
             dependency=None if index==0 else ('afterany:' if row['phase']=='summary' else 'afterok:')+rows[index-1]['job']
@@ -346,7 +358,7 @@ def dispatch(output,*,reviewed=False):
         plan=P.production_spec(output);rows=journal(output,'production')
         order=production_order(plan);recorded=[r['phase'] for r in rows]
         if rows:
-            if recorded!=order[:len(rows)] or P.checked(output/'production.json')!=plan:
+            if recorded!=order[:len(rows)] or P.checked(direct.dispatch_file(output,launch))!=plan:
                 raise ValueError('Partial production authority/order changed')
             if recorded==order:return dict(status='already_submitted',jobs={r['phase']:r['job'] for r in rows})
             if not reviewed:raise ValueError('Partial chain requires reviewed reconciliation before continuing')
@@ -359,7 +371,7 @@ def dispatch(output,*,reviewed=False):
         requests=[request(output,launch,p,plan=plan) for p in missing]
         check_requested_training_budget(output,launch,requests)
         preflight(output,launch,requests)
-        P.write(output/'production.json',plan);P.write(output/'production/campaign.json',plan)
+        direct.write_request(P,output,launch,plan,rows)
         jobs={r['phase']:r['job'] for r in rows};previous=rows[-1]['job'] if rows else None
         for phase in missing:
             previous=submit_one(output,launch,phase,prefix='production',plan=plan,
@@ -386,7 +398,7 @@ def reconcile(output,prefix,phase,job):
             raise ValueError('Unresolved intent changed')
         text=command(['scontrol','show','job',job,'-o'])
         fields=parse_scontrol(text)
-        name='evmeasurementaxial_tigris_'+phase
+        name='evmeasurementaxial_tigris_'+phase+direct.suffix(launch)
         expected=dict(JobId=job,JobName=name,Account=launch['account'])
         if (any(fields.get(k)!=v for k,v in expected.items())
                 or not fields.get('UserId','').endswith('('+str(os.getuid())+')')
@@ -455,7 +467,7 @@ def allocation_identity(jobs,launch,*,required_state='COMPLETED',plan=None):
         if fields[11]!=launch.get('qos'):raise ValueError('Actual allocation QoS differs')
         phase=jobs[job];values=dict(x.split('=',1) for x in tres.split(',') if '=' in x)
         gpu={k:int(v) for k,v in values.items() if k=='gres/gpu' or k.startswith('gres/gpu:')}
-        expected_name='evmeasurementaxial_tigris_'+phase
+        expected_name='evmeasurementaxial_tigris_'+phase+direct.suffix(launch)
         if (name!=expected_name or user!=owner or account!=launch['account'] or partition!='tigris'
                 or state!=required_state or exitcode!='0:0'):raise ValueError('Allocation owner/name/account/partition/exit changed')
         if (job not in submitted or submitted[job]['phase']!=phase or submitted[job]['launch_sha256']!=launch['content_hash']
