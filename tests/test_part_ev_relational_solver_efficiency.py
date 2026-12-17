@@ -18,6 +18,9 @@ P=L.policy()
 def legacy(monkeypatch):
     original=S.local
     monkeypatch.setattr(S,'local',lambda name:L if name=='submit_part_ev_relational_gh_scaling_diagnostic' else original(name))
+    # These transaction/runtime tests isolate the earlier host compiler boundary.
+    # Its real failure and ordering cases are in the toolchain-specific suite.
+    monkeypatch.setattr(S,'compiler_probe',lambda P,output,env:original('part_ev_relational_compiler_toolchain').environment(env))
 
 
 def test_cli_help_imports_no_torch():
@@ -42,6 +45,9 @@ def test_one_gpu_request_preserves_resources_and_has_no_dispatch(archived):
     assert 'dispatch' not in text and 'diagnose_part_ev_relational_solver_efficiency.py' in text
     assert 'TORCHINDUCTOR_CACHE_DIR=' in text and 'TRITON_CACHE_DIR=' in text
     assert 'export CUDA_VISIBLE_DEVICES' not in text and 'unset CUDA_VISIBLE_DEVICES' not in text
+    for key,value in S.local('part_ev_relational_compiler_toolchain').paths().items():
+        assert 'export '+key+'='+value in text
+    assert 'module unload' not in text and 'spack load' not in text
     assert D.DECLARATION['global_batch']==512 and D.DECLARATION['particles']==128
     assert D.DECLARATION['windows']==[10,10,10] and D.DECLARATION['execution']['sweeps']==32
 
@@ -264,6 +270,7 @@ def test_allocated_compiler_import_failure_blocks_every_numerical_and_timing_sta
     monkeypatch.setattr(D,'__file__',str(out/'diagnose_part_ev_relational_solver_efficiency.py'))
     monkeypatch.setattr(original,'load_launch',lambda *a,**kw:identity['launch'])
     monkeypatch.setattr(original,'runtime_environment',lambda:identity['spec']['environment'])
+    monkeypatch.setattr(D,'host_compiler_check',lambda:dict(passed=True,fixture='isolated CPU stage; not compiler qualification'))
     monkeypatch.setattr(D.D,'setup',lambda *a:(torch.device('cpu'),[{'fixture':'not_GPU_evidence'}]))
     monkeypatch.setattr(torch.cuda,'reset_peak_memory_stats',lambda *a:None)
     def fail():raise ImportError('compiler import sentinel')

@@ -1,0 +1,14 @@
+{
+  "artifacts": {
+    "../RECENT_EXPERIMENT_RESULTS_20261216.md": "e55d05f5468e0caa717e851f1f6f3ecfd8202774993f13a208ab52ab0dda968e",
+    "campaign_inventory.csv": "3721e61775afae7307cd1dc7937b1d9bceaa84afc43fc453bbfc6def33c8e85a",
+    "classwise_rejection.csv": "da25aec01a353852abb70f0cf5be23c6c3534a2a2e0e3f418a86ff54c63ebc60",
+    "completed_results.csv": "3dc99401e88a7ece6c66b9e6cf0b44735600a35f811cda10eaa16d698d34f7e3",
+    "findings.json": "39f8b8572c4abaac63d4d95050e6f0446725c042e8f0b6d31c9322c743619c10",
+    "queued_jobs.csv": "f367cbb89b3417504c09ca805f748bcf38968b1942f81508d9ac2dbb22dbc8c8",
+    "scheduler_jobs.csv": "a292db44627d2ed7a23d5c294488df7ba8e10c87938dd7928fbdc0a041862ef1",
+    "training_complete_without_evaluation.csv": "189dca9785e7cfc2441437f10508295db767dd71dc6379e745d3b7931863d9e5",
+    "unfinished_curves.csv": "25a35470b818f4550850886da7e34e9bc546be7d4488b754f5c7830c54887f6b"
+  },
+  "source": "metadata-only findings; no payload audit or cleanup authorization"
+}

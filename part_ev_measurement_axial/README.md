@@ -1,0 +1,85 @@
+# Particle/measurement axial transformer
+
+Independent implementation of [the scientific plan](../part_ev_state_compare/PARTICLE_MEASUREMENT_AXIAL_TRANSFORMER_PLAN.md). One seed-101 candidate; no additional full control training. No jobs have been submitted and no RC environment/campaign or independent test data has been changed.
+
+The model has eight stages of four persistent width-64 measurement banks. Every stage performs family attention, same-family particle attention with shared physical bias/EV/contextual State-EV, then four FFNs. Valid-only native pair BatchNorm runs once per forward. Families fuse only at the final boundary; both native class blocks remain. Construction verifies 2,539,618 parameters, 595 tensors and 12 BN modules. Native inputs, CE/Ranger/LR, batch 512, 1M attempted updates and 50 validation checks remain locked.
+
+Implementation decisions and corrections are in [IMPLEMENTATION_DECISIONS.md](IMPLEMENTATION_DECISIONS.md). Engineering feasibility and classification gains on GH200 remain unproven. CPU evidence is not CUDA admission.
+
+## Readiness and workflow
+
+The implementation has passed the local model, independent mathematics, learning, restart, transaction, submission and frozen-source checks described below. The final regression receipt records the completed suite. This is **S1 benchmark queue-ready software**, conditional on committing/synchronizing its relevant source before using the frozen controller. Remote-only environment/account/QoS/storage, actual ROOT/two-worker replay, native CUDA overflow/AMP,512×128 memory and measured end-to-end feasibility remain substantive pending S2/S3 gates.
+
+The initial pipeline is `prepare -> benchmark -> summary -> dispatch`, with dispatch **queued initially**. Summary and dispatcher independently reconstruct raw numerical/state evidence and owned accounting. Only then does dispatch submit exactly one fresh candidate training or a finite serial continuation chain, followed by full-completion gate, full5M validation evaluation and reporting. Failed/missing admission cannot start production. Neither a short completed allocation nor an incomplete validation population authorizes completed results.
+
+Periodic full checkpoints are written every1000 attempts, before/after validation and at controlled stops. Recovery preserves complete Ranger/RAdam/cache/Lookahead/scaler, BN, RNG, trimmer, private generators and consumed/next stream fingerprints. No optimizer/LR/budget reset. Unexpected failures halt the automatic continuation chain for reviewed recovery; no blind duplicate submission or cancellation occurs.
+
+## Tigris commands
+
+First commit and synchronize the new package, its two scripts/two wrappers and the axial plan into the Tigris checkout. The controller refuses dirty or uncommitted relevant executable source. Preserve unrelated edits. Use the specified existing environment; this setup performs no installation.
+
+```bash
+cd /home/ryreu/atlas/Fresh_check
+AXIAL_PY=/home/ryreu/miniforge3-aarch64/envs/part_ev_fullscale/bin/python
+AXIAL_RUN=$PWD/checkpoints/part_ev_measurement_axial/axial_s101_v1
+```
+
+Choose an explicit reviewed aggregate training resource ceiling. For example, the following commands permit **up to960 GPU hours in total**, with each training allocation capped at120 hours. These are ceilings, not predictions or extra optimization exposure. Admission selects the smallest feasible measured chain, at most nine allocations. Set a different reviewed aggregate ceiling if needed before initial submission; the controller never silently clamps measured work to an inherited480-hour limit.
+
+Read-only plan (on Tigris, also inspects the existing interpreter and current account/QoS):
+
+```bash
+"$AXIAL_PY" -B scripts/submit_part_ev_measurement_axial.py --mode plan \
+  --platform tigris --output "$AXIAL_RUN" --max-train-hours 960 --allocation-hours 120
+```
+
+Queue the whole initial pipeline **once**, when authorized:
+
+```bash
+"$AXIAL_PY" -B scripts/submit_part_ev_measurement_axial.py --mode pipeline \
+  --platform tigris --output "$AXIAL_RUN" --max-train-hours 960 --allocation-hours 120 --reviewed
+```
+
+`pipeline` additionally verifies storage, live allocation limits, submitted-job headroom and scheduler `--test-only` feasibility for the initial requests before freezing source or submitting jobs. These S2 checks cannot establish the benchmark-derived production feasibility required at S3.
+
+The default account is `reu-aisocial`; the current account/partition default QoS is resolved and authenticated. If it is ambiguous, provide the actual `--qos NAME` during initial plan/pipeline; no QoS name is guessed. Native official data defaults to `/home/ryreu/atlas/datasets/JetClass`. A5-day allocation does not shorten the1M-attempt trajectory.
+
+Review and status use the frozen source automatically:
+
+```bash
+"$AXIAL_PY" -B scripts/submit_part_ev_measurement_axial.py --mode review --output "$AXIAL_RUN"
+"$AXIAL_PY" -B scripts/submit_part_ev_measurement_axial.py --mode status --output "$AXIAL_RUN"
+```
+
+`review` performs substantive CPU reconstruction and can take time; before a complete benchmark it returns a non-admitted result. `status` reads metadata/logs and does not pretend to reauthenticate admission. No second dispatch command is needed after a passing initial pipeline.
+
+Reviewed recovery, only after existing jobs are terminal and state has been inspected:
+
+```bash
+"$AXIAL_PY" -B scripts/submit_part_ev_measurement_axial.py --mode resume --output "$AXIAL_RUN" --reviewed
+```
+
+An unknown submission acknowledgement is retained as unknown and requires exact owned-job reconciliation; do not launch the pipeline again with another output to bypass it. `--mode repair` handles a reviewed missing initial tail; `--mode reconcile --journal PREFIX --phase PHASE --job JOBID --reviewed` authenticates a specific unknown intent without submitting anything. A reviewed `--use-previous` rollback is explicit and records the lost tail.
+
+## Local verification
+
+Run only the independent setup's tests:
+
+```powershell
+$AxialTests = Get-ChildItem tests/test_part_ev_measurement_axial_*.py | ForEach-Object FullName
+& .tmp/regression-py310/Scripts/python.exe -m pytest @AxialTests -q
+```
+
+The local environment is Python 3.10, PyTorch 2.10.0+cpu and Weaver 0.4.17; no CUDA device is available. Verification includes:
+
+Final regression on 2026-12-17: **64 passed, 2 warnings, no failures or skips**, in304.72 seconds. The local JUnit receipt is `.tmp/measurement_axial_final.xml`; it is a local verification record, never an S3 admission marker. The frozen-closure check also executes candidate and untouched-reference forward/backward paths with the live checkout absent.
+
+- All eight stages and final readout against independent explicit FP64 equations, including all595 parameter derivatives; a65-particle proof crosses query32 boundaries. Separate primitive gradchecks/finite differences cover both axes. The FP32/FP64 gradient bank includes lengths3,7,128, all849 named tensor/QKV-weight-slice/EV-State-head units and supplied input gradients.
+- Exact native parameter retention, final-only family fusion, cross-family influence, controls, valid-pair BN equations, masks/holes/wrapped padding, permutations, duplicates, singleton/small jets, input extremes and actual stochastic nested-checkpoint parity. The queued benchmark also retains/reconstructs raw structural witnesses.
+- Fixed CE/Ranger learning:16 successful updates lowered the diagnostic loss from2.2598703 to1.8059069, comparing both weight states with identical final BN buffers. This is a synthetic trainability check, not a classification result. Four populated12-success trajectories cover uninterrupted/repeat/disk/split restoration and Lookahead synchronization. A full candidate production-loop fixture executes batch512 updates, stops, reloads disk state and continues.
+- Transaction crash injection, incomplete/forged completion and evaluation rejection, first-tie selection, two-generation retention, bounded canonical I/O proofs, continuation ledgers and resource ceilings. Fake scheduler tests cover prequeued dispatch, one production root, unknown acknowledgements, partial submissions, locking and actual-allocation identity checks. No real scheduler command is run by those fixtures.
+- A real isolated temporary Git snapshot imports the entire transitive runtime/controller closure with the live checkout absent; modified frozen source and dirty relevant source are rejected. Both Bash wrappers pass syntax checking; Python modules/scripts compile.
+
+Initial local failures exposed malformed NumPy RNG exception handling and an unclear missing-completion error; both were corrected. One test incorrectly queried LR outside the1M-attempt budget; it now checks rejection. Numerical fixture comparisons were corrected to reuse identical native FP32 geometry across roles, and input-gradient fixtures now create independent leaf tensors. No scientific tolerance or training rule was relaxed.
+
+Actual CUDA AMP/overflow, ROOT/two-worker model continuation, full-capacity peaks, live Slurm/filesystem compatibility and measured full-training feasibility have **not** run. They remain fail-closed benchmark gates. No training, evaluation, independent-test result or performance gain is claimed.

@@ -13,7 +13,7 @@ import subprocess
 
 ROOT=Path(__file__).resolve().parents[1]
 FILES=('submit_part_ev_relational_solver_efficiency.py','diagnose_part_ev_relational_solver_efficiency.py',
-    'part_ev_relational_solver_execution.py','submit_part_ev_relational_gh_scaling_diagnostic.py',
+    'part_ev_relational_solver_execution.py','part_ev_relational_compiler_toolchain.py','submit_part_ev_relational_gh_scaling_diagnostic.py',
     'diagnose_part_ev_relational_gh_scaling.py','part_ev_relational_gh_scaling_policy.py')
 
 
@@ -78,6 +78,17 @@ def request(output,launch):
         '--error='+str(output/'solver_eff_%j.err'),str(output/'worker.sh')]
 
 
+def compiler_probe(P,output,env):
+    toolchain=local('part_ev_relational_compiler_toolchain')
+    configured=toolchain.environment(env)
+    try:row=toolchain.probe(configured)
+    except toolchain.ToolchainError as error:
+        P.write_new(output/'preflight_compiler_failure.json',dict(error.report,before_submission=True))
+        raise ValueError('Host compiler preflight failed before any scheduler call; '+str(error)) from error
+    P.write_new(output/'preflight_compiler.json',dict(row,before_submission=True))
+    return configured
+
+
 def worker_text(campaign,output,launch):
     legacy=local('submit_part_ev_relational_gh_scaling_diagnostic')
     text=legacy.worker_text(campaign,output,launch,1)
@@ -90,6 +101,8 @@ def worker_text(campaign,output,launch):
         'export TORCHINDUCTOR_CACHE_DIR='+shlex.quote(str(output/'compiler_cache/inductor')),
         'export TRITON_CACHE_DIR='+shlex.quote(str(output/'compiler_cache/triton')),
     ]
+    for key,value in local('part_ev_relational_compiler_toolchain').paths().items():
+        lines.append('export '+key+'='+shlex.quote(value))
     return text.replace('exec srun ', '\n'.join(lines)+'\nexec srun ')
 
 
@@ -115,6 +128,7 @@ def preflight(identity,output):
     P.require(Path(launch['python']).resolve()==Path(L.TIGRIS_PYTHON).resolve(),'Existing archived interpreter required')
     P.require(shutil.disk_usage(output).free>=4*2**30+512*2**20,'Need unchanged reserve and diagnostic allowance')
     env=L.environment(launch,identity['source'])
+    env=compiler_probe(P,output,env)
     partition=L.command(['scontrol','show','partition','tigris','-o'],env=env)
     fields=dict(x.split('=',1) for x in partition.split() if '=' in x)
     P.require(fields.get('PartitionName')=='tigris' and fields.get('State')=='UP','Tigris partition unavailable')

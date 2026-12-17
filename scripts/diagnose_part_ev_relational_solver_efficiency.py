@@ -20,7 +20,8 @@ def local(name):
 P=local('part_ev_relational_gh_scaling_policy')
 X=local('part_ev_relational_solver_execution')
 D=local('diagnose_part_ev_relational_gh_scaling')
-SCHEMA='relational_solver_execution_diagnostic_v1'
+K=local('part_ev_relational_compiler_toolchain')
+SCHEMA='relational_solver_execution_diagnostic_v2'
 DECLARATION=dict(schema=SCHEMA,execution=X.PROFILE,world=1,global_batch=512,particles=128,
     cases=list(P.CASES),model_seed=101,warmup=10,windows=[10,10,10],
     order='alternate_by_case_eager_first_then_compiled_first',profile_cases=['ordinary','mixed_multiplicity'],
@@ -31,6 +32,7 @@ DECLARATION=dict(schema=SCHEMA,execution=X.PROFILE,world=1,global_batch=512,part
     higher_order_admission=False,authorizes_training=False,production_submission=False,
     submission_preflight='runtime_equality_and_compiler_module_metadata',
     compiler_import_gate='allocated_worker_before_numerical_qualification',
+    host_compiler=K.POLICY,host_compiler_gate='before_submission_and_allocated_before_CUDA_setup',
     real_data_opened=False,checkpoint_payloads_opened=False,independent_test_opened=False)
 
 
@@ -55,6 +57,10 @@ def compiler_imports():
     P.require(callable(compile_fx) and callable(lookup_backend('inductor')),'Actual Inductor imports/backend resolution failed')
     return dict(passed=True,backend='inductor',seconds=time.monotonic()-begin,
         scope='import_and_backend_resolution_only_actual_codegen_still_required')
+
+
+def host_compiler_check():
+    return K.probe(os.environ)
 
 
 def sweep_qualification(execution,device,rows=None):
@@ -216,6 +222,11 @@ def main(argv=None):
         diagnostic_sha256=P.sha(output/'diagnostic.sha256'),cases=[],real_data_opened=False,
         checkpoint_payloads_opened=False,independent_test_opened=False)
     try:
+        row['phase']='host_compiler'
+        print(json.dumps(dict(phase=row['phase'],authorizes_training=False)),flush=True)
+        try:row['host_compiler']=host_compiler_check()
+        except K.ToolchainError as error:
+            row['host_compiler']=error.report;raise
         device,peers=D.setup(1,0,identity['launch']);row['peers']=peers
         import torch
         torch.cuda.reset_peak_memory_stats(device)

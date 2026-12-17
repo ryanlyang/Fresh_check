@@ -4,7 +4,88 @@ Declared 2026-12-16 following approval to target solver/backward execution
 efficiency. This is an implemented **opt-in diagnostic**, not a production
 execution change or production admission. No existing package, frozen source,
 campaign, environment or submission is modified by the trial. No job was
-submitted while implementing it. Actual GH200 Inductor evidence remains pending.
+submitted while implementing it. Qualified GH200 Inductor correctness and speed
+evidence remain pending; the first allocated attempt stopped during compiler
+bootstrap, as recorded below.
+
+## Observed GH200 attempt: job 1432347
+
+The user supplied the allocated worker's stdout/stderr tail and saved report
+summary on 2026-12-17. Slurm records `FAILED`, exit `1:0`, elapsed `00:02:30`.
+The report has `diagnostic_complete=false`, `phase=qualification`,
+`wall_seconds=145.33075188600924` and `cases=[]`. Archived-runtime import,
+runtime-environment verification and compiler-import stage markers were printed.
+This was an early error within the unchanged 30-minute limit, not a timeout.
+
+The traceback stops inside Triton's CUDA driver initialization while compiling
+`cuda_utils.c` into a Python-3.10/aarch64 support library. The invoked C compiler
+was `/tools/bin/blindfold/gcc`, with `-shared -fPIC` and linkage to
+`libcuda.so.1`. It returned exit status 1. The displayed extract contains the
+failed command but not a specific compiler/linker diagnostic. Subsequent
+user-supplied read-only shell checks establish that the selected path is RIT's
+intentional blindfold placeholder: its message says the system compiler is
+hidden and recommends an installed Spack GCC. This explains the invalid compiler
+selection; it does not establish that a real compiler will pass the complete
+CUDA build, numerical qualification or timing gates.
+
+Triton's recorded build call redirects compiler stdout to `DEVNULL`; a wrapper
+message sent there would not appear in the log. The user also supplied the
+available compiler/module inventory and exact native compiler identities below.
+Login-shell observations are supporting evidence; the new preflight and worker
+must repeat qualification in their actual environments.
+
+The failure occurred in sweep qualification before full-model qualification and
+before paired timing cases. It supplies no validated optimization speedup,
+production admission or final classification finding. The failed diagnostic and
+original campaign remain evidence. The new diagnostic declares a different host
+compiler selection as described below. No package/module installation, scientific
+computation, tolerance or resource policy is changed, and this correction has
+not submitted a new job.
+
+## Pinned native compiler correction: fresh v3 diagnostic
+
+The declared toolchain is the existing native ARM **Spack GCC 13.2.0** installation:
+
+```text
+/.autofs/tools/spack/opt/spack/linux-rhel9-neoverse_v2/gcc-11.4.1/gcc-13.2.0-fj4gaqbnf3r5wb3obg44xdiwztm6mxeg
+```
+
+The user verified both binaries report target `aarch64-unknown-linux-gnu` and
+supplied these SHA-256 identities before a new timing attempt:
+
+| Binary | SHA-256 |
+| --- | --- |
+| `bin/gcc` | `f0ce051e379ff9b37be51f4e6716494034a5f18e736399cf9e7de05eeb082748` |
+| `bin/g++` | `aa1eff38c8fd56b969184f25f05834c7fe9e5df98d5df2c39f2ad90f68c51b01` |
+
+`scripts/part_ev_relational_compiler_toolchain.py` selects these absolute paths
+through job-local `CC` and `CXX` only. It does not unload blindfold, load modules,
+install packages, change the existing PATH/library-path policy or modify the
+recorded Python environment. There is no compiler-version search or fallback.
+The updated declaration uses schema `relational_solver_execution_diagnostic_v2`;
+this schema version is distinct from the fresh output directory's `v3` suffix.
+
+Before any scheduler call, submission preflight checks both executable files,
+resolved installation paths, binary hashes, version and target, then rechecks
+hashes after the reporting commands. Each reporting command has a ten-second
+timeout. Success is saved in `preflight_compiler.json`; failure retains phase,
+reason and captured stdout/stderr in `preflight_compiler_failure.json`, before a
+submission intent or job can be created. Existing runtime-equality, source,
+storage and Slurm feasibility checks still follow. Preview remains read-only and
+does not execute these remote checks.
+
+The frozen worker exports the same absolute paths and repeats the identity,
+version and target checks before CUDA setup. Failure preserves a non-admitting
+`solver_efficiency.json` with `phase=host_compiler` and blocks all compiler-import,
+numerical and timing stages. Passing this identity check does not prove that
+headers, libraries, subprocess compilation or CUDA code generation work: actual
+Inductor forward/backward compilation and every original qualification gate
+remain mandatory. Both paired arms use the same declared host environment.
+
+Keep the existing `v1` preflight failure and `v2` allocated failure unchanged;
+use fresh `diagnostics/relational_solver_efficiency_1431309_v3`. Native compilation
+under the archived worker environment and all GH200 performance results remain
+pending.
 
 ## Evidence motivating the trial
 
@@ -74,7 +155,7 @@ These references motivate a mechanism, not an expected speedup on this workload.
 
 The new launcher authenticates the original `relational_template_s101_logpathfix1`
 source, launch, preparation and completed benchmark using the existing metadata
-authentication. It freezes the three new scripts and three existing scaling
+authentication. It freezes four diagnostic scripts and three existing scaling
 helpers in a **new diagnostic directory** with their own hashes. It imports the
 model, fixtures, Ranger and all model dependencies from the original archive.
 The actual installed runtime must equal that archive's environment. No installs,
@@ -128,7 +209,8 @@ login-node subprocess containing Torch, runtime metadata and full compiler
 imports. It stopped before `sbatch --test-only`, before the submission intent,
 and before any actual submission. The traceback cannot identify which import
 or metadata operation stalled. No GPU comparison or scientific failure follows.
-Keep that frozen directory unchanged; use fresh `v2` output below.
+Keep that frozen directory unchanged. The subsequent `v2` allocated attempt is
+recorded above; the next attempt uses fresh `v3` output below.
 
 The corrected submission preflight retains the same recorded interpreter,
 complete runtime-environment equality, CUDA package, storage/source and Slurm
@@ -162,8 +244,15 @@ performed while making this correction.
 
 ## Submission and interpretation
 
-After committing/pushing the new files and pulling on Tigris, use its existing
-environment. Preview is read-only. `--submit` verifies source/environment/storage
+After transferring the updated scripts to Tigris, use its existing environment.
+For the compiler correction, transfer these three files from local PowerShell;
+the unchanged solver adapter and scaling helpers must already be present:
+
+```powershell
+scp .\scripts\part_ev_relational_compiler_toolchain.py .\scripts\submit_part_ev_relational_solver_efficiency.py .\scripts\diagnose_part_ev_relational_solver_efficiency.py ryreu@tigris.rc.rit.edu:/home/ryreu/atlas/Fresh_check/scripts/
+```
+
+Preview is read-only. `--submit` verifies the compiler and source/environment/storage
 and actual account/partition/QoS feasibility with `sbatch --test-only` before its
 single submission. Intent is committed first; missing/unknown acknowledgements
 and existing output directories block blind retries. No dispatcher or production,
@@ -173,7 +262,7 @@ completion, evaluation or reporting jobs are created.
 cd /home/ryreu/atlas/Fresh_check
 PY=/home/ryreu/miniforge3-aarch64/envs/part_ev_fullscale/bin/python
 CAMPAIGN=checkpoints/part_ev_relational_template/relational_template_s101_logpathfix1
-DIAG=diagnostics/relational_solver_efficiency_1431309_v2
+DIAG=diagnostics/relational_solver_efficiency_1431309_v3
 
 "$PY" -B scripts/submit_part_ev_relational_solver_efficiency.py \
   --campaign "$CAMPAIGN" --output "$DIAG"
