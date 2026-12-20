@@ -1,5 +1,7 @@
 # Competitive sparse-code State-EV
 
+For the scientific-v2 CUDA gradient failure in benchmark1433771, see the separate [matched precision diagnostic](PRECISION_DIAGNOSTIC.md). It compares synthetic candidate/reference gradients and traces the first physical pair head; it cannot admit or dispatch production.
+
 **Optional direct training.** See the [20-day Tigris commands and caveats](../part_ev_tigris_direct/README.md) for the explicit `--skip-benchmark` exception on a fresh output. The benchmark requirements and measured scheduling below describe the default route. Existing dispatchers remain independent and may also launch training.
 
 Independent seed-101 implementation of [the scientific plan](../part_ev_state_compare/COMPETITIVE_SPARSE_CODE_UPDATES_PLAN.md). Candidate, benchmark and automatic controller are implemented. See [implementation decisions and verification](IMPLEMENTATION_DECISIONS.md) for the evidence and remaining qualification requirements. **Software queue-readiness does not mean GH200 production admission or demonstrated classification improvement.**

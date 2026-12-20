@@ -81,6 +81,9 @@ exit "$sp_diag_code"
 def freeze(output,auth):
     """Copy source and the one synthetic failure; never modify/read training state."""
     source=Path(auth['campaign'])/'source';manifest=auth['source_manifest']
+    output=D.no_links(output)
+    if output.is_relative_to(D.no_links(auth['campaign'])) or any(p.casefold() in ('source','checkpoints') for p in output.parts):
+        raise ValueError('Diagnostic cannot write inside any campaign/source')
     size=sum(D.owned(source,name).stat().st_size for name in manifest)
     if size>256*2**20:raise ValueError('Original source exceeds256MiB')
     existing=next(p for p in output.parents if p.is_dir())
@@ -111,6 +114,12 @@ def freeze(output,auth):
     D.write_json(output/'request.json',dict(provenance,content_hash=D.digest(provenance)))
     names=('diagnose.py','worker.sh','request.json','source_manifest.json','original_launch.json','original_campaign.json','original_failed_fixture.pt')
     (output/'diagnostic.sha256').write_text(''.join(D.sha(output/name)+'  '+name+'\n' for name in names),encoding='utf-8',newline='\n')
+    if os.name!='nt':
+        for file in output.rglob('*'):
+            if file.is_file():
+                with file.open('rb') as stream:os.fsync(stream.fileno())
+        for directory in sorted((p for p in output.rglob('*') if p.is_dir()),key=lambda p:len(p.parts),reverse=True):D.sync_directory(directory)
+        D.sync_directory(output);D.sync_directory(output.parent)
     return provenance
 
 

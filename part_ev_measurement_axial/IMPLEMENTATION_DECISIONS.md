@@ -1,8 +1,18 @@
 # Measurement axial implementation decisions
 
-The [axial plan](../part_ev_state_compare/PARTICLE_MEASUREMENT_AXIAL_TRANSFORMER_PLAN.md) defines the scientific contract. This record includes local verification, two preparation failures and the subsequent GH200 numerical failure reported from Tigris on 2026-12-17.
+The [axial plan](../part_ev_state_compare/PARTICLE_MEASUREMENT_AXIAL_TRANSFORMER_PLAN.md) defines the scientific contract. This record includes local verification and the preparation, gradient and precision audit failures reported from Tigris on 2026-12-17.
 
 The primary retains exactly eight stages, four width64 family banks, four family-axis heads and two particle-axis heads per family, all ordinary EV and rank32 contextual State-EV routes, valid-only packed native pair BatchNorm, final-only fusion/count contribution and both native class blocks. Its measured construction inventory is 2,539,618 parameters and595 trainable tensors; the pair path has12 mutable BN modules. Ranger/LR/exposure/precision/tolerances are unchanged.
+
+## Precision audit after benchmark 1433711
+
+The v4 traceback ended in the first audited training call of the disposable State-EV control. The failed record contained only the completed candidate arm. Its 4,200 measured attempts took 3,801.73 seconds with four skipped updates. The control, remaining probes and admission were incomplete. The summary correctly blocked this pipeline.
+
+The control registers 69 learned Linear/Conv1d modules. A local reproduction observed only 59 module calls. Native attention applies its output weight functionally. The old suffix rule accounted for two class projections but missed the eight wrapped particle projections under `mod.blocks.*.attn.attention.reference.out_proj`. The new observer reads the projected activation returned by each native MultiheadAttention. Both the worker and the independent validator require the entire prepared inventory, including all 69 control and 196 candidate entries. No projection names are exempt.
+
+The v4 candidate execution, training and stress traces also contained zero operations labeled backward. Running a real backward pass in a fresh Python context reproduced this result locally. CUDA autograd workers can lack the caller's Python context variable. Both the operation observer and the forward shape hooks now consult PyTorch's active autograd node as well. A missing backward or recomputed query/key trace fails early during the existing execution probe and again at independent reconstruction. The v4 traces remain inadmissible.
+
+Local regression coverage uses both complete models, synthetic batch-512 timing and validation, CPU FP16 autocast with a fresh backward context, missing or altered observations and a deliberately wrong attention return dtype. No training computation, precision policy, tolerance, optimizer or exposure changed. Actual GH200 tracing and complete benchmark admission remain unverified.
 
 ## Edge projection after benchmark 1433676
 

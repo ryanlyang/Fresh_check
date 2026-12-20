@@ -42,7 +42,7 @@ def test_initial_prequeued_dispatch_and_exactly_one_production_chain(scheduler):
     first=S.finish_pipeline(root,launch)
     assert list(first['jobs'])==['prepare','benchmark','summary','dispatch']
     assert [next(v for v in cmd if v.startswith('--time=')) for cmd in calls] == [
-        '--time=120', '--time=180', '--time=15', '--time=30']
+        '--time=60', '--time=180', '--time=15', '--time=30']
     assert '--signal=B:TERM@900' in calls[1] and '--gres=gpu:gh200:1' in calls[1]
     assert POLICY['max_seconds'] == 9900 == 180 * 60 - POLICY['shutdown_margin']
     assert '--dependency=afterok:1001' in calls[1]

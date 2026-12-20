@@ -31,6 +31,7 @@ def test_explicit_new_campaign_only(cli, capsys, monkeypatch):
     cli.launch(args)
     preview, _ = json.JSONDecoder().raw_decode(capsys.readouterr().out)
     assert list(preview['phases_minutes']) == ['prepare', 'dispatch', 'train', 'complete', 'evaluate', 'report']
+    assert preview['phases_minutes']['prepare'] == 60
     assert preview['phases_minutes']['train'] == 28800
     assert preview['direct_training']['benchmark_admitted'] is False
     assert not args.output.exists()
@@ -46,6 +47,7 @@ def test_explicit_new_campaign_only(cli, capsys, monkeypatch):
     launch = cli.proposal(ordinary, inspect_environment=False)
     assert 'direct_training' not in launch
     assert direct.phases(launch) == ['prepare', 'benchmark', 'summary', 'dispatch']
+    assert '--time=60' in cli.S.request(args.output, dict(launch, allocation_limit_hours=480), 'prepare')
     with pytest.raises(ValueError):
         cli.S.request(args.output, launch, 'train', plan={'direct_training': direct.policy()})
 
@@ -123,6 +125,7 @@ def queue(run):
     S, path, launch = run.S, run.output, run.launch
     assert S.finish_pipeline(path, launch)['jobs'] == {'prepare': '1001', 'dispatch': '1002'}
     assert S.finish_pipeline(path, launch)['status'] == 'already_queued'
+    assert '--time=60' in run.calls[0]
     assert '--dependency=afterok:1001' in run.calls[1]
     assert all('--gres=gpu:gh200:1' not in argv for argv in run.calls)
 

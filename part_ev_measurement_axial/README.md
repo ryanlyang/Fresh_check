@@ -2,7 +2,7 @@
 
 **Optional direct training.** See the [20-day Tigris commands and caveats](../part_ev_tigris_direct/README.md) for the explicit `--skip-benchmark` exception on a fresh output. The benchmark requirements and measured scheduling below describe the default route. Existing dispatchers remain independent and may also launch training.
 
-Independent implementation of [the scientific plan](../part_ev_state_compare/PARTICLE_MEASUREMENT_AXIAL_TRANSFORMER_PLAN.md). One seed-101 candidate with no additional full control training. The third Tigris attempt passed preparation and stopped in the GH200 AMP gradient check. The corrected edge projection requires fresh admission.
+Independent implementation of [the scientific plan](../part_ev_state_compare/PARTICLE_MEASUREMENT_AXIAL_TRANSFORMER_PLAN.md). One seed-101 candidate with no additional full control training. The fourth benchmark completed candidate timing and failed during the disposable reference model's precision audit. The [corrected tracing](IMPLEMENTATION_DECISIONS.md#precision-audit-after-benchmark-1433711) requires a fresh GH200 benchmark for admission.
 
 The model has eight stages of four persistent width-64 measurement banks. Every stage performs family attention, same-family particle attention with shared physical bias/EV/contextual State-EV, then four FFNs. Valid-only native pair BatchNorm runs once per forward. Families fuse only at the final boundary; both native class blocks remain. Construction verifies 2,539,618 parameters, 595 tensors and 12 BN modules. Native inputs, CE/Ranger/LR, batch 512, 1M attempted updates and 50 validation checks remain locked.
 
@@ -25,7 +25,7 @@ First commit and synchronize the new package, its two scripts/two wrappers and t
 ```bash
 cd /home/ryreu/atlas/Fresh_check
 AXIAL_PY=/home/ryreu/miniforge3-aarch64/envs/part_ev_fullscale/bin/python
-AXIAL_RUN=$PWD/checkpoints/part_ev_measurement_axial/axial_s101_v4
+AXIAL_RUN=$PWD/checkpoints/part_ev_measurement_axial/axial_s101_v5
 ```
 
 Production walltime comes from the benchmark's measured full-training projection, including the declared safety margin and shutdown allowance. The commands below impose **no optional per-job walltime cap**: omit `--allocation-hours`. If the measured full run fits one permitted allocation, dispatch requests that duration even when it exceeds five or ten days. Actual account/partition/QoS limits still apply. If those require segmentation, admission selects the smallest feasible continuation chain, at most nine allocations, preserving one complete training trajectory.
@@ -108,4 +108,8 @@ Job 1433676 failed the scale-one gradient comparison at 2.110 times its limit. T
 
 **82 local tests passed** across the three runs recorded in `.tmp/measurement_axial_v4_{cpu,edge,pipeline}.xml`. The four new CPU autocast tests cover all 16 forward fixtures, three gradient fixtures with 849 units each against FP32 and FP64, input gradients, an injected failing tensor and the CPU admission guard. The largest parameter-unit ratio was 0.37101 or less. A separate synthetic CPU FP16 diagnostic matched checkpointed and eager gradients, RNG and BN handling, then completed 16 successful Ranger updates in 16 attempts at scale 65,536 with all 595 parameter tensors active. These checks cannot certify CUDA execution or the three-hour runtime.
 
-After reviewing and synchronizing the corrected source, launch the pipeline once with an unused output such as `axial_s101_v4` above. Keep `axial_s101_v3` intact. The corrected model still needs GH200 numerical, overflow, restart, memory and runtime qualification. No production training, evaluation or classification gain is claimed.
+### Retry after the control precision audit failure
+
+The `axial_s101_v4` benchmark (1433711) recorded the candidate arm, then failed on the first audited control update. The audit now observes native attention output projections through their parent modules and detects autograd work in a fresh Python context. An early check of backward and checkpoint traces runs before the long timing windows. Admission still reconstructs the complete evidence.
+
+Preserve v4 and its failed record. A benchmark retry needs a new committed snapshot and unused output, such as `axial_s101_v5` above. The standard pipeline can launch a separate full training after admission. Check for a direct campaign before using it. An existing direct candidate run does not execute the disposable control or the benchmark trace checks.

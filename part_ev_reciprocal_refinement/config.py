@@ -33,7 +33,7 @@ PARITY=dict(math_rtol=1e-8,math_atol=1e-10,math_gradient_rtol=1e-7,math_gradient
  amp_forward_rtol=.002,amp_forward_atol=.002,amp_gradient_rtol=.01,amp_gradient_atol=.001,
  restart_absolute=1e-4,restart_atol=1e-5,restart_rtol=1e-4,
  loss_absolute=2e-4,loss_atol=1e-4,loss_rtol=1e-5)
-MINUTES=dict(prepare=120,benchmark=135,summary=15,dispatch=30,complete=30,report=60)
+MINUTES=dict(prepare=60,benchmark=135,summary=15,dispatch=30,complete=30,report=60)
 DATA_CONFIG_SHA256='ed1c4a48aad82ad39d5d853d3def55885088cc6b18d56074c301fe0be11c7f50'
 # The contract table records the Windows CRLF checkout. Git stores the exact
 # same text with LF; only these two explicit byte identities are authorized.

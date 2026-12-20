@@ -7,7 +7,7 @@ from part_ev_relational_template.config import IDENTITY_POLICY
 from .execution import POLICY as EXECUTION_POLICY
 from .restart_policy import PROFILE as RESTART_PROBE_POLICY
 DEFAULT_ALLOCATION_HOURS=480
-MINUTES=dict(BASE_MINUTES,benchmark=150)
+MINUTES=dict(BASE_MINUTES,prepare=60,benchmark=150)
 
 SCHEMA='part_ev_relational_template_gh200_v2'
 TASK=dict(architecture='candidate',run_id='RELATIONAL_GRAPH_TEMPLATE_COMPILED_2GH200_RANGER',seed=101,recipe='ranger_full_v1')

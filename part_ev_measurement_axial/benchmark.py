@@ -148,10 +148,10 @@ def timed_training(model,opt,scaler,iterator,device,*,warmup,steps,windows,audit
         if len(y)!=512:raise ValueError('Timing requires global batch 512')
         handles=[];observed=[]
         if i in (0,warmup+steps-1):
-            from .precision import PHASE
+            from .precision import observed_phase
             modules=model.stages if hasattr(model,'stages') else model.mod.blocks
             def shape_hook(module,inputs,output):
-                if PHASE.get()=='forward':observed.append(list(output.shape))
+                if observed_phase()=='forward':observed.append(list(output.shape))
             handles=[module.register_forward_hook(shape_hook) for module in modules]
         try:result=R.step(model,opt,scaler,values,y,i,audit=audit and i==0)
         finally:
@@ -447,6 +447,10 @@ def run(output,spec,launch,device,runtime):
         checks['active_amp']=V.active(device,amp=True,packet_root=output,identity=identity)
         checks['active_fp32']=dict(checks['active_amp'],amp=False)
         checks['execution']=V.execution(device,packet_root=output,shared_ref=checks['active_amp']['shared_state'])
+        # Catch missing CUDA backward/recompute observations before the long timing
+        # windows. The independent admission reconstruction repeats this check.
+        from .evidence import precision as check_precision
+        check_precision(checks['execution']['precision'],'torch.float16','candidate',spec,backward=True)
         checks['active_amp']['shared_state']=checks['execution']['packet'];checks['active_fp32']['shared_state']=checks['execution']['packet']
         checks['failure_detection']=V.failures(device,packet_root=output)
         model,opt,scaler,checks['learning']=V.learning(device,packet_root=output)

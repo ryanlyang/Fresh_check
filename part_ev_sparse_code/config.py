@@ -19,7 +19,7 @@ TASK=dict(architecture='candidate',run_id='SPARSE_CODE_STATE_EV_LAYERWISE_RANGER
 PLATFORM=dict(machine='aarch64',partition='tigris',gpu='gh200',gpus=1,local_batch=512,
  workers=2,threads=4,cpus=12,memory_gib=128,batchnorm='native_single_gpu_padded_input_and_pair_BatchNorm',
  python='/home/ryreu/miniforge3-aarch64/envs/part_ev_fullscale/bin/python')
-MINUTES=dict(prepare=120,benchmark=135,summary=15,dispatch=30,complete=30,report=60)
+MINUTES=dict(prepare=60,benchmark=135,summary=15,dispatch=30,complete=30,report=60)
 SHUTDOWN_SECONDS=900
 POLICY=dict(warmup=20,measured=4200,windows=[1000,1000,1000,1000,200],
  fixed_warmup=10,fixed_steps=40,validation_events=128000,validation_batch=512,

@@ -8,6 +8,12 @@ from torch.utils._python_dispatch import TorchDispatchMode
 PHASE=ContextVar('axial_precision_phase',default='forward')
 SCOPE=ContextVar('axial_precision_scope',default='ordinary')
 
+def observed_phase():
+    """An autograd worker may have a fresh Python context during recomputation."""
+    if torch._C._current_autograd_node() is not None:
+        return 'backward'
+    return PHASE.get()
+
 @contextmanager
 def scope(name):
     token=SCOPE.set(name)
@@ -31,7 +37,7 @@ class Operations(TorchDispatchMode):
         if any(x in name for x in ('aten.mm.','aten.addmm.','aten.bmm.','aten.convolution.','aten._softmax.','aten.native_layer_norm.')):
             tensors=[a for a in args if isinstance(a,torch.Tensor)]
             outputs=[result] if isinstance(result,torch.Tensor) else [v for v in result if isinstance(v,torch.Tensor)]
-            key=PHASE.get()+':'+SCOPE.get()+':'+name+':'+','.join(str(t.dtype) for t in tensors[:2])+':'+','.join(str(t.dtype) for t in outputs[:1])
+            key=observed_phase()+':'+SCOPE.get()+':'+name+':'+','.join(str(t.dtype) for t in tensors[:2])+':'+','.join(str(t.dtype) for t in outputs[:1])
             self.row['functional'][key]=self.row['functional'].get(key,0)+1
         return result
 
@@ -42,14 +48,21 @@ def audit_precision(model,*,expected_dtype=torch.float32):
              observed_activations={},functional={},passed=False,
              fp16_reduced_precision_reduction=torch.backends.cuda.matmul.allow_fp16_reduced_precision_reduction)
     handles=[]
-    def hook(name):
+    def hook(name,*,attention=False):
         def observed(module,inputs,output):
-            row['observed_activations'][name]=str(output.dtype)
-            if output.dtype!=expected_dtype:raise ValueError('Learned GEMM precision: '+name)
+            # Native MultiheadAttention uses out_proj.weight functionally. Its
+            # first return value is the projected output, reshaped for the caller.
+            activation=output[0] if attention else output
+            row['observed_activations'][name]=str(activation.dtype)
+            if activation.dtype!=expected_dtype:
+                raise ValueError(f'Learned GEMM precision: {name} expected {expected_dtype}, observed {activation.dtype}')
         return observed
     try:
         for name,module in model.named_modules():
             if isinstance(module,(nn.Linear,nn.Conv1d)):handles.append(module.register_forward_hook(hook(name)))
+            elif type(module) is nn.MultiheadAttention:
+                projection=(name+'.' if name else '')+'out_proj'
+                handles.append(module.register_forward_hook(hook(projection,attention=True)))
         with Operations(row):yield row
         if torch.backends.cuda.matmul.allow_fp16_reduced_precision_reduction!=row['fp16_reduced_precision_reduction']:raise ValueError('Backend reduction policy changed during audit')
         validate(row,str(expected_dtype),inventory=linear_inventory(model),candidate=hasattr(model,'stages'))
@@ -64,10 +77,13 @@ def validate(row,dtype,*,candidate=True,inventory=None,backward=False):
     seen=row.get('observed_activations',{})
     if not seen or any(v!=dtype for v in seen.values()):raise ValueError('Missing/wrong learned activation observations')
     if inventory is not None:
-        # Native MHA calls its output weight functionally, so it has no module hook.
-        needed={n for n in inventory if not n.endswith('attn.out_proj')}
-        if set(seen)!=needed:raise ValueError('Incomplete learned module dtype inventory')
+        needed=set(inventory)
+        if set(seen)!=needed:
+            missing=sorted(needed-set(seen));unexpected=sorted(set(seen)-needed)
+            raise ValueError(f'Incomplete learned module dtype inventory: missing={missing}, unexpected={unexpected}')
     operations=row.get('functional',{})
+    if any(type(count) is not int or count<1 for count in operations.values()):
+        raise ValueError('Invalid precision operation count')
     if not operations or not any('bmm' in k or '.mm.' in k for k in operations):raise ValueError('Functional contractions unobserved')
     if backward and not any(k.startswith('backward:') for k in operations):raise ValueError('Backward/recompute precision unobserved')
     if candidate:

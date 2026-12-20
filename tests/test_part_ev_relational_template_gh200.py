@@ -94,7 +94,7 @@ def test_cache_is_bounded_and_symlinks_not_used(tmp_path,monkeypatch):
 
 
 @pytest.mark.parametrize('phase,nodes,gpu,minutes',[
-    ('prepare',1,False,120),('benchmark',2,True,150),('summary',1,False,15),('dispatch',1,False,30),
+    ('prepare',1,False,60),('benchmark',2,True,150),('summary',1,False,15),('dispatch',1,False,30),
     ('train',2,True,28800),('complete',1,False,30),('evaluate',1,True,120),('report',1,False,60)])
 def test_exact_resources_and_full_twenty_day_production(tmp_path,phase,nodes,gpu,minutes):
     l=launch(tmp_path);request=S.request(tmp_path,l,phase,plan=plan())

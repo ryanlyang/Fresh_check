@@ -78,6 +78,8 @@ def source_inventory(source):
 def authenticate(campaign):
     campaign = no_links(campaign)
     manifest = read(campaign / 'source_manifest.json')
+    if any(PurePosixPath(name).suffix not in ('.py','.md','.yaml','.sh') for name in manifest):
+        raise ValueError('Original source must contain source/configuration only')
     if source_inventory(campaign / 'source') != manifest: raise ValueError('Original source manifest mismatch')
     launch, prepared = checked(campaign / 'launch.json'), checked(campaign / 'campaign.json')
     if (launch.get('schema') != 'part_ev_sparse_code_v2' or prepared.get('schema') != launch['schema']
@@ -106,6 +108,14 @@ def write_json(path, row):
     if path.exists(): raise FileExistsError('Refuse overwrite: ' + str(path))
     with path.open('x', encoding='utf-8', newline='\n') as stream:
         json.dump(row, stream, sort_keys=True, indent=2, allow_nan=False); stream.write('\n'); stream.flush(); os.fsync(stream.fileno())
+    sync_directory(path.parent)
+
+
+def sync_directory(path):
+    if os.name!='nt':
+        fd=os.open(str(path),os.O_RDONLY|os.O_DIRECTORY)
+        try:os.fsync(fd)
+        finally:os.close(fd)
 
 
 def modules(source, manifest_sha=None):
@@ -218,6 +228,7 @@ def decomposition(actual, reference):
     a, b = actual['traces']['head0_conv'], reference['traces']['head0_conv']
     x, y, g, h = a['input'].double(), b['input'].double(), a['cotangent'].double(), b['cotangent'].double()
     wa, wb = actual['gradients'][TARGET].double(), reference['gradients'][TARGET].double()
+    if not all(bool(t.isfinite().all()) for t in (x,y,g,h,wa,wb)):return dict(reason='nonfinite_operands')
     activation = conv_vjp(x-y, g)
     cotangent = conv_vjp(y, g-h)
     local = (wa-conv_vjp(x,g))-(wb-conv_vjp(y,h))
@@ -267,10 +278,15 @@ def summarize_fidelity(raw,units):
         observed=raw['roles'][role]
         if plain['traces']:raise ValueError('Plain execution was instrumented')
         comparison=gradient_report(observed['gradients'],plain['gradients'],units,amp=role=='fp16')
+        nonfinite=[name for name,r in comparison['units'].items() if r.get('reason')=='nonfinite']
         result[role]=dict(gradient_comparison=comparison,
             logits_exact=torch.equal(observed['logits'],plain['logits']),
-            gradients_exact=all(torch.equal(g,plain['gradients'][name]) for name,g in observed['gradients'].items()))
-        if comparison['failed_count']:raise ValueError('Tracing changed gradients beyond the frozen comparison bound')
+            gradients_exact=all(torch.equal(g,plain['gradients'][name]) for name,g in observed['gradients'].items()),
+            nonfinite_units=nonfinite,numerical_fidelity_assessable=not nonfinite)
+        # A nonfinite gradient is already a failed numerical observation, not
+        # evidence that the hooks caused it. Retain it and inspect later cases.
+        if any(not r['passed'] and r.get('reason')!='nonfinite' for r in comparison['units'].values()):
+            raise ValueError('Tracing changed gradients beyond the frozen comparison bound')
     return result
 
 
@@ -337,6 +353,7 @@ def save_packet(output, name, raw):
         used=sum(p.stat().st_size for p in (output/'raw').glob('*.pt'))
         if used+temporary.stat().st_size>RAW_LIMIT:raise ValueError('Diagnostic raw evidence exceeds512MiB')
         os.replace(temporary,path)
+        sync_directory(path.parent)
     finally:
         if temporary.exists():temporary.unlink()
     return dict(file=name,sha256=sha(path),bytes=path.stat().st_size)
@@ -357,6 +374,8 @@ def execute(source,output,*,device_name='cpu',manifest_sha=None,case_bank=CASES)
     import torch
     cfg,models,verify,packets=modules(source,manifest_sha)
     output=no_links(output)
+    if any(p.casefold() in ('checkpoints','source') for p in output.parts) or output.is_relative_to(no_links(source)):
+        raise ValueError('Diagnostic output must be outside campaigns and model source')
     if (output/'request.json').exists():
         verify_diagnostic_files(output)
         request=checked(output/'request.json');original=checked(output/'original_campaign.json');launch=checked(output/'original_launch.json')
@@ -372,6 +391,9 @@ def execute(source,output,*,device_name='cpu',manifest_sha=None,case_bank=CASES)
         if platform.system()!='Linux' or platform.machine()!='aarch64' or not torch.cuda.is_available() or torch.cuda.device_count()!=1:raise ValueError('One Tigris GH200 required')
         torch.cuda.set_device(0)
         if 'GH200' not in torch.cuda.get_device_name(0):raise ValueError('Wrong GPU')
+        if (os.environ.get('SLURM_JOB_NAME')!='evsparsecode_precision_diag'
+                or os.environ.get('SLURM_JOB_PARTITION')!='tigris'
+                or not os.environ.get('SLURM_JOB_ID','').isdigit()):raise ValueError('Use the independent queued diagnostic allocation')
     report=dict(schema=SCHEMA,diagnostic_only=True,authorizes_training=False,admission_eligible=False,complete=False,
         execution='actual_cuda_GH200' if device.type=='cuda' else 'CPU_FP16_diagnostic_not_GPU_evidence',
         source_manifest_sha256=manifest_sha,science_sha256=cfg.science_hash(),case_bank=[list(c) for c in case_bank],
@@ -380,6 +402,8 @@ def execute(source,output,*,device_name='cpu',manifest_sha=None,case_bank=CASES)
                     checkpointed=False,seed=101,State_clone='private_seed_case_plus9000',amp_rtol=.01,amp_atol=.001),
         runtime=dict(torch=str(torch.__version__),cuda=torch.version.cuda,cudnn=torch.backends.cudnn.version(),machine=platform.machine(),
             gpu=torch.cuda.get_device_name(0) if device.type=='cuda' else None,visible_gpus=torch.cuda.device_count() if device.type=='cuda' else 0,
+            cudnn_enabled=torch.backends.cudnn.enabled,cudnn_deterministic=torch.backends.cudnn.deterministic,
+            job_id=os.environ.get('SLURM_JOB_ID'),job_name=os.environ.get('SLURM_JOB_NAME'),partition=os.environ.get('SLURM_JOB_PARTITION'),
             batch=2,threads=4,tf32=False,cudnn_benchmark=False,fp16_reduced_precision_reduction=True),cases=[])
     started=time.monotonic()
     failed=None
@@ -419,26 +443,43 @@ def execute(source,output,*,device_name='cpu',manifest_sha=None,case_bank=CASES)
     return report
 
 
-def review(output):
+def _review(output):
     import torch
     output=no_links(output);row=checked(output/'report.json')
     verify_diagnostic_files(output)
     if (row.get('schema')!=SCHEMA or row.get('diagnostic_only') is not True or row.get('authorizes_training') is not False
             or row.get('admission_eligible') is not False or row.get('complete') is not True):raise ValueError('Incomplete/non-diagnostic report')
-    _,_,_,packets=modules(output/'source',row['source_manifest_sha256'])
+    _,models,verify,packets=modules(output/'source',row['source_manifest_sha256'])
     if row['case_bank']!=[list(c) for c in CASES] or [(r['n'],r['seed'],r['arm']) for r in row['cases']]!=[(n,s,a) for n,s in CASES for a in ARMS]:raise ValueError('Complete matched case bank required')
     result=[]
+    original=torch.load(output/'original_failed_fixture.pt',map_location='cpu',weights_only=False)
     for item in row['cases']:
         raw=torch.load(verify_ref(output,item['packet']),map_location='cpu',weights_only=False)
+        if (raw['n'],raw['seed'],raw['arm'])!=(item['n'],item['seed'],item['arm']):raise ValueError('Raw case identity differs')
+        expected=verify.values(verify.fixtures.batch(2,item['n'],seed=item['seed']),torch.device('cpu'))
+        if any(not torch.equal(a,b) for a,b in zip(raw['inputs'],expected)):raise ValueError('Synthetic fixture bytes differ')
         computed=summarize_packet(raw,packets.gradient_units)
         fidelity=summarize_fidelity(raw,packets.gradient_units)
         if digest(fidelity)!=digest(item['trace_fidelity']):raise ValueError('Trace fidelity does not reconstruct')
         reported={k:v for k,v in item['comparisons'].items() if k!='replay_vs_original'}
         if digest(computed)!=digest(reported):raise ValueError('Raw diagnostic comparisons do not reconstruct')
+        replay=item['comparisons'].get('replay_vs_original')
+        if (item['n'],item['seed'],item['arm'])==(3,618,'candidate'):
+            expected_replay={role:gradient_report(raw['roles'][role]['gradients'],original['gradients'][role],packets.gradient_units,amp=role=='fp16') for role in ROLES}
+            if digest(replay)!=digest(expected_replay):raise ValueError('Original-failure replay does not reconstruct')
+        elif replay is not None:raise ValueError('Unexpected original-failure replay comparison')
         result.append(dict(arm=item['arm'],n=item['n'],seed=item['seed'],
             failures={k:v['gradients']['failed_count'] for k,v in computed.items()},
-            worst={k:v['gradients']['worst'] for k,v in computed.items()}))
+            worst={k:v['gradients']['worst'] for k,v in computed.items()},
+            head0_fp16_vs_fp32=dict(parameter=computed['fp16_vs_fp32']['gradients']['units'][TARGET],
+                                   decomposition=computed['fp16_vs_fp32']['head0_decomposition']),
+            trace_fidelity_exact=all(v['logits_exact'] and v['gradients_exact'] for v in fidelity.values()) if fidelity else None))
     return dict(diagnostic_complete=True,authorizes_training=False,admission_eligible=False,cases=result)
+
+
+def review(output):
+    import torch
+    with backend(torch,4):return _review(output)
 
 
 def main(argv=None):
