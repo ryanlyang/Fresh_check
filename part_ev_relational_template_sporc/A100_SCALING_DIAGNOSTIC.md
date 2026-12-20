@@ -102,6 +102,17 @@ training or scientific hyperparameter search follows automatically.
 
 ## Queue and inspect
 
+**Submission-preflight import correction (2026-12-20):** the initial `v1`
+attempt stopped at `Worker imported live checkout instead of frozen source`,
+before any `sbatch` submission. Python `-c` placed the current checkout before
+the frozen archive despite `PYTHONPATH`. The probe now explicitly puts the
+authenticated archive first on `sys.path`, before Torch/project imports, and
+still executes `load_launch(..., worker=True)` and environment/source checks.
+The source guard remains mandatory. Preserve the failed `v1` metadata and use
+the fresh `v2` directory below. No job cancellation, environment change or
+modification of an existing frozen diagnostic is needed. Resources, numerical
+requirements, computation and production prohibition are unchanged.
+
 Commit/push locally, then run in the **sporcsubmit shell**:
 
 ```bash
@@ -110,7 +121,7 @@ git pull --ff-only
 
 REL_PY=/home/ryreu/miniconda3/envs/part_ev_screen_sporc/bin/python
 REL_CAMPAIGN=checkpoints/part_ev_relational_template_sporc/relational_2a100_s101_stressinput_singlealloc1
-REL_DIAG=diagnostics/relational_a100_2v4_compiled_20261220_v1
+REL_DIAG=diagnostics/relational_a100_2v4_compiled_20261220_v2
 
 "$REL_PY" -B scripts/submit_part_ev_relational_a100_scaling.py \
   --campaign "$REL_CAMPAIGN" --output "$REL_DIAG" --submit
@@ -131,7 +142,7 @@ Successful results are `world_2_summary.json`, `world_4_summary.json` and
 `world_2.out/.err`, `world_4.out/.err` and `a100_pair_<job>.out/.err`.
 
 ```bash
-cat diagnostics/relational_a100_2v4_compiled_20261220_v1/comparison.json
+cat diagnostics/relational_a100_2v4_compiled_20261220_v2/comparison.json
 ```
 
 All outputs retain `authorizes_training=false` and `production_submission=false`.
@@ -158,3 +169,10 @@ benchmark/source-manifest metadata links and cost fields for job 22230452.
 The estimator reproduces its old 29.81389-day allocation at the historical
 training bound. Remote source bytes and current environment are reauthenticated
 by submission/allocated-worker gates; this local check does not certify them.
+
+After the import correction, **24 focused tests passed** in 15.14 seconds.
+Real Python subprocesses reproduce current-directory shadowing with the old
+probe, select the frozen package with the correction, and retain a deliberate
+frozen source-closure rejection and its failure evidence. Existing source,
+preflight ordering, unknown-intent, frozen-help and shell checks also pass.
+This correction changes source selection during preflight only.

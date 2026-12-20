@@ -76,11 +76,25 @@ def freeze(identity,output):
     return record
 
 
+def runtime_probe_script(identity):
+    script=S.environment_probe()
+    replacements=(
+        # Python -c puts the current checkout ahead of PYTHONPATH. Select the
+        # authenticated archive before any Torch or project import; keep the
+        # real worker source-closure guard below fully enabled.
+        ('import json,sys\n','import json,sys\nsys.path.insert(0,'+repr(str(identity['source']))+')\n'),
+        ('from part_ev_relational_template.protocol import runtime_environment',
+         'from part_ev_relational_template_sporc.protocol import runtime_environment,load_launch\nload_launch('+repr(str(identity['campaign']))+',worker=True)'),
+        ('cuda=torch.version.cuda,compiler_modules=modules',
+         'cuda=torch.version.cuda,nccl=torch.distributed.is_nccl_available(),compiler_modules=modules'))
+    for old,new in replacements:
+        P.require(script.count(old)==1,'Expected exact metadata-only runtime probe')
+        script=script.replace(old,new,1)
+    return script
+
+
 def runtime_probe(identity,output,env):
-    script=S.environment_probe().replace('from part_ev_relational_template.protocol import runtime_environment',
-        'from part_ev_relational_template_sporc.protocol import runtime_environment,load_launch\nload_launch('+repr(str(identity['campaign']))+',worker=True)')
-    script=script.replace('cuda=torch.version.cuda,compiler_modules=modules',
-        'cuda=torch.version.cuda,nccl=torch.distributed.is_nccl_available(),compiler_modules=modules')
+    script=runtime_probe_script(identity)
     try:return json.loads(L.command([identity['launch']['python'],'-B','-c',script],env=env))
     except (subprocess.TimeoutExpired,RuntimeError,ValueError) as error:
         def decoded(value):return value.decode(errors='replace') if isinstance(value,bytes) else value or ''

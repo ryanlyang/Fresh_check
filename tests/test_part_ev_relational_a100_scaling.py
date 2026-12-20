@@ -170,6 +170,55 @@ def test_failed_preflight_or_unknown_ack_never_retries_or_dispatches(archived,mo
         assert r['before_submission'] and r['last_stage']=='import_torch' and r['timeout_seconds']==180
 
 
+@pytest.fixture
+def import_boundary(tmp_path,monkeypatch):
+    """Real Python -c resolution with conflicting live/frozen project packages."""
+    live=tmp_path/'live_checkout';campaign=tmp_path/'archived_campaign';source=campaign/'source'
+    out=tmp_path/'probe';out.mkdir()
+    for root in (live,source):
+        package=root/'part_ev_relational_template_sporc';package.mkdir(parents=True)
+        (package/'__init__.py').write_text('')
+    (live/'part_ev_relational_template_sporc/protocol.py').write_text(
+        'def load_launch(*args,**kwargs):\n'
+        '    raise ValueError("Worker imported live checkout instead of frozen source")\n'
+        'def runtime_environment():return {"origin":"live"}\n')
+    (source/'part_ev_relational_template_sporc/protocol.py').write_text(
+        'from pathlib import Path\nimport os\n'
+        'def load_launch(output,*,worker=False):\n'
+        '    assert worker is True\n'
+        '    if Path(__file__).resolve().parents[1]!=Path(output)/"source":\n'
+        '        raise ValueError("Worker imported live checkout instead of frozen source")\n'
+        '    if os.environ.get("REJECT_FROZEN_FIXTURE"):\n'
+        '        raise ValueError("Frozen source closure rejection sentinel")\n'
+        'def runtime_environment():return {"origin":str(Path(__file__).resolve())}\n')
+    env=os.environ.copy();env.update(PYTHONPATH=str(source),PYTHONDONTWRITEBYTECODE='1',PYTHONNOUSERSITE='1')
+    env.pop('REJECT_FROZEN_FIXTURE',None)
+    monkeypatch.chdir(live)
+    return dict(campaign=campaign,source=source,launch={'python':sys.executable}),out,env
+
+
+def test_runtime_probe_reproduces_cwd_shadowing_and_selects_frozen_imports(import_boundary):
+    identity,out,env=import_boundary
+    script=S.runtime_probe_script(identity)
+    prefix='sys.path.insert(0,'+repr(str(identity['source']))+')\n'
+    assert script.index(prefix)<script.index('import torch')
+    old=subprocess.run([sys.executable,'-B','-c',script.replace(prefix,'',1)],env=env,capture_output=True,text=True)
+    assert old.returncode!=0 and 'Worker imported live checkout instead of frozen source' in old.stderr
+    result=S.runtime_probe(identity,out,env)
+    assert result['environment']['origin']==str((identity['source']/'part_ev_relational_template_sporc/protocol.py').resolve())
+    assert result['compiler_modules']=={'compile_fx':True,'backend_registry':True}
+    assert not (out/'preflight_runtime_failure.json').exists()
+
+
+def test_runtime_probe_keeps_frozen_source_guard_and_failure_evidence(import_boundary):
+    identity,out,env=import_boundary;env['REJECT_FROZEN_FIXTURE']='1'
+    with pytest.raises(RuntimeError,match='preflight failed before sbatch'):S.runtime_probe(identity,out,env)
+    failure=json.loads((out/'preflight_runtime_failure.json').read_text())
+    assert failure['before_submission'] and not failure['authorizes_training']
+    assert failure['last_stage']=='import_runtime_metadata'
+    assert 'Frozen source closure rejection sentinel' in failure['stderr_tail']
+
+
 def rows(world,anchor):
     result=gh_rows(world)
     gpu=dict(name='A100 labelled controller fixture',capability=[8,0],memory=40*2**30,driver='fixture',torch='fixture')
