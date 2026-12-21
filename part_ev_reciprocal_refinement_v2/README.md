@@ -86,7 +86,7 @@ preparation step fails.
 set -eu
 cd /home/ryreu/atlas/Fresh_check
 PY=/home/ryreu/miniconda3/envs/part_ev_screen_sporc/bin/python
-D="$PWD/diagnostics/reciprocal_v2_eta00625_20261221_v1"
+D="$PWD/diagnostics/reciprocal_v2_eta00625_20261221_v2"
 
 "$PY" -B scripts/prepare_part_ev_reciprocal_v2_diagnostic.py \
   --campaign "$PWD/checkpoints/part_ev_reciprocal_refinement_sporc/reciprocal_s101_v1" \
@@ -104,22 +104,40 @@ When complete, inspect stdout/stderr and `results/report.json`. A numerical
 failure can coexist with a successful Slurm exit because collection completed;
 the final stdout line explicitly identifies `diagnostic_passed` and failed
 sections. An exception writes `results/error.json` when possible and exits
-nonzero. Preserve all previous diagnostic directories and the original v1 run.
+nonzero. Authenticated remote-preflight failures before model execution write
+`preflight_error.json` in the diagnostic root. Preserve all previous diagnostic
+directories and the original v1 run.
+
+Job 22239924 failed before model checks because the original diagnostic applied
+the artifact no-symlink rule to Conda's interpreter alias. The correction resolves
+both the running and recorded executable names strictly and requires the same
+existing regular file. Source, metadata and output paths remain symlink-free;
+all environment, GPU, precision and numerical checks stay unchanged. Preparation
+also checks interpreter identity before creating the diagnostic directory, so a
+different executable is rejected before GPU submission. The command above uses
+a fresh `_v2` diagnostic directory; it does not patch the failed
+`_v1` snapshot or change the v2 model initializer.
 
 ## Local verification
 
-Final verification on 2026-12-21:
+Verification after the interpreter/preflight correction on 2026-12-21:
 
 ```text
 pytest -q tests/test_part_ev_reciprocal_v2.py
-11 passed (99.84 s)
+15 passed, 1 skipped (99.24 s)
 ```
 
 These tests cover exact v1/v2 parameter differences, unchanged v1/control/RNG,
 analytic scaled parameter/input gradients, all three real gradient fixtures,
 independent full-program derivatives, malformed/nonfinite evidence, complete
 additive snapshots, missing dependencies despite consistent hashes, overwrite
-rejection and a complete frozen-worker run outside the checkout.
+rejection and a complete frozen-worker run outside the checkout. The correction
+also tests canonical interpreter identity, rejection of different/missing/relative
+executables, preparation failure before output creation, and an authenticated
+preflight failure record that is never overwritten and cannot authorize training.
+Real symlink creation was skipped because this Windows session lacks permission;
+a separate simulated OS-alias test passed while retaining the strict artifact
+symlink prohibition. Actual Conda alias handling on SPORC remains a remote check.
 
 The **software tests** pass. The separate numerical outcome is not an all-pass:
 CPU half emulation passed all 16 forward fixtures, all three gradient fixtures

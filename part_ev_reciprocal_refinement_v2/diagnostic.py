@@ -31,18 +31,29 @@ def run(output,device_name):
     from part_ev_reciprocal_refinement import model as B,packets as Q,force_bank as FB
     torch.set_num_threads(2);device=torch.device(device_name)
     gpu=None
-    if device.type=='cuda':
-        if platform.system()!='Linux' or platform.machine()!='x86_64' or not torch.cuda.is_available() or torch.cuda.device_count()!=1:raise ValueError('One visible A100 on SPORC Linux x86_64 required')
-        torch.cuda.set_device(0)
-        if 'A100' not in torch.cuda.get_device_name() or torch.cuda.get_device_capability()!=(8,0):raise ValueError('Actual A100 required')
-        if P.plain(sys.executable)!=P.plain(launch['python']):raise ValueError('Use original existing interpreter')
-        if os.environ.get('SLURM_JOB_PARTITION')!='tier3' or not os.environ.get('SLURM_JOB_ID','').isdigit():raise ValueError('Owned tier3 diagnostic allocation required')
-        from part_ev_reciprocal_refinement_sporc.protocol import runtime_environment
-        if runtime_environment()!=prepared['environment']:raise ValueError('Original installed environment changed')
-        drivers=set(subprocess.check_output(['nvidia-smi','--query-gpu=driver_version','--format=csv,noheader'],text=True).strip().splitlines())
-        if len(drivers)!=1:raise ValueError('One driver identity required')
-        gpu=dict(name=torch.cuda.get_device_name(),capability=list(torch.cuda.get_device_capability()),
-            total_memory=torch.cuda.get_device_properties(0).total_memory,driver=next(iter(drivers)))
+    try:
+        if device.type=='cuda':
+            if platform.system()!='Linux' or platform.machine()!='x86_64' or not torch.cuda.is_available() or torch.cuda.device_count()!=1:raise ValueError('One visible A100 on SPORC Linux x86_64 required')
+            torch.cuda.set_device(0)
+            if 'A100' not in torch.cuda.get_device_name() or torch.cuda.get_device_capability()!=(8,0):raise ValueError('Actual A100 required')
+            if not P.same_interpreter(sys.executable,launch['python']):raise ValueError('Use original existing interpreter')
+            if os.environ.get('SLURM_JOB_PARTITION')!='tier3' or not os.environ.get('SLURM_JOB_ID','').isdigit():raise ValueError('Owned tier3 diagnostic allocation required')
+            from part_ev_reciprocal_refinement_sporc.protocol import runtime_environment
+            if runtime_environment()!=prepared['environment']:raise ValueError('Original installed environment changed')
+            drivers=set(subprocess.check_output(['nvidia-smi','--query-gpu=driver_version','--format=csv,noheader'],text=True).strip().splitlines())
+            if len(drivers)!=1:raise ValueError('One driver identity required')
+            gpu=dict(name=torch.cuda.get_device_name(),capability=list(torch.cuda.get_device_capability()),
+                total_memory=torch.cuda.get_device_properties(0).total_memory,driver=next(iter(drivers)))
+    except Exception as error:
+        # Source/request authentication has already passed. Record only in the
+        # owned diagnostic root, before results exist; never overwrite a prior
+        # attempt or credit this record as numerical or production admission.
+        path=output/'preflight_error.json'
+        if not (output/'results').exists() and not path.exists():
+            P.write(path,dict(schema=REPORT_SCHEMA,stage='remote_preflight',complete=False,diagnostic_passed=False,
+                authorizes_training=False,source_sha256=request['source_sha256'],request_sha256=request['content_hash'],
+                job_id=os.environ.get('SLURM_JOB_ID'),error=type(error).__name__+': '+str(error)))
+        raise
     torch.backends.cuda.matmul.allow_tf32=False;torch.backends.cudnn.allow_tf32=False;torch.backends.cudnn.benchmark=False
     if not torch.backends.cuda.matmul.allow_fp16_reduced_precision_reduction:raise ValueError('Original FP16 reduction policy required')
     results=output/'results';results.mkdir(exist_ok=False)

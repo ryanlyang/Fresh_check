@@ -18,6 +18,7 @@ def prepare(campaign,output):
     launch=P.checked(campaign/'launch.json');prepared=P.checked(campaign/'campaign.json');base=P.read(campaign/'source_manifest.json')
     P.validate_base(launch,prepared,base)
     if launch.get('output')!=str(campaign) or P.inventory(campaign/'source')!=base:raise ValueError('Original v1 snapshot changed')
+    if not P.same_interpreter(sys.executable,launch['python']):raise ValueError('Run preparation with the original existing interpreter')
     names={p.relative_to(ROOT).as_posix() for p in (ROOT/'part_ev_reciprocal_refinement_v2').glob('*.py')}
     names|={'part_ev_reciprocal_refinement_v2/README.md','scripts/run_part_ev_reciprocal_v2_diagnostic.py','scripts/prepare_part_ev_reciprocal_v2_diagnostic.py'}
     if names&set(base):raise ValueError('V2 must be an additive namespace; refusing to overwrite base source')

@@ -33,6 +33,19 @@ def plain(path):
     if any(x.is_symlink() for x in (p,*p.parents)):raise ValueError('Symlink path forbidden')
     return p.resolve()
 
+def interpreter_file(path):
+    """Conda executable aliases are allowed; artifact paths still use plain()."""
+    p=Path(path)
+    if not p.is_absolute():raise ValueError('Absolute recorded interpreter required')
+    resolved=p.resolve(strict=True)
+    if not resolved.is_file():raise ValueError('Existing interpreter file required')
+    return resolved
+
+def same_interpreter(actual,recorded):
+    # Resolve both authorized names; never accept another interpreter merely
+    # because it has the same basename or reports a matching Python version.
+    return interpreter_file(actual)==interpreter_file(recorded)
+
 def owned(root,relative):
     p=PurePosixPath(relative)
     if not relative or p.is_absolute() or '..' in p.parts or any(c in relative for c in ('\\',':','\n')):raise ValueError('Noncanonical diagnostic path')

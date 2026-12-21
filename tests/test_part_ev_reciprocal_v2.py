@@ -66,6 +66,38 @@ def test_unqualified_empty_or_false_comparison_cannot_pass():
     assert not all_checks({'a':{'passed':False},'b':{'passed':True}})
     assert all_checks({'a':{'passed':True},'b':[{'passed':True}]})
 
+def test_conda_interpreter_alias_is_allowed_but_artifact_symlinks_stay_forbidden(tmp_path):
+    binary=tmp_path/'python3.10';binary.write_bytes(b'executable identity fixture only')
+    alias=tmp_path/'python'
+    try:alias.symlink_to(binary.name)
+    except OSError as error:pytest.skip('Local OS cannot create test symlinks: '+str(error))
+    assert P.same_interpreter(alias,binary) and P.same_interpreter(binary,alias)
+    assert P.interpreter_file(alias)==binary.resolve()
+    with pytest.raises(ValueError,match='Symlink path forbidden'):P.plain(alias)
+    with pytest.raises(ValueError,match='Source symlink forbidden'):P.inventory(tmp_path)
+
+def test_other_missing_relative_or_directory_interpreter_is_rejected(tmp_path):
+    a=tmp_path/'a';b=tmp_path/'b';a.write_bytes(b'one');b.write_bytes(b'two')
+    assert not P.same_interpreter(a,b)
+    with pytest.raises(ValueError,match='Absolute recorded'):P.interpreter_file('relative/python')
+    with pytest.raises(ValueError,match='Existing interpreter file'):P.interpreter_file(tmp_path)
+    with pytest.raises(FileNotFoundError):P.interpreter_file(tmp_path/'missing')
+
+def test_alias_identity_contract_without_os_symlink_privileges(tmp_path,monkeypatch):
+    # Windows CI may forbid real symlink creation. Simulate only the OS path
+    # interface for one alias; exercise the same identity and strict-artifact
+    # functions, using an actual regular canonical target.
+    binary=tmp_path/'python3.10';binary.write_bytes(b'identity fixture')
+    alias=tmp_path/'python';original_resolve=Path.resolve;original_link=Path.is_symlink
+    calls=[]
+    def resolve(path,strict=False):
+        if path==alias:calls.append(strict);return original_resolve(binary,strict=strict)
+        return original_resolve(path,strict=strict)
+    monkeypatch.setattr(Path,'resolve',resolve)
+    monkeypatch.setattr(Path,'is_symlink',lambda path:path==alias or original_link(path))
+    assert P.same_interpreter(alias,binary) and calls==[True]
+    with pytest.raises(ValueError,match='Symlink path forbidden'):P.plain(alias)
+
 def test_nonfinite_scaled_evidence_stays_a_failed_check_and_is_not_hidden():
     raw,_=V.gradient_case(3,618,torch.device('cpu'))
     raw['roles']['fp16']['fp16_probe']['scaled_input_gradient'].fill_(float('inf'))
@@ -106,6 +138,30 @@ def test_missing_overlay_dependency_is_rejected_even_with_consistent_hashes(tmp_
     (output/'source_manifest.json').unlink();P.write(output/'source_manifest.json',manifest)
     request.pop('content_hash');(output/'request.json').unlink();P.write(output/'request.json',P.sealed(request))
     with pytest.raises(ValueError,match='Complete v2 overlay'):P.load(output)
+
+def test_preparation_rejects_different_interpreter_before_creating_output(tmp_path):
+    campaign,_=fixture_campaign(tmp_path);other=tmp_path/'different_python';other.write_bytes(b'not executed')
+    launch=P.checked(campaign/'launch.json');launch['python']=str(other);launch.pop('content_hash');launch=P.sealed(launch)
+    prepared=P.checked(campaign/'campaign.json');prepared.pop('content_hash');prepared['launch_sha256']=launch['content_hash']
+    (campaign/'launch.json').unlink();P.write(campaign/'launch.json',launch)
+    (campaign/'campaign.json').unlink();P.write(campaign/'campaign.json',P.sealed(prepared))
+    output=tmp_path/'never_created'
+    with pytest.raises(ValueError,match='original existing interpreter'):prepare(campaign,output)
+    assert not output.exists()
+
+def test_preflight_failure_has_owned_record_and_does_not_start_results(tmp_path):
+    if torch.cuda.is_available():pytest.skip('This check exercises the local CPU/no-A100 preflight rejection')
+    campaign,manifest=fixture_campaign(tmp_path);output=tmp_path/'v2';prepare(campaign,output)
+    command=[sys.executable,'-B',str(output/'source/scripts/run_part_ev_reciprocal_v2_diagnostic.py'),'--output',str(output)]
+    failed=subprocess.run(command,cwd=tmp_path,capture_output=True,text=True,timeout=60)
+    assert failed.returncode!=0
+    record=P.read(output/'preflight_error.json')
+    assert record['stage']=='remote_preflight' and record['complete'] is False and record['authorizes_training'] is False
+    assert 'A100' in record['error'] and not (output/'results').exists()
+    identity=P.sha(output/'preflight_error.json')
+    again=subprocess.run(command,cwd=tmp_path,capture_output=True,text=True,timeout=60)
+    assert again.returncode!=0 and P.sha(output/'preflight_error.json')==identity
+    assert P.inventory(campaign/'source')==manifest
 
 def test_full_frozen_worker_collects_all_gates_and_never_authorizes_training(tmp_path):
     campaign,manifest=fixture_campaign(tmp_path);output=tmp_path/'v2';prepare(campaign,output)
