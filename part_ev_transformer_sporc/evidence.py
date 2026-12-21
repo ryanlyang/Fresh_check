@@ -1,5 +1,6 @@
 """CPU reconstruction of source and distributed proofs before any production."""
 from pathlib import Path
+from contextlib import contextmanager
 import math
 import torch
 from .context import context
@@ -148,18 +149,32 @@ def validate_precision_pool(rows,spec,local,*,ctx=None):
     probe_options=dict(fp16_probe_loss_scale=ctx.C.AMP_GRADIENT_POLICY['fp16_probe_loss_scale']) if ctx.C.METHOD=='mixed_orthogonal' else {}
     ctx.source('evidence').validate_active(amp,spec,local,actual=False,**probe_options)
 
-def validate_checks(checks,spec,*,packet_root=None,job_id=None,gpu=None):
-    require(set(checks)==CHECKS,'Every substantive local/distributed/software gate required')
-    ctx=context();root=Path(packet_root);ranks(checks['independent'])
-    for proof in checks['independent']:
+@contextmanager
+def audit_context(label):
+    try:yield
+    except Exception as error:
+        raise ValueError(label+': '+type(error).__name__+': '+str(error)) from error
+
+
+def validate_independent(rows,spec,*,packet_root=None,job_id=None,gpu=None):
+    """Same CPU reconstruction before long timing and again at final admission."""
+    ctx=context();root=Path(packet_root);ranks(rows)
+    for proof in rows:
         require(proof['gpu']==gpu and proof['job_id']==job_id and proof['world_size']==2 and proof['source_package']==ctx.C.SOURCE_PACKAGE,'Independent rank/device/job source binding')
         require(proof['root']==f"probes/local_rank{proof['rank']}",'Isolated rank proof roots')
-        local=ctx.protocol.owned(root,proof['root']);rows=proof['checks']
-        require(set(rows)=={'math','active_fp32','active_amp','execution','failures'},'Complete native source proof inventory')
-        M.validate_math(rows['math'],packet_root=local)
-        validate_precision_pool(rows,spec,local,ctx=ctx)
-        M.validate_execution(rows['execution'],spec,local,actual=True)
-        M.validate_failures(rows['failures'],local)
+        local=ctx.protocol.owned(root,proof['root']);checks=proof['checks']
+        require(set(checks)=={'math','active_fp32','active_amp','execution','failures'},'Complete native source proof inventory')
+        label=ctx.C.METHOD+'/independent/rank'+str(proof['rank'])
+        with audit_context(label+'/math'):M.validate_math(checks['math'],packet_root=local)
+        with audit_context(label+'/precision_pool'):validate_precision_pool(checks,spec,local,ctx=ctx)
+        with audit_context(label+'/execution'):M.validate_execution(checks['execution'],spec,local,actual=True)
+        with audit_context(label+'/failures'):M.validate_failures(checks['failures'],local)
+
+
+def validate_checks(checks,spec,*,packet_root=None,job_id=None,gpu=None):
+    require(set(checks)==CHECKS,'Every substantive local/distributed/software gate required')
+    ctx=context();root=Path(packet_root)
+    validate_independent(checks['independent'],spec,packet_root=root,job_id=job_id,gpu=gpu)
     validate_gradients(checks['gradients'],spec,root);validate_normalization(checks['normalization'],root)
     ranks(checks['failures'])
     for proof in checks['failures']:

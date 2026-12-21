@@ -332,3 +332,19 @@ unchanged original comparisons successfully. The full CPU worker retained
 811.19MiB, completed all original stages and still reported the original 30 core
 failures with `diagnostic_passed=false`. None of these CPU checks is actual
 A100 admission. No job was submitted, environment modified or test data opened.
+
+## Later sparse, mixed and axial retries
+
+Jobs 22239878, 22239902 and 22239869 reached substantially later stages than
+their original failures. The [three-retry audit report](AUDIT_FAILURES_20261221.md)
+records sparse's physical-geometry reconstruction mismatch, mixed's control-arm
+deadline and axial's OrderedDict/plain-dict comparison. Axial's mapping boundary
+is corrected without changing tensor equality; independent proofs now reconstruct
+before long timing and again at final admission. The user explicitly approved
+four hours for a fresh mixed SPORC benchmark, with the original shutdown reserve
+and fixed work. A later read-only replay of mixed's saved packets confirmed
+the same geometry failure at N=128/seed4291 and ratio2.008375482; the new time
+budget alone cannot clear it. Sparse and mixed geometry gates remain failed,
+unchanged and unwaived.
+These outcomes supersede earlier pending-status descriptions only where actual
+new evidence exists; they do not establish classification gains or full admission.

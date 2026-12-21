@@ -10,7 +10,7 @@ modified. No jobs were submitted during this work.
 | --- | ---: | ---: |
 | [Measurement axial](../part_ev_measurement_axial_sporc/README.md) | 2,539,618 | 06:00:00 |
 | [Competitive sparse code](../part_ev_sparse_code_sporc/README.md) | 2,327,478 | 03:00:00 |
-| [Mixed orthogonal](../part_ev_mixed_orthogonal_sporc/README.md) | 2,298,006 | 02:30:00 |
+| [Mixed orthogonal](../part_ev_mixed_orthogonal_sporc/README.md) | 2,298,006 | 04:00:00 |
 | [Reciprocal refinement](../part_ev_reciprocal_refinement_sporc/README.md) | 1,238,324 | 02:15:00 |
 
 The allocations use SPORC `tier3`, two same-node A100s, eight CPUs and 128 GiB
@@ -18,9 +18,11 @@ host memory. One process owns each GPU. The existing interpreter is
 `/home/ryreu/miniconda3/envs/part_ev_screen_sporc/bin/python`; nothing installs or
 changes that environment. Account/QoS, GPU type/capacity, actual environment,
 source, storage and live scheduler limits are checked on SPORC. The benchmark
-requests preserve the earlier choices except for axial: actual job 22237138
+requests preserve the earlier choices except for axial and mixed: actual job 22237138
 exhausted its evidence budget, so its next independent benchmark requests six
-hours. Sparse still uses three hours even though its original config says 135
+hours. Mixed job 22239902 exhausted its work deadline during control timing;
+the user approved a four-hour SPORC retry on 2026-12-21. Native/Tigris defaults
+remain unchanged. Sparse still uses three hours even though its original config says 135
 minutes. No original config was changed. Fifteen minutes are reserved for orderly
 shutdown; an unfinished benchmark fails admission instead of shortening its work.
 
@@ -180,6 +182,15 @@ the progress file is diagnostic only and cannot replace `benchmark.json`.
 The [subsequent GPU diagnostic findings](DIAGNOSTIC_FINDINGS_20261221.md)
 document the mixed qualification correction, exact binding of the shared
 FP32/AMP evidence pool, and reciprocal's still-blocking forward-force errors.
+The [later three-retry audit findings](AUDIT_FAILURES_20261221.md) distinguish
+sparse's saved-A100-versus-CPU physical geometry mismatch, axial's mapping-type
+boundary and mixed's insufficient 2.5-hour benchmark budget. The shared
+benchmark now reconstructs its complete independent rank proofs before long
+timing and repeats that reconstruction at final admission. Error labels retain
+the method/rank/check context. The original numerical gates and production
+requirements remain. The approved mixed resource change applies only to fresh
+SPORC requests; a geometry-policy revision for sparse and mixed remains unapproved and
+unimplemented. Failed campaigns are never patched or reclassified.
 
 Initial local verification completed on 2026-12-20: **47 distinct checks passed** across
 two final invocations, with no remaining local failures:

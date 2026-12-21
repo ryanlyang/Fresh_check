@@ -518,6 +518,13 @@ def run(output,spec,launch,device,rank,world,gpu):
         stage('independent')
         checks=raw['checks'];checks['independent']=R.gather(V.independent(device,rank,world,R,
             output=output,spec=spec,gpu=gpu,job_id=raw['job_id']),world)
+        # Reconstruct the saved independent proofs on CPU before thousands of
+        # disposable timing updates. Final admission repeats the same audit;
+        # an early pass never substitutes for it or authorizes production.
+        stage('independent_reconstruction')
+        from .evidence import validate_independent
+        R.all_call(lambda:validate_independent(checks['independent'],spec,packet_root=output,
+            job_id=raw['job_id'],gpu=gpu),world)
         stage('gradients')
         checks['gradients']=R.gather(V.gradients(ctx,device,rank,world,output=output),world)
         stage('normalization')

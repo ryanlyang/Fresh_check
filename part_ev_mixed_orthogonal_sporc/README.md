@@ -6,9 +6,19 @@ Read the [shared execution and admission contract](../part_ev_transformer_sporc/
 and [original scientific plan](../part_ev_state_compare/MIXED_ORTHOGONAL_INTERACTION_ATTENTION_PLAN.md).
 This port has 2,298,006 candidate parameters. It requests
 two same-node A100s, eight CPUs and 128 GiB host memory in SPORC `tier3`.
-The benchmark walltime is 150 minutes; production uses the
+The benchmark walltime is 240 minutes (4 hours), with 13,500 seconds of internal
+work and the unchanged 900-second shutdown reserve. The user approved this
+SPORC-only correction after job 22239902 exhausted the old work budget during
+control timing. Both complete timing arms and every gate remain. Production uses the
 complete benchmark-derived request with the 1.30 margin and shutdown reserve,
 without an arbitrary cap or automatic splitting.
+
+A read-only replay of job 22239902's saved packets also confirms the same
+N=128/seed4291 physical-geometry CPU reconstruction failure as sparse (ratio
+2.008375482 of the original bound). The four-hour request fixes its time budget
+only. The [audit findings](../part_ev_transformer_sporc/AUDIT_FAILURES_20261221.md)
+record this remaining numerical blocker; do not requeue a full benchmark until
+that verification-policy question is resolved. No geometry bound was changed.
 
 The [2026-12-21 diagnostic findings](../part_ev_transformer_sporc/DIAGNOSTIC_FINDINGS_20261221.md)
 introduce the prospective SPORC-only qualification policy
@@ -35,7 +45,7 @@ ambiguous. No independent test files are used.
 
 ```bash
 cd /home/ryreu/atlas/Fresh_check
-SPORC_RUN="$PWD/checkpoints/part_ev_mixed_orthogonal_sporc/mixed_s101_v2"
+SPORC_RUN="$PWD/checkpoints/part_ev_mixed_orthogonal_sporc/mixed_s101_v3"
 
 # Read-only plan; no submission.
 bash sbatch/submit_part_ev_mixed_orthogonal_sporc.sh --mode plan --output "$SPORC_RUN"

@@ -23,8 +23,10 @@ def configure(method,namespace):
     # Axial job 22237138 exhausted the old 165-minute evidence budget after
     # finishing candidate timing and only 1000/4200 control attempts. Allow
     # six hours prospectively, preserving every proof/window and the reserve.
-    # Other per-setup benchmark requests remain as previously authorized.
-    minutes['benchmark']={'measurement_axial':360,'sparse_code':180,'mixed_orthogonal':150,'reciprocal_refinement':135}[method]
+    # Mixed job 22239902 stopped during control timing. The user explicitly
+    # approved a four-hour SPORC retry on 2026-12-21; keep both full timing arms
+    # and the same shutdown reserve. Native/Tigris defaults remain unchanged.
+    minutes['benchmark']={'measurement_axial':360,'sparse_code':180,'mixed_orthogonal':240,'reciprocal_refinement':135}[method]
     platform=dict(machine='x86_64',partition='tier3',gpu='a100',gpus=2,local_batch=256,workers=1,
         threads=2,cpus=8,memory_gib=128,batchnorm='native_SyncBatchNorm_same_declared_padded_or_valid_pair_population',
         python='/home/ryreu/miniconda3/envs/part_ev_screen_sporc/bin/python')

@@ -23,6 +23,7 @@ SOURCE_FILES=tuple(sorted(set(context().source('protocol').SOURCE_FILES)|{
     'sbatch/run_'+PACKAGE+'.sh','sbatch/submit_'+PACKAGE+'.sh',PACKAGE+'/README.md',
     'part_ev_transformer_sporc/README.md','part_ev_transformer_sporc/FAILURE_DIAGNOSIS_20261220.md',
     'part_ev_transformer_sporc/DIAGNOSTIC_FINDINGS_20261221.md',
+    'part_ev_transformer_sporc/AUDIT_FAILURES_20261221.md',
     'scripts/diagnose_part_ev_transformer_sporc_precision.py','scripts/diagnose_part_ev_reciprocal_force_precision.py',
     'part_ev_state_compare/'+PLAN}))
 

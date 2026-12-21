@@ -10,6 +10,15 @@ The benchmark walltime is 180 minutes; production uses the
 complete benchmark-derived request with the 1.30 margin and shutdown reserve,
 without an arbitrary cap or automatic splitting.
 
+Retry 22239878 completed both timing arms but remains blocked by the native
+physical-geometry CPU reconstruction gate at N=128/seed4291. This is a saved
+A100-versus-CPU FP32 feature discrepancy, before coding-module reconstruction;
+the [audit findings](../part_ev_transformer_sporc/AUDIT_FAILURES_20261221.md)
+record the exact pair and unchanged failing bound. Improved diagnostics and
+earlier reconstruction do not fix or waive this gate. A geometry-policy change
+is neither approved nor implemented; another unchanged benchmark cannot resolve
+the demonstrated mismatch by itself.
+
 The software is implemented for benchmark queueing. Actual A100 admission and
 classification improvement remain unproved. Fresh seed 101, Ranger/LR,
 global 512 = 256 x 2, CE only, 1M attempted updates and 50 validation checks

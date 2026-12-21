@@ -183,7 +183,9 @@ def validate_active(row,spec,root,*,actual=True):
     require(all(units==expected_units for units in observed_active.values()),'All observed precision roles retain active weight/message paths')
     if row['amp']:
         shared=Q.load(root,row['shared_state']);float_model=build_model(trim=False).eval()
-        compare(float_model.state_dict(),shared['state'],exact=True)
+        # Numerical packets use weights()'s plain mapping. Canonicalize the
+        # live OrderedDict at this boundary; tensor bytes/keys stay exact.
+        compare(dict(float_model.state_dict()),shared['state'],exact=True)
         expected=[(n,seed) for seed in AMP_GRADIENT_POLICY['forward_seeds'] for n in AMP_GRADIENT_POLICY['forward_lengths']]
         require(len(row['forward_cases'])==len(expected),'All forward AMP cases')
         for ref,case in zip(row['forward_cases'],expected):

@@ -44,11 +44,23 @@ def validate_math(row,*,small=False,packet_root=None):
         require((c['rtol'],c['atol'])==((1e-8,1e-10) if name=='logits' else (1e-7,1e-9)) and 0<=c['maximum_tolerance_ratio']<=1,'Frozen mathematical limits')
     reconstruct(row['core'],packet_root)
 
-def validate_geometry(vectors,raw):
+def validate_geometry(vectors,raw,*,context=''):
     from . import oracle as O
     v=vectors.float();expected=O.geometry(v)
     require(raw.shape==expected.shape and raw.dtype==torch.float32 and bool(raw.isfinite().all()),'Native physical feature shape/dtype/domain')
-    Q.close(raw[:,:3],expected[:,:3],rtol=2e-5,atol=2e-6)
+    try:Q.close(raw[:,:3],expected[:,:3],rtol=2e-5,atol=2e-6)
+    except ValueError as error:
+        # Retain the original gate and identify the physical operand that
+        # failed; CUDA/distributed wrappers otherwise erase this call site.
+        delta=(raw[:,:3].double()-expected[:,:3].double()).abs()
+        ratios=delta/(2e-6+2e-5*expected[:,:3].double().abs())
+        flat=int(ratios.argmax());pairs=ratios.shape[-1]
+        jet=flat//(3*pairs);feature=(flat//pairs)%3;pair=flat%pairs
+        i,j=torch.tril_indices(v.shape[-1],v.shape[-1])
+        name=('log_kt','log_z','log_delta')[feature]
+        raise ValueError(f'Physical geometry {context} feature={name} jet={jet} pair=({int(i[pair])},{int(j[pair])}) '
+            f'ratio={float(ratios[jet,feature,pair])} max_abs_error={float(delta.max())} '
+            f'actual={float(raw[jet,feature,pair])} oracle_fp32={float(expected[jet,feature,pair])}') from error
     # Energy-minus-momentum cancellation is checked in its own FP32 arithmetic
     # domain, not by replacing the learned inputs with recomputed FP64 geometry.
     # Eight eps times sum-of-squares bounds the input additions, four squares,
@@ -86,7 +98,7 @@ def validate_active(row,spec,root,*,actual=True):
             validate_probe_scale(r,expected_names)
         case=f'n={n} seed={seed}'
         compare(r['inputs'],values(fixtures.batch(2,n,seed=seed),torch.device('cpu')),exact=True)
-        validate_geometry(r['inputs'][2],r['geometry'])
+        validate_geometry(r['inputs'][2],r['geometry'],context=case)
         model=nonzero_clone(build_model(trim=False,checkpointed=False),seed).double().eval()
         params={name:p.detach().clone().requires_grad_() for name,p in model.named_parameters()};params.update(dict(model.named_buffers()))
         x=r['inputs'];expected,codes=O.full(x[1].double(),x[3][:,0],params,r['geometry'].double(),return_codes=True)
@@ -150,7 +162,7 @@ def validate_active(row,spec,root,*,actual=True):
         for ref,case in zip(row['forward_cases'],required):
             r=Q.load(root,ref);require((r['n'],r['seed'])==case,'Forward fixture identity')
             compare(r['inputs'],values(fixtures.batch(2,case[0],seed=case[1]),torch.device('cpu')),exact=True)
-            validate_geometry(r['inputs'][2],shared['geometries'][r['geometry_key']])
+            validate_geometry(r['inputs'][2],shared['geometries'][r['geometry_key']],context=f'forward n={case[0]} seed={case[1]}')
             with torch.no_grad():expected,_=O.full(r['inputs'][1].double(),r['inputs'][3][:,0],dict(model.state_dict()),shared['geometries'][r['geometry_key']].double())
             Q.close(r['outputs']['fp64'],expected,rtol=1e-8,atol=1e-10)
             Q.close(r['outputs']['fp32'].double(),expected,rtol=2e-5,atol=2e-6)

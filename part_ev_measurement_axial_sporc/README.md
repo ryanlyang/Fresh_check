@@ -12,6 +12,12 @@ remains required; six hours is not a measured guarantee of completion. Productio
 complete benchmark-derived request with the 1.30 margin and shutdown reserve,
 without an arbitrary cap or automatic splitting.
 
+Retry 22239869 completed both timing arms but failed the final precision-pool
+audit because its fresh OrderedDict model state was compared directly with the
+existing plain-dict numerical packet. The [audit correction](../part_ev_transformer_sporc/AUDIT_FAILURES_20261221.md)
+canonicalizes that mapping boundary while retaining exact keys/tensor bytes.
+Use a fresh snapshot; the old failed run remains unchanged.
+
 The software is implemented for benchmark queueing. Actual A100 admission and
 classification improvement remain unproved. Fresh seed 101, Ranger/LR,
 global 512 = 256 x 2, CE only, 1M attempted updates and 50 validation checks
@@ -28,7 +34,7 @@ ambiguous. No independent test files are used.
 
 ```bash
 cd /home/ryreu/atlas/Fresh_check
-SPORC_RUN="$PWD/checkpoints/part_ev_measurement_axial_sporc/axial_s101_v2"
+SPORC_RUN="$PWD/checkpoints/part_ev_measurement_axial_sporc/axial_s101_v3"
 
 # Read-only plan; no submission.
 bash sbatch/submit_part_ev_measurement_axial_sporc.sh --mode plan --output "$SPORC_RUN"
