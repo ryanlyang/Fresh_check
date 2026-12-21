@@ -68,7 +68,7 @@ def create(ctx):
                     rows.append(dict(steps=count,seconds=seconds,host=host,cpu_seconds_used=cpu,
                         allocated_after=torch.cuda.memory_allocated(device) if device.type=='cuda' else 0,
                         reserved_after=torch.cuda.memory_reserved(device) if device.type=='cuda' else 0))
-                    if rank==0:R.log('benchmark_window',method=cfg.method,completed=len(records),seconds=seconds)
+                    if rank==0:R.log('benchmark_window',method=cfg.method,arm=R.PROOF_ARM,phase=R.PROOF_PHASE,completed=len(records),seconds=seconds)
                     window_index+=1;count=0;window_start=time.monotonic();window_host=host
         R.synchronize(device,world)
         return dict(rank=rank,global_batch=512,local_batch=256,warmup=warmup,warmup_history=warm,
@@ -506,23 +506,45 @@ def run(output,spec,launch,device,rank,world,gpu):
         data_contents_sha256=spec['data_contents_sha256'],environment_sha256=P.digest(spec['environment']),parameters=COUNTS,
         runtime=dict(platform='sporc',resources=PLATFORM,world_size=2,global_batch=512,local_batch=256,gpu=gpu,
             tf32=False,cudnn_benchmark=False,nccl_environment={k:v for k,v in os.environ.items() if k.startswith(('NCCL_','TORCH_NCCL_'))}),models={},checks={})
+    def stage(name):
+        # Diagnostic only. A node loss may prevent publication of benchmark.json;
+        # this last stage survives without conferring any admission authority.
+        row=dict(schema=SCHEMA,authorizes_training=False,stage=name,job_id=raw['job_id'],
+            seconds=time.monotonic()-start,finished_checks=sorted(raw['checks']),finished_arms=sorted(raw['models']))
+        R.root_call(lambda:P.write(Path(output)/'benchmark_progress.json',P.hashed(row)),rank,world)
+        if rank==0:R.log('benchmark_stage',method=ctx.C.METHOD,phase=name,seconds=row['seconds'],
+            finished_checks=row['finished_checks'],finished_arms=row['finished_arms'])
     try:
+        stage('independent')
         checks=raw['checks'];checks['independent']=R.gather(V.independent(device,rank,world,R,
             output=output,spec=spec,gpu=gpu,job_id=raw['job_id']),world)
+        stage('gradients')
         checks['gradients']=R.gather(V.gradients(ctx,device,rank,world,output=output),world)
+        stage('normalization')
         checks['normalization']=R.gather(V.normalization(ctx,device,rank,world,output=output),world)
+        stage('failures')
         checks['failures']=R.gather(V.failures(ctx,device,rank,world,output=output),world)
+        stage('learning')
         base,model,opt,scaler,learned=V.learning(ctx,device,rank,world,output=output)
         checks['learning']=R.gather(learned,world)
+        stage('restart')
         checks['restart']=R.gather(V.continuation(ctx,base,model,opt,scaler,learned,device,rank,world,Path(output)/'probes/restart'),world)
         del base,model,opt,scaler;gc.collect();torch.cuda.empty_cache()
+        stage('stream_replay')
         checks['stream_replay']=R.gather(B.stream_replay(spec,device,rank,world),world)
+        stage('actual_model_continuation')
         checks['actual_model_continuation']=R.gather(real_boundary(ctx,spec,output,device,rank,world),world)
+        stage('profile')
         checks['profile']=R.gather(B.profile(device,rank,world),world)
+        stage('software')
         checks['software']=R.root_call(lambda:software_probe(ctx,output),rank,world)
         proof=dict(allocated=torch.cuda.max_memory_allocated(device),reserved=torch.cuda.max_memory_reserved(device))
-        for arm in COUNTS:raw['models'][arm]=B.run_arm(output,spec,arm,device,rank,world)
+        for arm in COUNTS:
+            stage('timing_'+arm)
+            raw['models'][arm]=B.run_arm(output,spec,arm,device,rank,world)
+        stage('metrics')
         checks['metrics']=R.root_call(lambda:metric_probe(ctx),rank,world)
+        stage('audit')
         raw['verification_memory']=R.gather(proof,world)
         raw['memory']=R.gather(dict(rank=rank,host=dict(memory(),sampled_process_tree_peak=sampler.peak,samples=sampler.samples)),world)
         raw['storage']=R.root_call(lambda:dict(probe_bytes=P.used_bytes(Path(output)/'probes'),source_bytes=P.used_bytes(Path(output)/'source')),rank,world)

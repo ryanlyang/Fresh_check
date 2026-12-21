@@ -72,19 +72,31 @@ def active(device,*,amp=False,packet_root=None,identity=None):
                 logits=model(*v);loss=(logits*torch.arange(1,11,device=device,dtype=torch.float64 if role=='fp64' else torch.float32)/10).sum()
             loss.backward();outputs[role]=logits.detach().cpu();grads[role]=gradients(model)
             samples[role]=observed['blocks'];input_gradients[role]=v[1].grad.detach().cpu()
-        Q.close(input_gradients['fp32'].double(),input_gradients['fp64'],rtol=2e-5,atol=2e-4)
-        numeric['fp32_vs_fp64']=Q.compare_gradients(grads['fp32'],grads['fp64'])
         for name,g in grads['fp64'].items():
             if float(g.norm())>1e-12:active_names.add(name)
-        if amp:
-            for role in ('fp32','fp64'):
-                Q.close(input_gradients['fp16'].double(),input_gradients[role].double(),rtol=.01,atol=.001,norm=True)
-                numeric['fp16_vs_'+role]=Q.compare_gradients(grads['fp16'],grads[role],amp=True)
-                for a,b in zip(outputs['fp16'],outputs[role]):Q.close(a.double(),b.double(),rtol=.002,atol=.002,norm=True)
         sample_ref=Q.save(packet_root,f'probes/math/operators_n{n}_s{seed}.pt',samples,limit=32*2**20) if packet_root is not None else samples
         row=dict(n=n,seed=seed,inputs=values(raw,torch.device('cpu')),geometry=geo.cpu(),outputs=outputs,gradients=grads,input_gradients=input_gradients,
                  operator_samples=sample_ref,numerical_diagnostics=numeric)
-        cases.append(Q.save(packet_root,f'probes/gradients/n{n}_s{seed}.pt',row,limit=48*2**20) if packet_root is not None else row)
+        path=f'probes/gradients/n{n}_s{seed}.pt';comparison=f'n={n} seed={seed} fp32_vs_fp64 input_features'
+        try:
+            Q.close(input_gradients['fp32'].double(),input_gradients['fp64'],rtol=2e-5,atol=2e-4)
+            comparison=f'n={n} seed={seed} fp32_vs_fp64'
+            numeric['fp32_vs_fp64']=Q.compare_gradients(grads['fp32'],grads['fp64'],context=comparison)
+            if amp:
+                for role in ('fp32','fp64'):
+                    comparison=f'n={n} seed={seed} fp16_vs_{role} input_features'
+                    Q.close(input_gradients['fp16'].double(),input_gradients[role].double(),rtol=.01,atol=.001,norm=True)
+                    comparison=f'n={n} seed={seed} fp16_vs_{role}'
+                    numeric['fp16_vs_'+role]=Q.compare_gradients(grads['fp16'],grads[role],amp=True,context=comparison)
+                    for jet,(a,b) in enumerate(zip(outputs['fp16'],outputs[role])):
+                        comparison=f'n={n} seed={seed} fp16_vs_{role} logits jet={jet}'
+                        Q.close(a.double(),b.double(),rtol=.002,atol=.002,norm=True)
+        except ValueError as exc:
+            if packet_root is not None:
+                row.update(failure=f'{comparison}: {exc}',binding=identity)
+                Q.save(packet_root,path,row,limit=48*2**20)
+            raise ValueError(f'{comparison}: {exc}; failed fixture={path if packet_root is not None else "not saved"}') from exc
+        cases.append(Q.save(packet_root,path,row,limit=48*2**20) if packet_root is not None else row)
     result=dict(passed=True,amp=amp,execution='gh200' if device.type=='cuda' else 'cpu',binding=identity,
       parameters=1238324,gradient_tensors=147,active=sorted(active_names),cases=cases)
     if amp:

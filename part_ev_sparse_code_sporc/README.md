@@ -26,7 +26,7 @@ ambiguous. No independent test files are used.
 
 ```bash
 cd /home/ryreu/atlas/Fresh_check
-SPORC_RUN="$PWD/checkpoints/part_ev_sparse_code_sporc/sparse_s101_v1"
+SPORC_RUN="$PWD/checkpoints/part_ev_sparse_code_sporc/sparse_s101_v2"
 
 # Read-only plan; no submission.
 bash sbatch/submit_part_ev_sparse_code_sporc.sh --mode plan --output "$SPORC_RUN"

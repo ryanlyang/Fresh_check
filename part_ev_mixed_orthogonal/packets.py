@@ -48,10 +48,13 @@ def close(a,b,*,rtol,atol,norm=False):
     if not bool(a.isfinite().all()&b.isfinite().all()):raise ValueError('Nonfinite raw numerical evidence')
     error=(a-b).abs()
     if norm:
-        e=float(torch.linalg.vector_norm(a-b));limit=atol+rtol*float(torch.linalg.vector_norm(b));ratio=e/limit
+        ref_norm=float(torch.linalg.vector_norm(b));limit=atol+rtol*ref_norm
+        e=float(torch.linalg.vector_norm(a-b));ratio=e/limit
     else:
         limits=atol+rtol*b.abs();ratio=float((error/limits).max()) if error.numel() else 0.;e=float(error.max()) if error.numel() else 0.
-    if ratio>1:raise ValueError(f'Numerical bound exceeded: ratio={ratio}, max_error={e}')
+    if ratio>1:
+        details=f'l2_error={e}, limit={limit}, reference_l2={ref_norm}, ' if norm else ''
+        raise ValueError(f'Numerical bound exceeded: ratio={ratio}, {details}max_abs_error={float(error.max())}')
     result=dict(maximum_error=float(error.max()) if error.numel() else 0.,maximum_tolerance_ratio=ratio,elements=a.numel(),rtol=rtol,atol=atol,unit='L2' if norm else 'element')
     if norm:result['l2_error']=e
     return result
@@ -69,11 +72,14 @@ def gradient_units(name,value):
         for i in range(len(value)):result[name+f':theta{i}']=value[i:i+1]
     return result
 
-def compare_gradients(actual,reference,*,amp=False):
+def compare_gradients(actual,reference,*,amp=False,context=''):
     if actual.keys()!=reference.keys() or len(actual)!=293:raise ValueError('All293 gradient tensors required')
     results={}
     for name in actual:
         au,ru=gradient_units(name,actual[name]),gradient_units(name,reference[name])
         for key in au:
-            results[key]=close(au[key].double(),ru[key].double(),rtol=.01 if amp else 2e-4,atol=.001 if amp else 2e-5,norm=amp)
+            try:
+                results[key]=close(au[key].double(),ru[key].double(),rtol=.01 if amp else 2e-4,atol=.001 if amp else 2e-5,norm=amp)
+            except ValueError as exc:
+                raise ValueError(f'Gradient unit={key} {context}: {exc}') from exc
     return results

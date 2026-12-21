@@ -21,7 +21,8 @@ SOURCE_PACKAGES=tuple(sorted(set(context().source('protocol').SOURCE_PACKAGES)|{
 SOURCE_FILES=tuple(sorted(set(context().source('protocol').SOURCE_FILES)|{
     'scripts/run_'+PACKAGE+'.py','scripts/submit_'+PACKAGE+'.py',
     'sbatch/run_'+PACKAGE+'.sh','sbatch/submit_'+PACKAGE+'.sh',PACKAGE+'/README.md',
-    'part_ev_transformer_sporc/README.md','part_ev_state_compare/'+PLAN}))
+    'part_ev_transformer_sporc/README.md','part_ev_transformer_sporc/FAILURE_DIAGNOSIS_20261220.md',
+    'scripts/diagnose_part_ev_transformer_sporc_precision.py','part_ev_state_compare/'+PLAN}))
 
 def source_allowed(name):
     p=Path(name)

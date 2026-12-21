@@ -70,7 +70,8 @@ def validate_active(row,spec,root,*,actual=True):
     require(set(row['active'])==expected_names and len(row['cases'])==3,'Full gradient case/name coverage')
     roles=('fp16','fp32','fp64') if row['amp'] else ('fp32','fp64');active_units={r:set() for r in roles}
     for ref,(n,seed) in zip(row['cases'],AMP_GRADIENT_POLICY['gradient_cases']):
-        r=Q.load(root,ref);require((r['n'],r['seed'])==(n,seed),'Frozen gradient case identity')
+        r=Q.load(root,ref);require('failure' not in r,'Failed numerical fixture cannot admit')
+        require((r['n'],r['seed'])==(n,seed),'Frozen gradient case identity')
         compare(r['inputs'],values(fixtures.batch(2,n,seed=seed),torch.device('cpu')),exact=True)
         validate_geometry(r['inputs'][2],r['geometry'])
         model=nonzero_clone(build_model(trim=False,checkpointed=False),seed).double().eval()

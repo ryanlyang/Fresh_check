@@ -14,9 +14,11 @@ def configure(method,namespace):
     title,tensors,bns,plan,stem=METHODS[method];source='part_ev_'+method;package=source+'_sporc'
     C=import_module(source+'.config')
     minutes=deepcopy(C.MINUTES)
-    # Preserve the user's last explicit per-setup benchmark requests. This is
-    # an allocation limit, never permission to shorten the evidence workload.
-    minutes['benchmark']={'measurement_axial':180,'sparse_code':180,'mixed_orthogonal':150,'reciprocal_refinement':135}[method]
+    # Axial job 22237138 exhausted the old 165-minute evidence budget after
+    # finishing candidate timing and only 1000/4200 control attempts. Allow
+    # six hours prospectively, preserving every proof/window and the reserve.
+    # Other per-setup benchmark requests remain as previously authorized.
+    minutes['benchmark']={'measurement_axial':360,'sparse_code':180,'mixed_orthogonal':150,'reciprocal_refinement':135}[method]
     platform=dict(machine='x86_64',partition='tier3',gpu='a100',gpus=2,local_batch=256,workers=1,
         threads=2,cpus=8,memory_gib=128,batchnorm='native_SyncBatchNorm_same_declared_padded_or_valid_pair_population',
         python='/home/ryreu/miniconda3/envs/part_ev_screen_sporc/bin/python')

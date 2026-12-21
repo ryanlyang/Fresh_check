@@ -8,7 +8,7 @@ modified. No jobs were submitted during this work.
 
 | Port and individual commands | Candidate parameters | Benchmark request |
 | --- | ---: | ---: |
-| [Measurement axial](../part_ev_measurement_axial_sporc/README.md) | 2,539,618 | 03:00:00 |
+| [Measurement axial](../part_ev_measurement_axial_sporc/README.md) | 2,539,618 | 06:00:00 |
 | [Competitive sparse code](../part_ev_sparse_code_sporc/README.md) | 2,327,478 | 03:00:00 |
 | [Mixed orthogonal](../part_ev_mixed_orthogonal_sporc/README.md) | 2,298,006 | 02:30:00 |
 | [Reciprocal refinement](../part_ev_reciprocal_refinement_sporc/README.md) | 1,238,324 | 02:15:00 |
@@ -18,8 +18,9 @@ host memory. One process owns each GPU. The existing interpreter is
 `/home/ryreu/miniconda3/envs/part_ev_screen_sporc/bin/python`; nothing installs or
 changes that environment. Account/QoS, GPU type/capacity, actual environment,
 source, storage and live scheduler limits are checked on SPORC. The benchmark
-requests above preserve the user's explicit benchmark-duration choices; the new
-sparse port uses three hours even though the current original config says 135
+requests preserve the earlier choices except for axial: actual job 22237138
+exhausted its evidence budget, so its next independent benchmark requests six
+hours. Sparse still uses three hours even though its original config says 135
 minutes. No original config was changed. Fifteen minutes are reserved for orderly
 shutdown; an unfinished benchmark fails admission instead of shortening its work.
 
@@ -167,7 +168,14 @@ production admission, runtime improvement or classification gain has been
 demonstrated by the local tests. A remote failure must stop this candidate's
 automatic production without affecting any existing campaign.
 
-Local verification completed on 2026-12-20: **47 distinct checks passed** across
+The [first remote failure investigation](FAILURE_DIAGNOSIS_20261220.md) separates
+axial's benchmark deadline, sparse's `NODE_FAIL`, and mixed/reciprocal AMP bound
+failures. It documents the prospective correction, diagnostic and remaining GPU
+work. No partial benchmark or diagnostic report authorizes production. New
+benchmarks publish `benchmark_progress.json` and stage/arm/phase-labelled logs;
+the progress file is diagnostic only and cannot replace `benchmark.json`.
+
+Initial local verification completed on 2026-12-20: **47 distinct checks passed** across
 two final invocations, with no remaining local failures:
 
 ```text

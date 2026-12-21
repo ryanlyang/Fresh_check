@@ -6,7 +6,9 @@ Read the [shared execution and admission contract](../part_ev_transformer_sporc/
 and [original scientific plan](../part_ev_state_compare/PARTICLE_MEASUREMENT_AXIAL_TRANSFORMER_PLAN.md).
 This port has 2,539,618 candidate parameters. It requests
 two same-node A100s, eight CPUs and 128 GiB host memory in SPORC `tier3`.
-The benchmark walltime is 180 minutes; production uses the
+The next independent benchmark walltime is 360 minutes, increased after the first
+three-hour allocation exhausted its evidence budget. All proof and timing work
+remains required; six hours is not a measured guarantee of completion. Production uses the
 complete benchmark-derived request with the 1.30 margin and shutdown reserve,
 without an arbitrary cap or automatic splitting.
 
@@ -26,7 +28,7 @@ ambiguous. No independent test files are used.
 
 ```bash
 cd /home/ryreu/atlas/Fresh_check
-SPORC_RUN="$PWD/checkpoints/part_ev_measurement_axial_sporc/axial_s101_v1"
+SPORC_RUN="$PWD/checkpoints/part_ev_measurement_axial_sporc/axial_s101_v2"
 
 # Read-only plan; no submission.
 bash sbatch/submit_part_ev_measurement_axial_sporc.sh --mode plan --output "$SPORC_RUN"
