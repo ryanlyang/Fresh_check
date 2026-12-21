@@ -1,0 +1,141 @@
+# Reciprocal refinement v2: approved initialization diagnostic
+
+The user approved this version on 2026-12-21 after the original A100 diagnostic
+reproduced 28 failed full-trajectory force comparisons with no logits/CE failures.
+This is a separately versioned scientific initialization revision. It does not
+reclassify the original v1 benchmark as passing.
+
+The only model change is the initial learned internal step in each of the three
+macroblocks: `.25 -> .0625`, implemented as `t_raw=log(1/7)` in
+`eta=.5*sigmoid(t_raw)`. The range and learnability stay unchanged.
+The serialized FP32 `t_raw` is exact to that prescribed
+initialization; the computed sigmoid value has ordinary FP32 rounding. This is not
+Ranger's learning rate. Kappa initialization .25, RMS epsilon 1e-5, every potential,
+reciprocal derivative, anchor, physical pair computation, two early State-EV
+blocks, three twice-applied macros, width 128 and both native class blocks remain.
+All other parameter/buffer bytes and native/private initialization draws must
+match v1. There are still 1,238,324 parameters in 147 tensors. The original package,
+four original ports, frozen campaigns and their defaults are unchanged.
+
+The second approved change is to the disposable full-model gradient probe:
+multiply its scalar objective by 256 before backward, then divide every FP32
+master gradient **and input-feature gradient** by 256. Save the original scaled
+arrays and require exact unscaling, complete finite inventories and all original
+FP32/FP64/FP16 bounds. There is no adaptive probe scaler, retry, new loss or
+optimizer step. Production GradScaler, precision and the JetClass/Ranger recipe
+are unchanged. No trained diagnostic weights may initialize a future run.
+
+This phase prepares a model and **one-A100 diagnostic only**. It does not add a
+production launcher or replace the v1 port with v2. If the numerical diagnostic
+passes, a future v2 production port still needs the full two-A100 benchmark,
+complete restart, capacity/memory, real-loader timing and independent admission
+requirements. No performance gain or full-run feasibility is inferred here.
+
+## Snapshot and checks
+
+The preparer authenticates the original prepared reciprocal SPORC campaign, copies
+its complete source snapshot unchanged, and adds this package and its two
+diagnostic scripts in a fresh directory. Original source bytes cannot be replaced
+by the overlay. SHA manifests bind all dependencies and the copied original
+launch/preparation metadata. The worker authenticates the snapshot before project
+imports and again after collection; project imports must remain inside it. CUDA
+execution requires the original installed interpreter/environment, one visible
+A100, Linux x86_64 and an actual tier3 allocation. No environment is installed or
+modified, and no JetClass ROOT files or test data are opened.
+
+The fixed diagnostic checks are:
+
+- Exact initialization difference: only the three `t_raw` values; original
+  capacity, q/P/T/retained layers/buffers and RNG behavior remain.
+- Independent FP64 full-program values, parameter/input outer gradients and the
+  original scalar-energy/finite-difference core checks.
+- All three declared nonzero gradient fixtures, every named/head/QKV/scalar unit,
+  feature gradients, strict fixed256 unscaling and active-unit coverage.
+- All sixteen original forward fixtures and every per-step force/logit/CE
+  comparison against both references, at unchanged bounds.
+- The complete original 80-case explicit-operand small-denominator force and outer
+  gradient bank. Its operands and time scalars are not overwritten with v2's
+  initialization. A smaller initial step cannot waive failures in this bank.
+- Invalid/structural inputs, permutations and wrapped padding; audited training
+  precision and actual checkpoint-versus-eager values/gradients, exact RNG and
+  unchanged BN counters during recomputation.
+- The original 16-success synthetic CE/Ranger learnability check, maximum 64
+  attempted updates, all 147 active tensors, nonzero refinement action and at
+  least 1% CE improvement under the same final BN buffers. Optimizer/Lookahead
+  state is created after constructing the approved initializer.
+
+Raw tensors are retained separately from source, capped at 2 GiB and 128 MiB per
+packet. Storage preflight reserves the full allowance, copied source and 1 GiB
+free headroom. Nothing is automatically deleted. Partial collection, changed
+source, malformed evidence or environment failure is fatal. Numerical failures
+are retained and reported without hiding later cases. Reports distinguish
+`complete` (collection finished), `diagnostic_passed` (all listed numerical checks
+passed) and `authorizes_training` (always false). CPU emulation is explicitly
+labelled and cannot certify CUDA execution.
+
+## Queue on SPORC
+
+Commit/synchronize these reviewed files first. Use a fresh diagnostic directory.
+The following prepares a dependency-complete snapshot and submits exactly one
+disposable diagnostic, with one A100, 4 CPUs, 16 GiB and 45-minute walltime. It never
+queues the production pipeline. The subshell stops before submission if any
+preparation step fails.
+
+```bash
+(
+set -eu
+cd /home/ryreu/atlas/Fresh_check
+PY=/home/ryreu/miniconda3/envs/part_ev_screen_sporc/bin/python
+D="$PWD/diagnostics/reciprocal_v2_eta00625_20261221_v1"
+
+"$PY" -B scripts/prepare_part_ev_reciprocal_v2_diagnostic.py \
+  --campaign "$PWD/checkpoints/part_ev_reciprocal_refinement_sporc/reciprocal_s101_v1" \
+  --output "$D"
+
+sbatch --parsable --job-name=reciprocal_v2_diagnostic \
+  --partition=tier3 --account=reu-aisocial --nodes=1 --ntasks=1 \
+  --cpus-per-task=4 --mem=16G --gres=gpu:a100:1 --time=00:45:00 \
+  --no-requeue --output="$D/%x_%j.out" --error="$D/%x_%j.err" \
+  --wrap="PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 '$PY' -B '$D/source/scripts/run_part_ev_reciprocal_v2_diagnostic.py' --output '$D'"
+)
+```
+
+When complete, inspect stdout/stderr and `results/report.json`. A numerical
+failure can coexist with a successful Slurm exit because collection completed;
+the final stdout line explicitly identifies `diagnostic_passed` and failed
+sections. An exception writes `results/error.json` when possible and exits
+nonzero. Preserve all previous diagnostic directories and the original v1 run.
+
+## Local verification
+
+Final verification on 2026-12-21:
+
+```text
+pytest -q tests/test_part_ev_reciprocal_v2.py
+11 passed (99.84 s)
+```
+
+These tests cover exact v1/v2 parameter differences, unchanged v1/control/RNG,
+analytic scaled parameter/input gradients, all three real gradient fixtures,
+independent full-program derivatives, malformed/nonfinite evidence, complete
+additive snapshots, missing dependencies despite consistent hashes, overwrite
+rejection and a complete frozen-worker run outside the checkout.
+
+The **software tests** pass. The separate numerical outcome is not an all-pass:
+CPU half emulation passed all 16 forward fixtures, all three gradient fixtures
+with 215/215 active units in every role, FP64 mathematics, structural cases,
+checkpoint recomputation and 16-success CE/Ranger learning. The inherited
+small-denominator bank passed 50/80 cases; 30 had numerical failures, including
+nonfinite outer-gradient evidence. Its explicit operands/time scalars are
+unchanged from v1, so the approved initializer revision does not remove those
+requirements. The worker correctly returned `complete=true`,
+`diagnostic_passed=false`, `authorizes_training=false` and retained every case.
+This is why the actual A100 diagnostic remains necessary; no CUDA result is
+inferred from CPU behavior or from a successful Slurm exit.
+
+An initial test incorrectly required the evaluated FP32 sigmoid to equal the
+real target exactly. It was corrected to require exact serialized FP32
+`log(1/7)` and ordinary machine rounding of its sigmoid. Model code, all
+force/gradient tolerances and the approved initialization were not adjusted.
+Python syntax, documented Bash syntax and whitespace checks passed. No jobs
+were submitted, RC environments changed or independent test data opened.

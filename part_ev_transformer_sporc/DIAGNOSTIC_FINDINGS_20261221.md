@@ -5,6 +5,8 @@ Evidence: user-supplied summaries from completed `mixed_amp_diagnostic` and
 `diagnostics/transformer_sporc_precision_20261220_v1`. Both reports identified
 `actual_rank_local_A100`. These were synthetic diagnostics on one GPU, not full
 two-GPU benchmark admissions, production trainings or classification results.
+The later force-decomposition result below is from user-supplied output of
+completed A100 job 22239905, `reciprocal_force_diagnostic`.
 
 ## What the supplied results establish
 
@@ -16,7 +18,7 @@ two-GPU benchmark admissions, production trainings or classification results.
 | Native control, unscaled FP16 | N=128:14 failed units; N=3/7 pass | N=128:21 failed units; N=3/7 pass |
 | Native control, fixed scale256 | All pass | All pass |
 | Logits in the printed gradient fixtures | All pass | All pass |
-| Original candidate forward bank | Zero failed comparisons | 28 failed comparisons; supplied worst cases are refinement forces, reaching ratio1.846361 |
+| Original candidate forward bank | Zero failed comparisons | Follow-up confirms 28 failed force comparisons, zero failed logits/CE; worst force ratio 1.846361 |
 
 The two controls use their respective source-defined nonzero State diagnostic
 clones, with different private initialization procedures. Their failure counts
@@ -28,9 +30,9 @@ too. That supports correcting the qualification probe's dynamic range rather
 than changing the Cayley heads or widening numerical tolerances. It does not
 prove a unique low-level cause from the summaries alone. Reciprocal's gradient
 comparisons already pass; backward scaling cannot fix its forward-force errors.
-The printed gradient-fixture logits passing does not establish that every logit
-or CE comparison in reciprocal's separate forward bank passed. The next diagnostic
-records explicit force/logit/CE labels to resolve that distinction.
+The printed gradient-fixture logits alone did not establish the separate forward
+bank's status. The completed force-decomposition diagnostic now confirms that
+its failures are confined to force comparisons; all original logits/CE checks pass.
 
 ## Implemented mixed qualification correction
 
@@ -119,7 +121,8 @@ RMS minima and additive residual/inner products. Output is separate and bounded
 at2GiB. It performs no optimizer steps, data loading, pipeline dispatch or gate
 override. Same-input accuracy cannot substitute for the failed full-trajectory gate.
 
-Queue one diagnostic after synchronizing the scripts. The helper is copied too,
+The completed diagnostic used the following command. To reproduce it, synchronize
+the scripts and use a fresh directory. The helper is copied too,
 so execution does not depend on a subsequently edited checkout. Use a fresh
 directory; originals and the earlier diagnostic are preserved.
 
@@ -144,6 +147,97 @@ If the unchanged numerical contract ultimately requires a different precision
 scope, force schedule or normalization, that is a material departure to flag
 and review explicitly before implementation. The scientific design is not
 silently altered to turn this gate green.
+
+## Completed A100 force decomposition
+
+Job 22239905 completed in 38 seconds. All 16 fixtures were collected and the
+reported original failures were:
+
+| Fixture | Failed AMP-versus-FP64 jet/step force checks | Failed original force comparisons | Worst full-path error / allowed error |
+| --- | ---: | ---: | ---: |
+| N=2, seed2409 | 2 | 4 | 1.235879 |
+| N=3, seed2409 | 5 | 10 | 1.846361 |
+| N=2, seed4291 | 2 | 4 | 1.259130 |
+| N=3, seed4291 | 4 | 8 | 1.507746 |
+| N=7, seed4291 | 1 | 2 | 1.015578 |
+| All other 11 fixtures | 0 | 0 | Below 1 |
+
+Across the complete bank: 14 failed AMP-versus-FP64 jet/step comparisons and 28
+failed original force comparisons, **zero failed logits or CE**, zero same-input
+local force failures, zero same-input FP32/FP64 failures, zero replay failures,
+and zero reported additive identity residual. The largest local component divided
+by the original full-reference allowance was 0.344479. At the worst full-path case,
+the total ratio was 1.846361 and the propagated component's maximum ratio 1.784629.
+These component maxima are not additive causal percentages.
+
+The tested analytic force is accurate at the same supplied operands; the dominant
+discrepancy is already present in the operands entering later refinement steps.
+That includes inherited prefix rounding and earlier refinement errors, propagated
+through the nonlinear update. This does not identify one prefix layer as the sole
+cause, establish a global instability theorem, or demonstrate a classification
+loss. It also does **not** satisfy the required full-trajectory force gate. The
+original candidate remains blocked; no threshold, fixture or requirement is waived.
+
+## Approved stability revision: v2 diagnostic preparation
+
+The scientific plan explicitly says
+`Initialize eta=.25 (t=0) and kappa=.25 (q=log(4/15))`
+in [section 4](../part_ev_state_compare/RECIPROCAL_ENERGY_REFINEMENT_PLAN.md).
+A different initialization is therefore a declared scientific design revision,
+not an implementation correction to install silently.
+
+To make that decision concrete, a disposable CPU study evaluated the original
+16 forward fixtures at five predeclared dyadic initial steps, changing only the
+three temporary `t_raw` values. Production source/configuration, original frozen
+runs, Ranger/LR, precision, kappa, RMS epsilon and all numerical limits stayed
+unchanged. Results were:
+
+| Initial internal eta | Failed original force comparisons | Worst AMP force ratio |
+| ---: | ---: | ---: |
+| .25 | 26 | 1.815230 |
+| .125 | 2 | 1.007090 |
+| .0625 | 0 | .788289 |
+| .03125 | 0 | .761830 |
+| .015625 | 0 | .730558 |
+
+All logits and CE checks passed. These are CPU half-emulation results, not A100
+admission; the CPU baseline's 26 failures differ from the A100's 28. No parameters
+were trained in this screening and no JetClass data or classification metrics
+were consulted.
+
+The proposed next variant starts all three learned internal steps at .0625
+(`t_raw=log(1/7)`), retaining `.5*sigmoid(t)`, its range, all three independent
+macros and both updates per macro. It is the largest screened step with clear
+CPU numerical headroom, rather than the smallest step approaching an inactive
+mechanism. **The Ranger learning rate is not this internal forward step and is
+unchanged.** A smaller initial step weakens every initial update, including its
+anchor contribution; it is not a convergence guarantee. Later CE training can
+increase it, and classification performance could improve or worsen.
+
+Additional disposable checks of the .0625 proposal found:
+
+- Independent full-program FP64 values and outer gradients passed, with all 147
+  parameter tensors active; the original force/derivative core checks also passed.
+- FP32/FP64 gradient checks and input gradients passed all three original cases.
+- Unscaled CPU FP16 gradients still failed 3 units at N=128; this result is retained,
+  not called a pass. Fixed scale 256, exactly unscaled afterward, passed all named
+  gradient comparisons against both references and all input-gradient checks.
+- The original 16-success synthetic FP32 CE/Ranger learning check passed with all 147
+  tensors active (same-final-BN CE 2.3460083 to 1.5477960). Lookahead/optimizer state
+  was rebuilt after the temporary initialization override. This is a tiny synthetic
+  learnability check, not JetClass accuracy or a completed control training.
+
+The user explicitly approved preparing a **separately versioned** reciprocal v2
+and its A100 diagnostic on2026-12-21:
+one model change, initial eta=.0625; plus the already motivated fixed scale256
+gradient-qualification policy, including exact parameter **and input-gradient**
+unscaling evidence. Every original full-path force/logit/CE bound remains required.
+No original v1 gate is reclassified. The approved model and frozen diagnostic are
+now in [the independent v2 package](../part_ev_reciprocal_refinement_v2/README.md).
+Original v1 defaults and campaigns remain intact; v2 has no production launcher
+at this stage. GPU qualification, complete restart and measured full-run
+feasibility remain unknown. No candidate or production source was changed during
+the preceding disposable study; the v2 model was implemented only after approval.
 
 ## Actual verification and limits
 
@@ -175,6 +269,7 @@ parsed, the documented Bash blocks passed syntax checks, and `git diff --check`
 passed.
 
 No job was submitted/cancelled, no RC environment changed, and no independent test
-data opened. Full two-A100 mixed admission, actual A100 reciprocal decomposition,
-runtime/memory qualification and classification improvement remain unproved.
+data opened. The supplied original-v1 A100 decomposition is documented above;
+the proposed v2 has not run on A100. Full two-A100 admission, runtime/memory
+qualification and classification improvement remain unproved.
 Existing campaigns and unrelated cleanup work were preserved.
