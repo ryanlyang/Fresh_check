@@ -73,6 +73,65 @@ are retained and reported without hiding later cases. Reports distinguish
 passed) and `authorizes_training` (always false). CPU emulation is explicitly
 labelled and cannot certify CUDA execution.
 
+## A100 retry findings and diagnostic correction
+
+Job 22239929 passed remote preflight, exact initialization, independent
+mathematics, all three full-model gradient fixtures, all sixteen full-trajectory
+forward fixtures and structural checks. There were zero failed force/logit/CE
+comparisons in the full forward bank; its largest printed force ratio was
+0.814262. These are synthetic numerical results, not classification results.
+
+The original core force/outer-gradient bank still failed **30/80** cases:
+28 nonfinite cases at state scales zero or .001 for N>1, and two finite-bound
+failures at N=3/scale .01. The worker then raised during checkpoint precision
+auditing, requiring exactly six `refinement.direction_analysis` forward
+contractions. It did not reach short learning. The failed audit did not save its
+operation counts, so the supplied traceback alone does not identify which
+calls were miscounted or certify checkpoint equivalence.
+
+The v2-only observer now labels backward from the logit-gradient boundary using
+shared audit state, rather than relying on a Python ContextVar reaching an
+autograd worker thread. It still invokes the original module/scope/count/dtype
+validator and requires every one of the six learned recomputations. It also
+checks recomputed contraction output dtypes explicitly. A real separate-thread
+local test reproduces the lost ContextVar and verifies correct backward labels.
+Raw audit rows include phase/context discrepancies and thread identities; a
+future audit exception saves `results/failed_precision.pt` before exiting.
+Actual A100 operation counts and the exact cause of that earlier audit error
+remain remote checks. No contraction-count requirement is relaxed.
+
+The short-learning probe uses an isolated copy of the original CE/Ranger step
+with this observer as its only changed dependency. Seven-step CPU comparisons
+across the Lookahead boundary require exact weights, buffers, gradients,
+populated Ranger/scaler state, diagnostics and RNG. The original runtime,
+packages and frozen campaigns are unchanged.
+
+A separately labelled **prospective investigation** also collects all 80 original
+core cases. It keeps the same inputs, potentials, analytic program, objective
+and force/outer-gradient bounds, but corrects two verification execution details:
+
+- The scalar oracle's internal `autograd.grad` runs outside ambient autocast.
+  Its learned forward maps still run under AMP; its prescribed FP32 reductions
+  are not inadvertently re-autocast during internal differentiation.
+- The disposable outer scalar objective is multiplied by fixed `2^-20` before
+  backward outside autocast. Save all seven FP32 scaled leaf gradients and
+  require exact division by that scale before comparing the original units.
+  This is distinct from full-model scale256 and production GradScaler.
+
+Local CPU emulation passes all 80 prospective cases. Correcting the scope alone
+left 28 nonfinite cases. In the original zero-state case N=2/seed2409, finite
+FP32 state gradients reach about 3.81e8, while a learned FP16 backward matrix
+product overflows. Loss downscaling changes the probe's range, not those
+mathematical derivatives. Tiny or otherwise corrupted gradients still have to
+pass the unchanged original comparisons and the exact-unscaling checks.
+
+These records live in `investigations.prospective_core_probe` and raw
+`prospective_core_*.pt` packets. **They do not replace the original
+`checks.core_force_outer_bank`, change `diagnostic_passed`, or authorize
+training.** Passing the prospective policy on A100 would support a separately
+reviewed qualification correction; it cannot retroactively pass either old
+diagnostic. The current original numerical gate remains failed.
+
 ## Queue on SPORC
 
 Commit/synchronize these reviewed files first. Use a fresh diagnostic directory.
@@ -86,7 +145,7 @@ preparation step fails.
 set -eu
 cd /home/ryreu/atlas/Fresh_check
 PY=/home/ryreu/miniconda3/envs/part_ev_screen_sporc/bin/python
-D="$PWD/diagnostics/reciprocal_v2_eta00625_20261221_v2"
+D="$PWD/diagnostics/reciprocal_v2_eta00625_20261221_v3"
 
 "$PY" -B scripts/prepare_part_ev_reciprocal_v2_diagnostic.py \
   --campaign "$PWD/checkpoints/part_ev_reciprocal_refinement_sporc/reciprocal_s101_v1" \
@@ -106,7 +165,9 @@ the final stdout line explicitly identifies `diagnostic_passed` and failed
 sections. An exception writes `results/error.json` when possible and exits
 nonzero. Authenticated remote-preflight failures before model execution write
 `preflight_error.json` in the diagnostic root. Preserve all previous diagnostic
-directories and the original v1 run.
+directories and the original v1 run. This retry collects the extra prospective
+investigation while retaining the original failed gate; a Slurm COMPLETED status
+can therefore still accompany `diagnostic_passed=false`.
 
 Job 22239924 failed before model checks because the original diagnostic applied
 the artifact no-symlink rule to Conda's interpreter alias. The correction resolves
@@ -115,16 +176,26 @@ existing regular file. Source, metadata and output paths remain symlink-free;
 all environment, GPU, precision and numerical checks stay unchanged. Preparation
 also checks interpreter identity before creating the diagnostic directory, so a
 different executable is rejected before GPU submission. The command above uses
-a fresh `_v2` diagnostic directory; it does not patch the failed
-`_v1` snapshot or change the v2 model initializer.
+a fresh `_v3` diagnostic directory; it does not patch either failed snapshot
+or change the v2 model initializer. The suffix versions the diagnostic attempt,
+not the architecture.
 
 ## Local verification
 
-Verification after the interpreter/preflight correction on 2026-12-21:
+Verification after the interpreter, phase-observation and prospective-probe
+corrections on 2026-12-21:
 
 ```text
-pytest -q tests/test_part_ev_reciprocal_v2.py
-15 passed, 1 skipped (99.24 s)
+pytest -q tests/test_part_ev_reciprocal_v2_probe_diagnostics.py tests/test_part_ev_reciprocal_v2.py
+27 passed, 1 skipped (190.13 s)
+
+# Existing local Python 3.10 / PyTorch 2.10 CPU environment:
+pytest -q tests/test_part_ev_reciprocal_v2_probe_diagnostics.py
+9 passed (18.35 s)
+
+# After final prospective finite/shape rejection checks:
+pytest -q tests/test_part_ev_reciprocal_v2_probe_diagnostics.py
+9 passed (12.23 s)
 ```
 
 These tests cover exact v1/v2 parameter differences, unchanged v1/control/RNG,
@@ -137,7 +208,18 @@ executables, preparation failure before output creation, and an authenticated
 preflight failure record that is never overwritten and cannot authorize training.
 Real symlink creation was skipped because this Windows session lacks permission;
 a separate simulated OS-alias test passed while retaining the strict artifact
-symlink prohibition. Actual Conda alias handling on SPORC remains a remote check.
+symlink prohibition. Job 22239929 subsequently passed the actual SPORC preflight.
+New tests exercise a real separate backward thread, exact seven-step populated
+Ranger/Lookahead/scaler/BN/RNG equivalence, all six learned recomputations,
+missing/duplicate/wrong-dtype audit records, exact original-unit core gradients,
+nonfinite/tampered/truncated evidence and complete additive source closure.
+
+The final stricter checker independently reauthenticated and reconstructed all
+80 prospective raw packets from the complete frozen-worker result: 80 passed,
+including the unchanged original force/output/outer-gradient comparisons.
+That worker retained about 811.19 MiB of results within the unchanged 2-GiB raw
+allowance. The original core gate still had 30 failures and the overall report
+remained `complete=true`, `diagnostic_passed=false`, `authorizes_training=false`.
 
 The **software tests** pass. The separate numerical outcome is not an all-pass:
 CPU half emulation passed all 16 forward fixtures, all three gradient fixtures
@@ -149,7 +231,9 @@ unchanged from v1, so the approved initializer revision does not remove those
 requirements. The worker correctly returned `complete=true`,
 `diagnostic_passed=false`, `authorizes_training=false` and retained every case.
 This is why the actual A100 diagnostic remains necessary; no CUDA result is
-inferred from CPU behavior or from a successful Slurm exit.
+inferred from CPU behavior or from a successful Slurm exit. Job 22239929 supplies
+the partial actual A100 evidence documented above; the new phase observer and
+prospective core investigation have not yet run on A100.
 
 An initial test incorrectly required the evaluated FP32 sigmoid to equal the
 real target exactly. It was corrected to require exact serialized FP32

@@ -61,7 +61,7 @@ def run(output,device_name):
         source_sha256=request['source_sha256'],science_sha256=C.science_hash(),gpu=gpu,job_id=os.environ.get('SLURM_JOB_ID'),
         device='actual_rank_local_A100' if device.type=='cuda' else 'CPU_FP16_EMULATION_NOT_GPU_ADMISSION',
         torch=torch.__version__,real_data_opened=False,production_enabled=False)
-    report=dict(meta,complete=False,diagnostic_passed=False,checks={});start=time.monotonic();stage='initialization'
+    report=dict(meta,complete=False,diagnostic_passed=False,checks={},investigations={});start=time.monotonic();stage='initialization'
     def publish(name,raw,summary):
         ref=P.save(results,name+'.pt',raw)
         # Authenticate every readback before counting its comparisons.
@@ -131,6 +131,16 @@ def run(output,device_name):
         report['checks'][stage]=dict(passed=all(c['passed'] for c in cases),cases=cases,
             note='Original explicit Gaussian operands and time scalars; v2 initialization does not override these cases.')
         log('core_bank_result',case_count=len(cases),failed=sum(not c['passed'] for c in cases))
+        stage='prospective_core_probe';alive();log(stage)
+        from . import core_probe as CP
+        cases=[]
+        for i,case in enumerate(expected_cases):
+            alive();raw=CP.run_case(case,device);ref,loaded,_=publish(f'prospective_core_{i:02d}',raw,{})
+            checks=CP.comparisons(loaded);cases.append(dict(case=list(case),raw=ref,passed=all_checks(checks),comparisons=checks))
+        report['investigations'][stage]=dict(policy=CP.POLICY,loss_scale=CP.LOSS_SCALE,case_count=len(cases),cases=cases,
+            passed=all(c['passed'] for c in cases),replaces_original_gate=False,authorizes_training=False,
+            scope='Prospective verification policy only; original core_force_outer_bank remains required unchanged.')
+        log('prospective_core_result',case_count=len(cases),failed=sum(not c['passed'] for c in cases),replaces_original_gate=False)
         stage='structural';alive();log(stage);raw,summary=V.structural(device);ref,_,_=publish('structural',raw,summary)
         report['checks'][stage]=dict(passed=set(summary['rejected'])=={'empty','mask','nonfinite'} and summary['permutation']['passed'],raw=ref,**summary)
         stage='checkpoint_recomputation';alive();log(stage);raw,summary=V.execution(device);ref,_,_=publish('checkpoint_recomputation',raw,summary)
@@ -144,6 +154,8 @@ def run(output,device_name):
         log('diagnostic_complete',complete=True,diagnostic_passed=report['diagnostic_passed'],failed_sections=[k for k,v in report['checks'].items() if not v['passed']])
         return report
     except BaseException as error:
+        if hasattr(error,'precision_evidence'):
+            report['failed_precision_raw']=P.save(results,'failed_precision.pt',error.precision_evidence)
         report.update(complete=False,diagnostic_passed=False,stage=stage,error=type(error).__name__+': '+str(error),seconds=time.monotonic()-start)
         if not (results/'error.json').exists():P.write(results/'error.json',report)
         raise

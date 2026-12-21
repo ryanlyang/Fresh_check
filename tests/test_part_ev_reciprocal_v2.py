@@ -129,10 +129,11 @@ def test_snapshot_is_additive_complete_and_refuses_overwrite_or_tamper(tmp_path)
     with pytest.raises(ValueError,match='source changed'):P.load(output)
     assert P.inventory(campaign/'source')==manifest
 
-def test_missing_overlay_dependency_is_rejected_even_with_consistent_hashes(tmp_path):
+@pytest.mark.parametrize('module',['verification','precision','probe_runtime','core_probe'])
+def test_missing_overlay_dependency_is_rejected_even_with_consistent_hashes(tmp_path,module):
     campaign,_=fixture_campaign(tmp_path);output=tmp_path/'v2';prepare(campaign,output)
     request=P.checked(output/'request.json');manifest=P.read(output/'source_manifest.json')
-    missing='part_ev_reciprocal_refinement_v2/verification.py'
+    missing='part_ev_reciprocal_refinement_v2/'+module+'.py'
     (output/'source'/missing).unlink();manifest.pop(missing);request['overlay'].pop(missing)
     request['source_sha256']=P.digest(manifest)
     (output/'source_manifest.json').unlink();P.write(output/'source_manifest.json',manifest)
@@ -176,6 +177,15 @@ def test_full_frozen_worker_collects_all_gates_and_never_authorizes_training(tmp
     assert len(checks['gradients']['cases'])==3 and len(checks['full_forward_bank']['cases'])==16 and len(checks['core_force_outer_bank']['cases'])==80
     assert checks['independent_math']['passed'] and checks['gradients']['passed'] and checks['full_forward_bank']['passed']
     assert checks['checkpoint_recomputation']['passed'] and checks['short_learning']['passed']
+    investigation=report['investigations']['prospective_core_probe']
+    assert investigation['passed'] and investigation['case_count']==80
+    assert investigation['replaces_original_gate'] is False and investigation['authorizes_training'] is False
+    # A successful prospective probe never erases the retained legacy failure.
+    assert checks['core_force_outer_bank']['passed'] is False and report['diagnostic_passed'] is False
+    assert len(investigation['cases'])==80
+    for c in investigation['cases']:
+        from part_ev_reciprocal_refinement_v2 import core_probe as CP
+        assert all_checks(CP.comparisons(P.tensor_load(output/'results',c['raw'])))
     assert report['diagnostic_passed']==all(r['passed'] for r in checks.values())
     assert P.inventory(campaign/'source')==manifest
     for c in checks['core_force_outer_bank']['cases']:assert P.tensor_load(output/'results',c['raw'])['case']==c['case']

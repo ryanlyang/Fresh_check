@@ -87,7 +87,7 @@ def load(output):
     manifest=read(output/'source_manifest.json')
     if digest(manifest)!=request['source_sha256'] or inventory(output/'source')!=manifest:raise ValueError('Diagnostic frozen source changed')
     overlay=request['overlay']
-    required={'part_ev_reciprocal_refinement_v2/'+name+'.py' for name in ('__init__','policy','config','model','protocol','verification','diagnostic')}
+    required={'part_ev_reciprocal_refinement_v2/'+name+'.py' for name in ('__init__','policy','config','model','protocol','verification','diagnostic','precision','probe_runtime','core_probe')}
     required|={'scripts/run_part_ev_reciprocal_v2_diagnostic.py','scripts/prepare_part_ev_reciprocal_v2_diagnostic.py'}
     if not required<=set(overlay):raise ValueError('Complete v2 overlay dependencies required')
     if set(base)&set(overlay) or set(manifest)!=set(base)|set(overlay) or any(manifest.get(k)!=v for k,v in base.items()) or any(manifest.get(k)!=v for k,v in overlay.items()):raise ValueError('Only an additive v2 source overlay is permitted')

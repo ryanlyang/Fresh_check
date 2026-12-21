@@ -273,3 +273,62 @@ data opened. The supplied original-v1 A100 decomposition is documented above;
 the proposed v2 has not run on A100. Full two-A100 admission, runtime/memory
 qualification and classification improvement remain unproved.
 Existing campaigns and unrelated cleanup work were preserved.
+
+## Subsequent reciprocal v2 A100 result: job 22239929
+
+The first v2 diagnostic, job 22239924, failed before model execution because an
+artifact no-symlink rule was incorrectly applied to the authorized Conda Python
+alias. The v2-only correction strictly resolves both executable names to the
+same existing file, retaining all artifact protections. Retry job 22239929 then
+passed preflight and reached the numerical tests on A100.
+
+Its exact initialization, independent mathematics, three full-model gradient
+fixtures, all sixteen full-trajectory forward fixtures and structural checks
+passed. No forward force/logit/CE comparison failed; the largest printed force
+ratio was 0.814262. This establishes useful local numerical headroom for the
+approved initializer, not classification improvement or complete admission.
+
+The original 80-case Gaussian core bank still failed 30 cases: 28 nonfinite
+cases at scales zero/.001 for N>1, and two finite-bound failures at N=3/.01.
+Checkpoint/recompute collection then raised because the precision audit did
+not count exactly six forward direction-analysis contractions. No raw audit
+row was saved by that old worker; its exact A100 count discrepancy is unknown.
+Short learning was not reached and the run is incomplete, not admitted.
+
+In local CPU emulation, the zero-state failure includes FP16 backward overflow
+with finite FP32 state derivatives near 3.81e8. Separately, the scalar oracle
+performs its internal differentiation with outer autocast still enabled.
+A disposable scope correction eliminated the two finite mismatches, leaving
+28 nonfinite cases. Correcting the scope and applying fixed outer-objective
+scale `2^-20`, then exactly unscaling all seven FP32 leaf gradients, passed
+80/80 CPU cases against the unchanged original force/outer-gradient bounds.
+This is a prospective verification policy, not an installed admission override
+or an A100 result. It changes no model potential, initialization, normalization,
+learned contraction precision, production scaler or training recipe.
+
+The independent v2 diagnostic now retains this investigation alongside the
+unchanged original failed core gate. The v2-only precision observer uses a
+shared logit-gradient boundary for phase labels across autograd threads, keeps
+all original six-call/module/precision checks, explicitly validates recomputed
+dtypes, and saves a raw audit witness on failure. CPU tests exercise an actual
+separate backward thread and exact seven-step CE/Ranger equivalence across a
+Lookahead update. This addresses a known fragility of thread-local labelling;
+the cause and corrected counts on A100 still need real raw evidence.
+
+The next fresh diagnostic directory is
+`diagnostics/reciprocal_v2_eta00625_20261221_v3`; the full command and the scope
+of the prospective policy are in [the v2 README](../part_ev_reciprocal_refinement_v2/README.md).
+It queues one disposable A100 diagnostic only when the user runs that command.
+Neither old snapshot is changed; no production launcher is added and no failed
+gate is waived. Even an all-pass prospective investigation cannot make the
+current `diagnostic_passed` true while the original core gate remains failed.
+
+Local verification for this correction: the combined v2 suite passed 27 tests
+with one Windows real-symlink privilege skip (190.13s). The nine focused tests
+also passed in the existing Python3.10/PyTorch2.10 CPU environment (18.35s), and
+passed again after final finite/shape-evidence hardening (12.23s). The final
+checker reauthenticated all 80 frozen prospective packets and reapplied the
+unchanged original comparisons successfully. The full CPU worker retained
+811.19MiB, completed all original stages and still reported the original 30 core
+failures with `diagnostic_passed=false`. None of these CPU checks is actual
+A100 admission. No job was submitted, environment modified or test data opened.

@@ -142,12 +142,13 @@ def learning(device):
     from part_ev_fullscale.checkpoint import seed_everything
     from part_ev_fullscale.optimizer import build_optimizer
     from part_ev_reciprocal_refinement import runtime as R
+    from .probe_runtime import step
     seed_everything(101);model=build_model(trim=False).to(device)
     opt=build_optimizer(model,recipe());scaler=torch.amp.GradScaler(device.type,enabled=device.type=='cuda')
-    initial=weights(model);raw=base.fixtures.learning_batch();xs,y=R.tensors(raw,device);history=[];active=set();first=None
+    initial=weights(model);raw=base.fixtures.learning_batch();xs,y=R.tensors(raw,device);history=[];active=set();first=None;first_precision=None
     while len(history)<64 and sum(1-r['skipped'] for r in history)<16:
-        row=R.step(model,opt,scaler,xs,y,len(history),amp=device.type=='cuda',audit=len(history)==0)
-        if first is None:first=cpu(row['diagnostics'])
+        row=step(model,opt,scaler,xs,y,len(history),amp=device.type=='cuda',audit=len(history)==0)
+        if first is None:first=cpu(row['diagnostics']);first_precision=cpu(row['precision'])
         for name,p in model.named_parameters():
             if p.grad is not None and bool(p.grad.isfinite().all()) and float(p.grad.norm())>0:active.add(name)
         history.append({k:v for k,v in row.items() if k not in ('diagnostics','refinement_statistics','precision')})
@@ -162,10 +163,11 @@ def learning(device):
     motions=[sum(validate_sample(s)['motion_norms']) for s in first['blocks'].values()]
     summary=dict(passed=successes==16 and len(active)==147 and bool(after<=before*.99) and all(v>1e-12 for v in motions),
         attempts=len(history),successful_updates=successes,active_tensors=len(active),initial_loss=float(before),final_loss=float(after),same_final_bn=True)
-    return dict(initial=initial,final=current,optimizer=cpu(opt.state_dict()),scaler=cpu(scaler.state_dict()),inputs=cpu(raw),first_health=first,history=history,active=sorted(active)),summary
+    return dict(initial=initial,final=current,optimizer=cpu(opt.state_dict()),scaler=cpu(scaler.state_dict()),inputs=cpu(raw),first_health=first,first_precision=first_precision,history=history,active=sorted(active)),summary
 
 def execution(device):
-    from part_ev_reciprocal_refinement.precision import audit_precision,backward_phase,validate,linear_inventory
+    from part_ev_reciprocal_refinement.precision import backward_phase,linear_inventory
+    from .precision import audit_precision,validate
     from part_ev_screen.precision import model_precision
     from part_ev_reciprocal_refinement.restart import compare as exact_compare
     model=nonzero_clone(build_model(trim=False),618).to(device).train();other=deepcopy(model)
