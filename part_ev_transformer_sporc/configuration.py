@@ -13,6 +13,12 @@ def configure(method,namespace):
     if method not in METHODS:raise ValueError('Unknown independent architecture')
     title,tensors,bns,plan,stem=METHODS[method];source='part_ev_'+method;package=source+'_sporc'
     C=import_module(source+'.config')
+    amp_policy=deepcopy(C.AMP_GRADIENT_POLICY)
+    if method=='mixed_orthogonal':
+        # All A100 candidate/control cases passed this fixed scaling with the
+        # original bounds. Native/Tigris qualification defaults remain scale1;
+        # production forward, GradScaler and Ranger are unchanged on both ports.
+        amp_policy.update(version='mixed_cayley_A100_scaled_probe_v2',fp16_probe_loss_scale=256)
     minutes=deepcopy(C.MINUTES)
     # Axial job 22237138 exhausted the old 165-minute evidence budget after
     # finishing candidate timing and only 1000/4200 control attempts. Allow
@@ -40,7 +46,7 @@ def configure(method,namespace):
     def science_hash():
         from part_ev_fullscale.protocol import digest
         return digest(dict(science=science,counts=C.COUNTS,task=task,recipe=recipe(),parity=C.PARITY,policy=policy,
-            amp_gradient_policy=C.AMP_GRADIENT_POLICY,restart_probe_policy=C.RESTART_PROBE_POLICY))
+            amp_gradient_policy=amp_policy,restart_probe_policy=C.RESTART_PROBE_POLICY))
     def production_bytes():
         p=C.COUNTS['candidate']
         # Shared full Ranger/model plus two RNG/loader/health records. No unbounded histories.
@@ -49,7 +55,7 @@ def configure(method,namespace):
     namespace.update(METHOD=method,TITLE=title,SOURCE_PACKAGE=source,PACKAGE=package,JOB_STEM=stem+'_sporc',
         PLAN=plan,SCHEMA=package+'_v1',SCIENCE=science,COUNTS=deepcopy(C.COUNTS),TASK=task,PLATFORM=platform,
         POLICY=policy,PARITY=deepcopy(C.PARITY),MINUTES=minutes,GRADIENT_TENSORS=tensors,BN_MODULES=bns,
-        AMP_GRADIENT_POLICY=deepcopy(C.AMP_GRADIENT_POLICY),RESTART_PROBE_POLICY=deepcopy(C.RESTART_PROBE_POLICY),
+        AMP_GRADIENT_POLICY=amp_policy,RESTART_PROBE_POLICY=deepcopy(C.RESTART_PROBE_POLICY),
         DATA_CONFIG_SHA256=C.DATA_CONFIG_SHA256,DATA_CONFIG_LF_SHA256=C.DATA_CONFIG_LF_SHA256,
         PROFILE_SCOPES=deepcopy(C.PROFILE_SCOPES),recipe=recipe,science_hash=science_hash,
         production_bytes=production_bytes,budget=budget,DEFAULT_ALLOCATION_HOURS=None)

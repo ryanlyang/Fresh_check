@@ -55,8 +55,16 @@ def math_checks(device=None,*,packet_root=None,small=False):
           reference_gradients={n:g for (n,_),g in zip(model.named_parameters(),gr)}),limit=64*2**20)
     return result
 
-def active(device,*,amp=False,packet_root=None,identity=None):
+def fp16_probe_backward(model,loss,*,scale):
+    """Qualification only: fixed backward scaling, no optimizer or retries."""
+    if type(scale) is not int or scale not in (1,256):raise ValueError('Declared fixed FP16 probe scale required')
+    (loss if scale==1 else loss*scale).backward()
+    scaled=gradients(model)
+    return (scaled if scale==1 else {k:v/scale for k,v in scaled.items()}),dict(scale=scale,scaled=scaled)
+
+def active(device,*,amp=False,packet_root=None,identity=None,fp16_probe_loss_scale=1):
     if amp and device.type!='cuda':raise ValueError('Actual CUDA required')
+    if type(fp16_probe_loss_scale) is not int or fp16_probe_loss_scale not in (1,256):raise ValueError('Declared fixed FP16 probe scale required')
     cases=[];active_names=set()
     from .config import AMP_GRADIENT_POLICY as POLICY
     for n,seed in POLICY['gradient_cases']:
@@ -69,13 +77,16 @@ def active(device,*,amp=False,packet_root=None,identity=None):
             from .observations import collect
             with collect() as observed,fixed_geometry(model,geo),model_precision(model,device,training=role=='fp16'):
                 logits=model(*v);loss=(logits*torch.arange(1,11,device=device,dtype=torch.float64 if role=='fp64' else torch.float32)/10).sum()
-            loss.backward();outputs[role]=logits.detach().cpu();grads[role]=gradients(model)
+            if role=='fp16':grads[role],probe=fp16_probe_backward(model,loss,scale=fp16_probe_loss_scale)
+            else:loss.backward();grads[role]=gradients(model)
+            outputs[role]=logits.detach().cpu()
             samples[role]=observed['blocks']
         for name,g in grads['fp64'].items():
             if float(g.norm())>1e-12:active_names.add(name)
         sample_ref=Q.save(packet_root,f'probes/math/operators_n{n}_s{seed}.pt',samples,limit=32*2**20) if packet_root is not None else samples
         row=dict(n=n,seed=seed,inputs=values(raw,torch.device('cpu')),geometry=geo.cpu(),outputs=outputs,gradients=grads,
                  operator_samples=sample_ref,numerical_diagnostics=numeric)
+        if amp:row['fp16_probe']=probe
         path=f'probes/gradients/n{n}_s{seed}.pt';comparison=f'n={n} seed={seed} fp32_vs_fp64'
         try:
             numeric['fp32_vs_fp64']=Q.compare_gradients(grads['fp32'],grads['fp64'],context=comparison)
@@ -93,7 +104,7 @@ def active(device,*,amp=False,packet_root=None,identity=None):
             raise ValueError(f'{comparison}: {exc}; failed fixture={path if packet_root is not None else "not saved"}') from exc
         cases.append(Q.save(packet_root,path,row,limit=48*2**20) if packet_root is not None else row)
     result=dict(passed=True,amp=amp,execution='gh200' if device.type=='cuda' else 'cpu',binding=identity,
-      parameters=2298006,gradient_tensors=293,active=sorted(active_names),cases=cases)
+      parameters=2298006,gradient_tensors=293,active=sorted(active_names),cases=cases,fp16_probe_loss_scale=fp16_probe_loss_scale)
     if amp:result['forward_cases'],result['shared_state']=forward_bank(device,amp=True,packet_root=packet_root)
     return result
 

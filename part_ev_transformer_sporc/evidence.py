@@ -135,6 +135,19 @@ def validate_continuation(proof,root,*,ctx=None,cuda_bytes=None):
         references.setdefault(family,trial['records'])
     ctx.model.close(model)
 
+def validate_precision_pool(rows,spec,local,*,ctx=None):
+    """Authenticate the FP32 projection, then reconstruct ALL three raw roles.
+
+    active() already computes FP32/FP64 and AMP on one immutable pool. Relabelling
+    a second copy amp=False must not feed three-role packets to a two-role native
+    validator. Its exact projection is checked; the full native AMP validator
+    independently reconstructs FP32/FP64, FP16 against both, all units and forwards.
+    """
+    ctx=ctx or context();amp=rows['active_amp'];fp32=rows['active_fp32']
+    require(amp.get('amp') is True and fp32.get('amp') is False and fp32==dict(amp,amp=False),'Exact shared FP32/AMP precision-pool binding')
+    probe_options=dict(fp16_probe_loss_scale=ctx.C.AMP_GRADIENT_POLICY['fp16_probe_loss_scale']) if ctx.C.METHOD=='mixed_orthogonal' else {}
+    ctx.source('evidence').validate_active(amp,spec,local,actual=False,**probe_options)
+
 def validate_checks(checks,spec,*,packet_root=None,job_id=None,gpu=None):
     require(set(checks)==CHECKS,'Every substantive local/distributed/software gate required')
     ctx=context();root=Path(packet_root);ranks(checks['independent'])
@@ -144,7 +157,7 @@ def validate_checks(checks,spec,*,packet_root=None,job_id=None,gpu=None):
         local=ctx.protocol.owned(root,proof['root']);rows=proof['checks']
         require(set(rows)=={'math','active_fp32','active_amp','execution','failures'},'Complete native source proof inventory')
         M.validate_math(rows['math'],packet_root=local)
-        for key in ('active_fp32','active_amp'):M.validate_active(rows[key],spec,local,actual=False)
+        validate_precision_pool(rows,spec,local,ctx=ctx)
         M.validate_execution(rows['execution'],spec,local,actual=True)
         M.validate_failures(rows['failures'],local)
     validate_gradients(checks['gradients'],spec,root);validate_normalization(checks['normalization'],root)

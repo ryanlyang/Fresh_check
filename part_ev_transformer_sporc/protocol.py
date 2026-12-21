@@ -22,7 +22,9 @@ SOURCE_FILES=tuple(sorted(set(context().source('protocol').SOURCE_FILES)|{
     'scripts/run_'+PACKAGE+'.py','scripts/submit_'+PACKAGE+'.py',
     'sbatch/run_'+PACKAGE+'.sh','sbatch/submit_'+PACKAGE+'.sh',PACKAGE+'/README.md',
     'part_ev_transformer_sporc/README.md','part_ev_transformer_sporc/FAILURE_DIAGNOSIS_20261220.md',
-    'scripts/diagnose_part_ev_transformer_sporc_precision.py','part_ev_state_compare/'+PLAN}))
+    'part_ev_transformer_sporc/DIAGNOSTIC_FINDINGS_20261221.md',
+    'scripts/diagnose_part_ev_transformer_sporc_precision.py','scripts/diagnose_part_ev_reciprocal_force_precision.py',
+    'part_ev_state_compare/'+PLAN}))
 
 def source_allowed(name):
     p=Path(name)
@@ -288,7 +290,7 @@ def proof_storage(output):
     if local>POLICY['source_serial_proof_bytes']:raise ValueError('Serial source proofs exceed their two-GiB reservation')
     return dict(bytes=size)
 
-def amp_fixtures():return context().source('protocol').amp_fixtures()
+def amp_fixtures():return deepcopy(AMP_GRADIENT_POLICY)
 
 def check_write_reserve(output,bytes_bound):
     path=Path(output)

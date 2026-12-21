@@ -10,6 +10,15 @@ The benchmark walltime is 150 minutes; production uses the
 complete benchmark-derived request with the 1.30 margin and shutdown reserve,
 without an arbitrary cap or automatic splitting.
 
+The [2026-12-21 diagnostic findings](../part_ev_transformer_sporc/DIAGNOSTIC_FINDINGS_20261221.md)
+introduce the prospective SPORC-only qualification policy
+`mixed_cayley_A100_scaled_probe_v2`: fixed backward scale256, exact FP32 unscaling
+and retained raw scaled gradients, under the same numerical bounds and fixtures.
+This changes the synthetic gradient qualification, not production forward
+precision, GradScaler, optimizer or exposure. Native/Tigris qualification still
+defaults to scale1. The old failed benchmark remains failed; a fresh complete
+two-A100 benchmark must independently admit the new pinned policy.
+
 The software is implemented for benchmark queueing. Actual A100 admission and
 classification improvement remain unproved. Fresh seed 101, Ranger/LR,
 global 512 = 256 x 2, CE only, 1M attempted updates and 50 validation checks
@@ -26,7 +35,7 @@ ambiguous. No independent test files are used.
 
 ```bash
 cd /home/ryreu/atlas/Fresh_check
-SPORC_RUN="$PWD/checkpoints/part_ev_mixed_orthogonal_sporc/mixed_s101_v1"
+SPORC_RUN="$PWD/checkpoints/part_ev_mixed_orthogonal_sporc/mixed_s101_v2"
 
 # Read-only plan; no submission.
 bash sbatch/submit_part_ev_mixed_orthogonal_sporc.sh --mode plan --output "$SPORC_RUN"

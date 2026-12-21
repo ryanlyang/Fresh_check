@@ -23,7 +23,8 @@ def independent(device,rank,world,R,*,output,spec,gpu,job_id):
     result={}
     result['math']=R.all_call(lambda:V.math_checks(packet_root=root),world)
     R.all_call(lambda:E.validate_math(result['math'],packet_root=root),world)
-    result['active_amp']=R.all_call(lambda:V.active(device,amp=True,packet_root=root),world)
+    probe_options=dict(fp16_probe_loss_scale=ctx.C.AMP_GRADIENT_POLICY['fp16_probe_loss_scale']) if ctx.C.METHOD=='mixed_orthogonal' else {}
+    result['active_amp']=R.all_call(lambda:V.active(device,amp=True,packet_root=root,**probe_options),world)
     result['active_fp32']=dict(result['active_amp'],amp=False)
     result['execution']=R.all_call(lambda:V.execution(device,packet_root=root,shared_ref=result['active_amp']['shared_state']),world)
     result['active_amp']['shared_state']=result['execution']['packet'];result['active_fp32']['shared_state']=result['execution']['packet']

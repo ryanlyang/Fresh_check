@@ -110,7 +110,10 @@ def test_axial_longer_allocation_preserves_work_and_other_requests():
         assert c.C.MINUTES['benchmark']==minutes and c.C.POLICY['max_seconds']==minutes*60-900
         for field in ('warmup','measured','windows','fixed_warmup','fixed_steps','validation_events','margin','shutdown_margin'):
             assert c.C.POLICY[field]==native.POLICY[field]
-        assert c.C.PARITY==native.PARITY and c.C.AMP_GRADIENT_POLICY==native.AMP_GRADIENT_POLICY
+        assert c.C.PARITY==native.PARITY
+        expected=dict(native.AMP_GRADIENT_POLICY)
+        if method=='mixed_orthogonal':expected.update(version='mixed_cayley_A100_scaled_probe_v2',fp16_probe_loss_scale=256)
+        assert c.C.AMP_GRADIENT_POLICY==expected
         request=c.port('submission').request(Path('/fresh'),dict(account='a',qos='q',python='/existing'), 'benchmark')
         assert '--time='+str(minutes) in request
 

@@ -59,7 +59,17 @@ def validate_geometry(vectors,raw):
     low=(exact-bound).clamp_min(1e-8).log();high=(exact+bound).clamp_min(1e-8).log()
     require(bool(((raw[:,3].double()>=low-2e-6)&(raw[:,3].double()<=high+2e-6)).all()),'Native FP32 mass arithmetic roundoff envelope')
 
-def validate_active(row,spec,root,*,actual=True):
+def validate_probe_scale(packet,expected_names,*,expected_scale):
+    require(type(expected_scale) is int and expected_scale in (1,256),'Declared FP16 probe policy')
+    probe=packet.get('fp16_probe',{})
+    require(set(probe)=={'scale','scaled'} and type(probe['scale']) is int and probe['scale']==expected_scale,'Fixed FP16 probe loss scale')
+    scaled=probe['scaled'];unscaled=packet['gradients']['fp16']
+    require(set(scaled)==set(unscaled)==expected_names,'Complete scaled gradient evidence')
+    for name,value in scaled.items():
+        require(value.dtype==unscaled[name].dtype==torch.float32 and bool(value.isfinite().all()) and
+            torch.equal(value/expected_scale,unscaled[name]),'FP16 gradient unscale mismatch: '+name)
+
+def validate_active(row,spec,root,*,actual=True,fp16_probe_loss_scale=1):
     from .model import build_model,nonzero_clone
     from . import oracle as O,fixtures
     from .verification import values
@@ -71,6 +81,9 @@ def validate_active(row,spec,root,*,actual=True):
     roles=('fp16','fp32','fp64') if row['amp'] else ('fp32','fp64');active_units={r:set() for r in roles}
     for ref,(n,seed) in zip(row['cases'],AMP_GRADIENT_POLICY['gradient_cases']):
         r=Q.load(root,ref);require('failure' not in r,'Failed numerical fixture cannot admit')
+        if row['amp'] or 'fp16' in r['gradients']:
+            require(type(row.get('fp16_probe_loss_scale')) is int and row['fp16_probe_loss_scale']==fp16_probe_loss_scale,'Bound FP16 probe policy')
+            validate_probe_scale(r,expected_names,expected_scale=fp16_probe_loss_scale)
         require((r['n'],r['seed'])==(n,seed),'Frozen gradient case identity')
         compare(r['inputs'],values(fixtures.batch(2,n,seed=seed),torch.device('cpu')),exact=True)
         validate_geometry(r['inputs'][2],r['geometry'])

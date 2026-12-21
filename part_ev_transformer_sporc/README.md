@@ -94,7 +94,10 @@ references, all fixed FP32/FP16 gradient and forward qualification cases,
 checkpoint-recomputation and input/structural checks on both A100 ranks. Old
 source labels that said "GH200" are relabelled accurately; only that literal
 hardware-label check is replaced by the stronger SPORC device/job/rank binding.
-Numerical reconstruction and limits are unchanged. Historical numerical failures
+Required numerical comparisons and limits are unchanged. The SPORC mixed
+qualification now uses fixed backward scale256 with authenticated raw unscaling;
+production precision is unchanged. See the [2026-12-21 findings](DIAGNOSTIC_FINDINGS_20261221.md).
+Historical numerical failures
 are not waived or treated as evidence that a scientific mechanism cannot work.
 
 New distributed proofs check serial-versus-DDP values and every parameter gradient
@@ -174,6 +177,9 @@ failures. It documents the prospective correction, diagnostic and remaining GPU
 work. No partial benchmark or diagnostic report authorizes production. New
 benchmarks publish `benchmark_progress.json` and stage/arm/phase-labelled logs;
 the progress file is diagnostic only and cannot replace `benchmark.json`.
+The [subsequent GPU diagnostic findings](DIAGNOSTIC_FINDINGS_20261221.md)
+document the mixed qualification correction, exact binding of the shared
+FP32/AMP evidence pool, and reciprocal's still-blocking forward-force errors.
 
 Initial local verification completed on 2026-12-20: **47 distinct checks passed** across
 two final invocations, with no remaining local failures:
