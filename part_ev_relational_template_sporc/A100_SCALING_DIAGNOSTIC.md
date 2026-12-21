@@ -102,6 +102,20 @@ training or scientific hyperparameter search follows automatically.
 
 ## Queue and inspect
 
+**Worker environment correction (job 22237058):** the `v2` allocation stopped
+in the first arm's setup, before NCCL initialization, numerical qualification
+or timing. The worker rejected every `NCCL_`/`TORCH_NCCL_` setting, but
+[PyTorch 2.13's torchrun agent](https://github.com/pytorch/pytorch/blob/v2.13.0/torch/distributed/elastic/agent/server/local_elastic_agent.py)
+adds `TORCH_NCCL_ASYNC_ERROR_HANDLING=1` when launching workers. This controls
+error handling rather than transport selection. The parent still clears all
+NCCL-related settings. Workers now require exactly that one key/value; missing,
+changed or additional settings, including all transport overrides, are rejected.
+Raw observed settings and validation status are retained per rank, including
+on failure, and independently checked during summary reconstruction. Setup
+phase markers now distinguish environment, compiler, archive and GPU setup.
+Use fresh `v3` output below and preserve `v1`/`v2`. No existing snapshot or job is
+edited, and no architectural, numerical, timing, resource or training rule moves.
+
 **Submission-preflight import correction (2026-12-20):** the initial `v1`
 attempt stopped at `Worker imported live checkout instead of frozen source`,
 before any `sbatch` submission. Python `-c` placed the current checkout before
@@ -109,7 +123,7 @@ the frozen archive despite `PYTHONPATH`. The probe now explicitly puts the
 authenticated archive first on `sys.path`, before Torch/project imports, and
 still executes `load_launch(..., worker=True)` and environment/source checks.
 The source guard remains mandatory. Preserve the failed `v1` metadata and use
-the fresh `v2` directory below. No job cancellation, environment change or
+the fresh directory below. No job cancellation, environment change or
 modification of an existing frozen diagnostic is needed. Resources, numerical
 requirements, computation and production prohibition are unchanged.
 
@@ -121,7 +135,7 @@ git pull --ff-only
 
 REL_PY=/home/ryreu/miniconda3/envs/part_ev_screen_sporc/bin/python
 REL_CAMPAIGN=checkpoints/part_ev_relational_template_sporc/relational_2a100_s101_stressinput_singlealloc1
-REL_DIAG=diagnostics/relational_a100_2v4_compiled_20261220_v2
+REL_DIAG=diagnostics/relational_a100_2v4_compiled_20261220_v3
 
 "$REL_PY" -B scripts/submit_part_ev_relational_a100_scaling.py \
   --campaign "$REL_CAMPAIGN" --output "$REL_DIAG" --submit
@@ -142,7 +156,7 @@ Successful results are `world_2_summary.json`, `world_4_summary.json` and
 `world_2.out/.err`, `world_4.out/.err` and `a100_pair_<job>.out/.err`.
 
 ```bash
-cat diagnostics/relational_a100_2v4_compiled_20261220_v2/comparison.json
+cat diagnostics/relational_a100_2v4_compiled_20261220_v3/comparison.json
 ```
 
 All outputs retain `authorizes_training=false` and `production_submission=false`.
@@ -176,3 +190,16 @@ probe, select the frozen package with the correction, and retain a deliberate
 frozen source-closure rejection and its failure evidence. Existing source,
 preflight ordering, unknown-intent, frozen-help and shell checks also pass.
 This correction changes source selection during preflight only.
+
+After the worker-environment correction, the complete A100 diagnostic suite
+passed **86 tests**, with four upstream warnings, in 58.50 seconds. The installed
+torchrun agent's real environment-construction method reproduces the injected
+default for both world sizes; process launching is mocked, so these checks use
+no sockets, GPUs or jobs. Missing/changed defaults, transport/debug overrides,
+unchecked or forged summary settings, and failure before compiler/CUDA setup
+remain rejected. CPU AOT/value/gradient, frozen-import, cost, report-reconstruction and
+failure-record checks also pass. Actual NCCL and A100 timing remain pending.
+
+```text
+python -B -m pytest -q tests/test_part_ev_relational_a100_scaling.py
+```

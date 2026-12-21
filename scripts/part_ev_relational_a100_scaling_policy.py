@@ -17,6 +17,7 @@ SCHEMA='relational_a100_compiled_scaling_diagnostic_v1'
 PYTHON='/home/ryreu/miniconda3/envs/part_ev_screen_sporc/bin/python'
 CASES=B.CASES
 POPULATIONS={'2':[3,5],'4':[1,2,3,2]}
+WORKER_NCCL_ENVIRONMENT={'TORCH_NCCL_ASYNC_ERROR_HANDLING':'1'}
 FILES=('submit_part_ev_relational_a100_scaling.py','diagnose_part_ev_relational_a100_scaling.py',
     'part_ev_relational_a100_scaling_policy.py','part_ev_relational_a100_compiler.py',
     'part_ev_relational_gh_scaling_policy.py','part_ev_relational_solver_execution.py',
@@ -30,11 +31,24 @@ DECLARATION=dict(B.DECLARATION,schema=SCHEMA,worlds=[2,4],execution=X.PROFILE,
     compiler_threads=1,compiler_cache='isolated_world_and_rank',
     diagnostic_budget_bytes=2**30,reserve_bytes=4*2**30,walltime_minutes=60,
     cpus=16,memory_gib=128,compile_in_timed_windows=False,
+    parent_nccl_environment='clear_all_before_torchrun',worker_nccl_environment=dict(WORKER_NCCL_ENVIRONMENT),
     conditional_projection='new_synthetic_compute_plus_authenticated_old_two_A100_noncompute_costs',
     note='Same-host synthetic compute/scaling only; conditional costs are not production admission or measured end-to-end runtime')
 
 
 def positive(value):return type(value) in (float,int) and math.isfinite(value) and value>0
+
+
+def nccl_environment(environ):
+    return {k:v for k,v in sorted(environ.items()) if k.startswith(('NCCL_','TORCH_NCCL_'))}
+
+
+def validate_nccl_environment(environ):
+    """torchrun injects async error handling=1 after the parent clears overrides."""
+    observed=nccl_environment(environ)
+    require(observed==WORKER_NCCL_ENVIRONMENT,
+        'Expected only torchrun default NCCL error handling; observed '+json.dumps(observed,sort_keys=True))
+    return observed
 
 
 def authenticate(campaign):

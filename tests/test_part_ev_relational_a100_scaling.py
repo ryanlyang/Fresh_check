@@ -219,6 +219,69 @@ def test_runtime_probe_keeps_frozen_source_guard_and_failure_evidence(import_bou
     assert 'Frozen source closure rejection sentinel' in failure['stderr_tail']
 
 
+def test_parent_still_clears_all_nccl_settings(archived,monkeypatch):
+    monkeypatch.setenv('NCCL_SOCKET_IFNAME','fixture_interface')
+    monkeypatch.setenv('TORCH_NCCL_ASYNC_ERROR_HANDLING','0')
+    monkeypatch.setenv('CUDA_VISIBLE_DEVICES','0,1,2,3')
+    env=S.environment(archived[1])
+    assert P.nccl_environment(env)=={} and env['CUDA_VISIBLE_DEVICES']=='0,1,2,3'
+
+
+@pytest.mark.parametrize('environment',[
+    {},{'TORCH_NCCL_ASYNC_ERROR_HANDLING':'0'},{'TORCH_NCCL_ASYNC_ERROR_HANDLING':'2'},
+    {'TORCH_NCCL_ASYNC_ERROR_HANDLING':'3'},{'TORCH_NCCL_ASYNC_ERROR_HANDLING':' 1'},
+    {'TORCH_NCCL_ASYNC_ERROR_HANDLING':'1','NCCL_SOCKET_IFNAME':'fixture_interface'},
+    {'TORCH_NCCL_ASYNC_ERROR_HANDLING':'1','NCCL_IB_DISABLE':'1'},
+    {'TORCH_NCCL_ASYNC_ERROR_HANDLING':'1','NCCL_P2P_DISABLE':'1'},
+    {'TORCH_NCCL_ASYNC_ERROR_HANDLING':'1','NCCL_ALGO':'Ring'},
+    {'TORCH_NCCL_ASYNC_ERROR_HANDLING':'1','NCCL_DEBUG':'INFO'},
+    {'TORCH_NCCL_ASYNC_ERROR_HANDLING':'1','TORCH_NCCL_BLOCKING_WAIT':'0'},
+])
+def test_worker_rejects_every_setting_except_exact_torchrun_default(environment):
+    with pytest.raises(ValueError,match='Expected only torchrun default'):P.validate_nccl_environment(environment)
+
+
+@pytest.mark.parametrize('world',[2,4])
+def test_real_torchrun_agent_injects_the_allowed_default(world,monkeypatch):
+    """Use installed agent environment construction, without sockets/processes/GPUs."""
+    from torch.distributed.elastic.agent.server import local_elastic_agent as agent_module
+    monkeypatch.setattr(os,'environ',dict(os.environ))
+    for key in list(P.nccl_environment(os.environ)):os.environ.pop(key)
+    captured={}
+    def launch(**kwargs):
+        captured.update(kwargs['envs'])
+        return SimpleNamespace(pids=lambda:{i:1000+i for i in kwargs['envs']})
+    monkeypatch.setattr(agent_module,'start_processes',launch)
+    spec=SimpleNamespace(max_restarts=0,rdzv_handler=SimpleNamespace(use_agent_store=True,get_run_id=lambda:'fixture'),
+        local_world_size=world,role='fixture',args=(),entrypoint='not_executed',virtual_local_rank=False,
+        numa_options=None,duplicate_stdout_filters=None,duplicate_stderr_filters=None)
+    group=SimpleNamespace(spec=spec,store=object(),group_rank=0,group_world_size=1,master_addr='not_connected',master_port=1234,
+        workers=[SimpleNamespace(local_rank=i,global_rank=i,role_rank=i,world_size=world,role_world_size=world) for i in range(world)])
+    agent=SimpleNamespace(_remaining_restarts=0,_log_line_prefix_template=None,_logs_specs=object(),_start_method='spawn',
+        _setup_local_watchdog=lambda **kwargs:None,_setup_healthcheck=lambda:None)
+    agent._set_local_rank_env=lambda env,rank,config:agent_module.LocalElasticAgent._set_local_rank_env(agent,env,rank,config)
+    agent_module.LocalElasticAgent._start_workers(agent,group)
+    assert len(captured)==world
+    for rank,env in captured.items():
+        assert env['LOCAL_RANK']==str(rank) and env['WORLD_SIZE']==str(world)
+        # This is exactly the nonempty prefix that the old blanket guard rejected.
+        assert P.nccl_environment(env)=={'TORCH_NCCL_ASYNC_ERROR_HANDLING':'1'}
+        assert P.validate_nccl_environment(env)==P.WORKER_NCCL_ENVIRONMENT
+
+
+def test_rejected_worker_environment_is_saved_before_compiler_or_cuda(archived,monkeypatch):
+    campaign,identity,out=archived;S.freeze(identity,out)
+    monkeypatch.setattr(D,'__file__',str(out/P.FILES[1]));monkeypatch.setenv('RANK','0')
+    monkeypatch.setenv('TORCH_NCCL_ASYNC_ERROR_HANDLING','1');monkeypatch.setenv('NCCL_P2P_DISABLE','1')
+    monkeypatch.setattr(D.K,'probe',lambda *a:pytest.fail('Environment rejection reached compiler'))
+    monkeypatch.setattr(D.D,'setup',lambda *a:pytest.fail('Environment rejection reached CUDA'))
+    with pytest.raises(ValueError,match='Expected only torchrun default'):
+        D.main(['--campaign',str(campaign),'--output',str(out),'--world','2'])
+    row=json.loads((out/'world_2_rank_0.json').read_text())
+    assert row['phase']=='worker_environment' and not row['diagnostic_complete']
+    assert row['nccl_environment']['NCCL_P2P_DISABLE']=='1' and not row['nccl_environment_validated']
+
+
 def rows(world,anchor):
     result=gh_rows(world)
     gpu=dict(name='A100 labelled controller fixture',capability=[8,0],memory=40*2**30,driver='fixture',torch='fixture')
@@ -226,7 +289,8 @@ def rows(world,anchor):
     peers=[dict(rank=i,local_rank=i,hostname='fixture_same_host',job_id='2468',uuid=uuids[i],visible_gpu_uuids=uuids,gpu=gpu) for i in range(world)]
     for r in result:
         r.update(schema=P.SCHEMA,declaration_sha256=P.digest(P.DECLARATION),peers=peers,cost_anchor=anchor,
-            qualification_and_possible_compile_seconds=1.)
+            qualification_and_possible_compile_seconds=1.,
+            nccl_environment=dict(P.WORKER_NCCL_ENVIRONMENT),nccl_environment_validated=True)
         r['normalization']['unequal_population']=P.POPULATIONS[str(world)]
         r['host_compiler'].update(policy=D.K.POLICY,compilers={key:dict(path=D.K.paths()[key],
             target=D.K.POLICY['target'],sha256=D.K.POLICY[digest]) for key,digest in (('CC','cc_sha256'),('CXX','cxx_sha256'))})
@@ -246,7 +310,7 @@ def test_worst_rank_window_and_scaling_can_report_a_slowdown(archived):
 
 
 @pytest.mark.parametrize('fault',['missing_rank','rank','case','source','host','uuid','window','nan','batch',
-    'input','replica','history','skip','recompile','no_compile','memory','compiler','overflow','normalization','gradient','numeric','cost','clock','final_health'])
+    'input','replica','history','skip','recompile','no_compile','memory','compiler','overflow','normalization','gradient','numeric','cost','clock','final_health','transport','async_error_handling','unchecked_environment'])
 def test_summary_rejects_incomplete_or_wrong_four_rank_evidence(archived,fault):
     packet=rows(4,archived[1]['cost_anchor']);r=packet[-1];c=r['cases'][0]
     if fault=='missing_rank':packet.pop()
@@ -273,6 +337,9 @@ def test_summary_rejects_incomplete_or_wrong_four_rank_evidence(archived,fault):
     elif fault=='cost':r['cost_anchor']=dict(r['cost_anchor'],restart_seconds=.0001)
     elif fault=='clock':c['history'][10]['learning_rate']=.01
     elif fault=='final_health':c['final_numerical_health']['optimizer_finite']=False
+    elif fault=='transport':r['nccl_environment']['NCCL_SOCKET_IFNAME']='fixture_interface'
+    elif fault=='async_error_handling':r['nccl_environment']['TORCH_NCCL_ASYNC_ERROR_HANDLING']='0'
+    elif fault=='unchecked_environment':r['nccl_environment_validated']=False
     with pytest.raises(ValueError):D.summarize(packet,4)
 
 
@@ -317,6 +384,7 @@ def test_complete_pair_publishes_only_authenticated_nonadmitting_comparison(arch
 def test_allocated_compiler_failure_is_saved_before_cuda(archived,monkeypatch):
     campaign,identity,out=archived;S.freeze(identity,out)
     monkeypatch.setattr(D,'__file__',str(out/P.FILES[1]));monkeypatch.setenv('RANK','0')
+    monkeypatch.setenv('TORCH_NCCL_ASYNC_ERROR_HANDLING','1')
     def fail(env):raise D.K.ToolchainError('compiler sentinel',dict(passed=False,authorizes_training=False))
     monkeypatch.setattr(D.K,'probe',fail);monkeypatch.setattr(D.D,'setup',lambda *a:pytest.fail('Reached CUDA'))
     with pytest.raises(D.K.ToolchainError):D.main(['--campaign',str(campaign),'--output',str(out),'--world','2'])

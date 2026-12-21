@@ -98,7 +98,7 @@ def setup(world,rank,launch):
         and int(os.environ['SLURM_NTASKS'])==1 and int(os.environ['SLURM_JOB_NUM_NODES'])==1,
         'One-node torchrun rank layout required')
     P.require(torch.cuda.is_available() and torch.cuda.device_count()==4,'Four visible allocated GPUs required for both arms')
-    P.require(not any(k.startswith(('NCCL_','TORCH_NCCL_')) for k in os.environ),'No NCCL transport overrides')
+    P.validate_nccl_environment(os.environ)
     torch.cuda.set_device(rank);device=torch.device('cuda',rank);torch.set_num_threads(2)
     torch.backends.cuda.matmul.allow_tf32=False;torch.backends.cudnn.allow_tf32=False;torch.backends.cudnn.benchmark=False
     properties=[torch.cuda.get_device_properties(i) for i in range(4)]
@@ -249,6 +249,8 @@ def run_case(spec,device,rank,world,case,execution,output):
 
 
 def validate_qualification(row,world):
+    P.require(row['nccl_environment_validated'] is True,'Worker NCCL environment not validated')
+    P.validate_nccl_environment(row['nccl_environment'])
     def comparison(a,rtol,atol):
         P.require(a['rtol']==rtol and a['atol']==atol and a['elements']>0
             and all(math.isfinite(a[k]) for k in ('actual','reference','maximum_error','maximum_tolerance_ratio'))
@@ -350,7 +352,7 @@ def summarize(rows,world):
     return dict(schema=P.SCHEMA,world=world,diagnostic_complete=True,authorizes_training=False,production_submission=False,
         evidence_sha256=rows[0]['evidence_sha256'],declaration_sha256=rows[0]['declaration_sha256'],
         diagnostic_sha256=rows[0]['diagnostic_sha256'],peers=peers,cases=cases,
-        cost_anchor=rows[0]['cost_anchor'],
+        cost_anchor=rows[0]['cost_anchor'],nccl_environment=rows[0]['nccl_environment'],
         qualification_and_warmup_seconds=max(r['qualification_and_possible_compile_seconds']+sum(c['warmup_and_possible_compile_seconds'] for c in r['cases']) for r in rows),
         scope='Compiled synthetic fixed 512x128 CE/Ranger; conditional historical overheads, no production admission')
 
@@ -428,8 +430,12 @@ def main(argv=None):
     caches=configure_caches(output,world,rank)
     row=dict(schema=P.SCHEMA,world=world,rank=rank,diagnostic_complete=False,authorizes_training=False,production_submission=False,
         evidence_sha256=identity['evidence_sha256'],declaration_sha256=P.digest(P.DECLARATION),diagnostic_sha256=fingerprint,
-        cases=[],cost_anchor=identity['cost_anchor'],compiler_caches=caches,real_data_opened=False,checkpoint_payloads_opened=False,independent_test_opened=False)
+        cases=[],cost_anchor=identity['cost_anchor'],compiler_caches=caches,
+        nccl_environment=P.nccl_environment(os.environ),nccl_environment_validated=False,
+        real_data_opened=False,checkpoint_payloads_opened=False,independent_test_opened=False)
     try:
+        mark(row,'worker_environment')
+        P.validate_nccl_environment(row['nccl_environment']);row['nccl_environment_validated']=True
         mark(row,'host_compiler')
         try:row['host_compiler']=K.probe(os.environ)
         except K.ToolchainError as error:row['host_compiler']=error.report;raise
@@ -438,10 +444,12 @@ def main(argv=None):
             baseline=load_baseline(output)
             P.require(baseline['diagnostic_sha256']==fingerprint and baseline['evidence_sha256']==identity['evidence_sha256'],
                 'Compiled baseline source/archive mismatch')
+        mark(row,'archived_runtime')
         sys.path.insert(0,str(identity['source']))
         from part_ev_relational_template_sporc import protocol as original
         original.load_launch(args.campaign,worker=True)
         P.require(original.runtime_environment()==identity['spec']['environment'],'Archived runtime changed; never install dependencies')
+        mark(row,'gpu_setup')
         device,peers=D.setup(world,rank,identity['launch']);row['peers']=peers
         import torch
         torch.cuda.reset_peak_memory_stats(device);mark(row,'compiler_imports')
