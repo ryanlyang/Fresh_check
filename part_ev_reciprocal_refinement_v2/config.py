@@ -2,7 +2,7 @@
 from copy import deepcopy
 from part_ev_fullscale.protocol import digest
 from part_ev_reciprocal_refinement import config as base
-from .policy import VERSION,ETA_INIT,FP16_PROBE_LOSS_SCALE,VARIANT
+from .policy import VERSION,ETA_INIT,FP16_PROBE_LOSS_SCALE,VARIANT,CORE_QUALIFICATION_POLICY
 
 SCIENCE=dict(deepcopy(base.SCIENCE),version=VERSION,eta_init=ETA_INIT,
     initialization=base.SCIENCE['initialization']+'_then_three_t_raw_log1_over7')
@@ -15,4 +15,5 @@ recipe=base.recipe
 
 def science_hash():
     return digest(dict(science=SCIENCE,counts=COUNTS,parity=PARITY,recipe=recipe(),
-        amp_gradient_policy=AMP_GRADIENT_POLICY,restart_probe_policy=RESTART_PROBE_POLICY,variant=VARIANT))
+        amp_gradient_policy=AMP_GRADIENT_POLICY,restart_probe_policy=RESTART_PROBE_POLICY,variant=VARIANT,
+        core_qualification_policy=CORE_QUALIFICATION_POLICY))

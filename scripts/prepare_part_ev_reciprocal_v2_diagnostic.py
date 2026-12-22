@@ -9,7 +9,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode=True
 sys.path.insert(0,str(ROOT))
 from part_ev_reciprocal_refinement_v2 import protocol as P
-from part_ev_reciprocal_refinement_v2.policy import REQUEST_SCHEMA,VARIANT,RESOURCES,RAW_LIMIT,SOURCE_LIMIT
+from part_ev_reciprocal_refinement_v2.policy import REQUEST_SCHEMA,VARIANT,RESOURCES,RAW_LIMIT,SOURCE_LIMIT,CORE_QUALIFICATION_POLICY
 
 def prepare(campaign,output):
     campaign=P.plain(campaign);output=P.plain(output)
@@ -20,7 +20,8 @@ def prepare(campaign,output):
     if launch.get('output')!=str(campaign) or P.inventory(campaign/'source')!=base:raise ValueError('Original v1 snapshot changed')
     if not P.same_interpreter(sys.executable,launch['python']):raise ValueError('Run preparation with the original existing interpreter')
     names={p.relative_to(ROOT).as_posix() for p in (ROOT/'part_ev_reciprocal_refinement_v2').glob('*.py')}
-    names|={'part_ev_reciprocal_refinement_v2/README.md','scripts/run_part_ev_reciprocal_v2_diagnostic.py','scripts/prepare_part_ev_reciprocal_v2_diagnostic.py'}
+    names|={'part_ev_reciprocal_refinement_v2/README.md','part_ev_reciprocal_refinement_v2/CORE_QUALIFICATION_POLICY.md',
+        'scripts/run_part_ev_reciprocal_v2_diagnostic.py','scripts/prepare_part_ev_reciprocal_v2_diagnostic.py'}
     if names&set(base):raise ValueError('V2 must be an additive namespace; refusing to overwrite base source')
     if any(not (ROOT/name).is_file() or (ROOT/name).is_symlink() for name in names):raise ValueError('Complete ordinary v2 source files required')
     overlay={name:P.sha(ROOT/name) for name in sorted(names)}
@@ -42,6 +43,7 @@ def prepare(campaign,output):
     if P.inventory(output/'source')!=manifest or P.inventory(campaign/'source')!=base:raise ValueError('Source changed during snapshot copy; no jobs submitted')
     P.write(output/'source_manifest.json',manifest)
     request=dict(schema=REQUEST_SCHEMA,authorizes_training=False,variant=VARIANT,resources=RESOURCES,
+        core_qualification_policy=CORE_QUALIFICATION_POLICY,
         output=str(output),python=launch['python'],base_campaign=str(campaign),source_sha256=P.digest(manifest),overlay=overlay,
         metadata={name:P.sha(output/name) for name in ('base_launch.json','base_campaign.json','base_source_manifest.json')})
     P.write(output/'request.json',P.sealed(request));P.load(output)

@@ -4,7 +4,7 @@ import io
 import json
 import os
 from pathlib import Path,PurePosixPath
-from .policy import REQUEST_SCHEMA,VARIANT,RESOURCES,RAW_LIMIT,PACKET_LIMIT
+from .policy import REQUEST_SCHEMA,VARIANT,RESOURCES,RAW_LIMIT,PACKET_LIMIT,CORE_QUALIFICATION_POLICY
 
 def sha(path):
     h=hashlib.sha256()
@@ -77,7 +77,9 @@ def validate_base(launch,prepared,manifest):
 def load(output):
     output=plain(output);request=checked(output/'request.json')
     if (request.get('schema')!=REQUEST_SCHEMA or request.get('output')!=str(output)
-        or request.get('variant')!=VARIANT or request.get('resources')!=RESOURCES or request.get('authorizes_training') is not False):raise ValueError('Fixed approved v2 diagnostic identity required')
+        or request.get('variant')!=VARIANT or request.get('resources')!=RESOURCES
+        or request.get('core_qualification_policy')!=CORE_QUALIFICATION_POLICY
+        or request.get('authorizes_training') is not False):raise ValueError('Fixed approved v2 diagnostic identity required')
     for name,ref in request['metadata'].items():
         if name not in ('base_launch.json','base_campaign.json','base_source_manifest.json') or sha(owned(output,name))!=ref:raise ValueError('Changed base metadata')
     if set(request['metadata'])!={'base_launch.json','base_campaign.json','base_source_manifest.json'}:raise ValueError('Complete base metadata required')
@@ -89,6 +91,7 @@ def load(output):
     overlay=request['overlay']
     required={'part_ev_reciprocal_refinement_v2/'+name+'.py' for name in ('__init__','policy','config','model','protocol','verification','diagnostic','precision','probe_runtime','core_probe')}
     required|={'scripts/run_part_ev_reciprocal_v2_diagnostic.py','scripts/prepare_part_ev_reciprocal_v2_diagnostic.py'}
+    required.add('part_ev_reciprocal_refinement_v2/CORE_QUALIFICATION_POLICY.md')
     if not required<=set(overlay):raise ValueError('Complete v2 overlay dependencies required')
     if set(base)&set(overlay) or set(manifest)!=set(base)|set(overlay) or any(manifest.get(k)!=v for k,v in base.items()) or any(manifest.get(k)!=v for k,v in overlay.items()):raise ValueError('Only an additive v2 source overlay is permitted')
     for name in overlay:

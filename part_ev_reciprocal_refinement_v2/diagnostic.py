@@ -8,7 +8,7 @@ import subprocess
 import sys
 import time
 from . import protocol as P
-from .policy import REPORT_SCHEMA,VARIANT,ETA_INIT
+from .policy import REPORT_SCHEMA,VARIANT,ETA_INIT,CORE_QUALIFICATION_POLICY
 
 def log(stage,**row):print(json.dumps(dict(stage=stage,authorizes_training=False,**row),allow_nan=False),flush=True)
 
@@ -60,7 +60,8 @@ def run(output,device_name):
     meta=dict(schema=REPORT_SCHEMA,authorizes_training=False,variant=VARIANT,request_sha256=request['content_hash'],
         source_sha256=request['source_sha256'],science_sha256=C.science_hash(),gpu=gpu,job_id=os.environ.get('SLURM_JOB_ID'),
         device='actual_rank_local_A100' if device.type=='cuda' else 'CPU_FP16_EMULATION_NOT_GPU_ADMISSION',
-        torch=torch.__version__,real_data_opened=False,production_enabled=False)
+        torch=torch.__version__,real_data_opened=False,production_enabled=False,
+        core_qualification_policy=CORE_QUALIFICATION_POLICY)
     report=dict(meta,complete=False,diagnostic_passed=False,checks={},investigations={});start=time.monotonic();stage='initialization'
     def publish(name,raw,summary):
         ref=P.save(results,name+'.pt',raw)
@@ -114,7 +115,7 @@ def run(output,device_name):
                 log('forward_case',n=n,seed=seed,passed=passed,failed=failed,worst_force_ratio=max(ratios) if ratios else None)
         if len(cases)!=16:raise ValueError('All sixteen forward fixtures required')
         report['checks'][stage]=dict(passed=all(c['passed'] for c in cases),cases=cases)
-        stage='core_force_outer_bank';log(stage);cases=[]
+        stage='legacy_unscaled_core_force_outer_bank';log(stage);cases=[]
         expected_cases=[(n,s,scale) for s in C.AMP_GRADIENT_POLICY['forward_seeds'] for n in C.AMP_GRADIENT_POLICY['forward_lengths'] for scale in C.AMP_GRADIENT_POLICY['core_scales']]
         if FB.CASES!=expected_cases or len(expected_cases)!=80:raise ValueError('Every original explicit-operand force/outer-gradient case required')
         for i,case in enumerate(expected_cases):
@@ -128,19 +129,28 @@ def run(output,device_name):
             except ValueError as error:failure=str(error)
             passed=failure is None;cases.append(dict(case=list(case),raw=ref,passed=passed,failure=failure))
             if not passed:log('core_case_failed',case=list(case),failure=failure)
-        report['checks'][stage]=dict(passed=all(c['passed'] for c in cases),cases=cases,
-            note='Original explicit Gaussian operands and time scalars; v2 initialization does not override these cases.')
-        log('core_bank_result',case_count=len(cases),failed=sum(not c['passed'] for c in cases))
-        stage='prospective_core_probe';alive();log(stage)
+        report['investigations'][stage]=dict(passed=all(c['passed'] for c in cases),cases=cases,
+            required_for_new_v2_qualification=False,authorizes_training=False,
+            note='Retained original unscaled/autocast-backward bank. Its failures are preserved; the user adopted the corrected v2 qualification policy on 2026-12-21.')
+        log('legacy_core_bank_result',case_count=len(cases),failed=sum(not c['passed'] for c in cases))
+        stage='core_force_outer_bank';alive();log(stage)
         from . import core_probe as CP
+        if CP.cases()!=expected_cases:raise ValueError('Adopted qualification must retain every original case')
         cases=[]
         for i,case in enumerate(expected_cases):
-            alive();raw=CP.run_case(case,device);ref,loaded,_=publish(f'prospective_core_{i:02d}',raw,{})
+            alive();raw=CP.run_case(case,device);ref,loaded,_=publish(f'qualified_core_{i:02d}',raw,{})
             checks=CP.comparisons(loaded);cases.append(dict(case=list(case),raw=ref,passed=all_checks(checks),comparisons=checks))
-        report['investigations'][stage]=dict(policy=CP.POLICY,loss_scale=CP.LOSS_SCALE,case_count=len(cases),cases=cases,
-            passed=all(c['passed'] for c in cases),replaces_original_gate=False,authorizes_training=False,
-            scope='Prospective verification policy only; original core_force_outer_bank remains required unchanged.')
-        log('prospective_core_result',case_count=len(cases),failed=sum(not c['passed'] for c in cases),replaces_original_gate=False)
+        core=dict(policy=CP.POLICY,qualification_policy=CORE_QUALIFICATION_POLICY,loss_scale=CP.LOSS_SCALE,
+            case_count=len(cases),cases=cases,dtype='torch.float16',device=device.type,
+            passed=all(c['passed'] for c in cases),replaces_original_gate=True,authorizes_training=False,
+            scope='Adopted qualification for new v2 snapshots only; original cases and original-unit error bounds retained.')
+        try:
+            alive();core['independent_reconstruction']=CP.reconstruct_bank(core,results,actual=device.type=='cuda')
+        except ValueError as error:
+            core.update(passed=False,independent_reconstruction=dict(passed=False,error=str(error)))
+        report['checks'][stage]=core
+        log('qualified_core_result',case_count=len(cases),failed=sum(not c['passed'] for c in cases),
+            reconstruction_passed=core['independent_reconstruction']['passed'],replaces_original_gate=True)
         stage='structural';alive();log(stage);raw,summary=V.structural(device);ref,_,_=publish('structural',raw,summary)
         report['checks'][stage]=dict(passed=set(summary['rejected'])=={'empty','mask','nonfinite'} and summary['permutation']['passed'],raw=ref,**summary)
         stage='checkpoint_recomputation';alive();log(stage);raw,summary=V.execution(device);ref,_,_=publish('checkpoint_recomputation',raw,summary)

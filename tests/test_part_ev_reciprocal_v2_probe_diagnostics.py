@@ -1,4 +1,4 @@
-"""Thread-aware observation and prospective probes, without relaxing a gate."""
+"""Thread-aware observation and adopted v2 core qualification, unchanged bounds."""
 import copy
 import threading
 import pytest
@@ -84,7 +84,7 @@ def test_observer_only_step_change_matches_original_populated_ranger_and_rng():
 
 
 @pytest.mark.parametrize('case',[(2,2409,0.),(3,2409,.001),(3,2409,.01),(128,4291,1000.)])
-def test_prospective_core_keeps_every_leaf_and_original_units(case):
+def test_adopted_core_keeps_every_leaf_and_original_units(case):
     torch.set_num_threads(2);raw=CP.run_case(case,torch.device('cpu'))
     assert all_checks(CP.comparisons(raw))
     # The legacy force/output/gradient comparisons themselves still pass on
@@ -113,3 +113,52 @@ def test_scalar_oracle_internal_grad_runs_outside_autocast(monkeypatch):
     monkeypatch.setattr(torch.autograd,'grad',grad)
     with torch.autocast('cpu',dtype=torch.float16):CP.scalar_force(*xs[:3],valid,*xs[3:])
     assert observed==[False]
+
+
+def test_independent_reconstruction_rejects_consistently_forged_green_arrays():
+    torch.set_num_threads(2);raw=CP.run_case((3,2409,.01),torch.device('cpu'))
+    assert all_checks(CP.reconstruct_case(raw))
+    forged=copy.deepcopy(raw)
+    for row in forged['roles'].values():
+        for key in ('force','output'):row[key].zero_()
+        for key in ('gradients','scaled_gradients'):
+            for value in row[key]:value.zero_()
+    # Mutual agreement and exact unscaling can be forged together. The scalar
+    # program must be regenerated from deterministic operands to reject this.
+    assert all_checks(CP.comparisons(forged))
+    with pytest.raises(ValueError,match='independent scalar reconstruction'):CP.reconstruct_case(forged)
+    wrong=copy.deepcopy(raw);wrong['policy']=CP.QUALIFICATION['predecessor']
+    with pytest.raises(ValueError,match='adopted v2 core'):CP.reconstruct_case(wrong)
+
+
+def bank_row(records):
+    return dict(policy=CP.POLICY,qualification_policy=copy.deepcopy(CP.QUALIFICATION),loss_scale=CP.LOSS_SCALE,
+        case_count=80,cases=records,dtype='torch.float16',device='cuda',passed=True,
+        replaces_original_gate=True,authorizes_training=False)
+
+
+def test_bank_requires_complete_cases_and_adopted_metadata_before_loading(tmp_path):
+    records=[dict(case=list(case),raw={},passed=True) for case in CP.cases()]
+    good=bank_row(records)
+    for change in ('truncated','duplicate','reordered','policy','scale','cpu','legacy','qualification','count'):
+        row=copy.deepcopy(good)
+        if change=='truncated':row['cases'].pop()
+        elif change=='duplicate':row['cases'][-1]=copy.deepcopy(row['cases'][0])
+        elif change=='reordered':row['cases'].reverse()
+        elif change=='policy':row['policy']=CP.QUALIFICATION['predecessor']
+        elif change=='scale':row['loss_scale']=1.
+        elif change=='cpu':row['device']='cpu'
+        elif change=='legacy':row['replaces_original_gate']=False
+        elif change=='count':row['case_count']=79
+        else:row['qualification_policy']['cases'].pop()
+        with pytest.raises(ValueError):CP.reconstruct_bank(row,tmp_path)
+
+
+def test_bank_authenticates_packet_bytes_and_case_identity(tmp_path):
+    from part_ev_reciprocal_refinement_v2 import protocol
+    raw=CP.run_case(CP.cases()[0],torch.device('cpu'));ref=protocol.save(tmp_path,'core.pt',raw)
+    records=[dict(case=list(case),raw=ref,passed=True) for case in CP.cases()]
+    # Reusing a valid first packet for a different case cannot satisfy the bank.
+    with pytest.raises(ValueError,match='case identity changed'):CP.reconstruct_bank(bank_row(records),tmp_path)
+    with (tmp_path/ref['file']).open('ab') as stream:stream.write(b'changed')
+    with pytest.raises(ValueError,match='Changed raw tensor packet'):CP.reconstruct_bank(bank_row(records),tmp_path)

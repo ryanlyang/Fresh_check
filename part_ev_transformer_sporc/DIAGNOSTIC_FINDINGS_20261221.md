@@ -270,7 +270,8 @@ passed.
 
 No job was submitted/cancelled, no RC environment changed, and no independent test
 data opened. The supplied original-v1 A100 decomposition is documented above;
-the proposed v2 has not run on A100. Full two-A100 admission, runtime/memory
+at that stage v2 had not run on A100; subsequent results are recorded below.
+Full two-A100 admission, runtime/memory
 qualification and classification improvement remain unproved.
 Existing campaigns and unrelated cleanup work were preserved.
 
@@ -302,9 +303,10 @@ A disposable scope correction eliminated the two finite mismatches, leaving
 28 nonfinite cases. Correcting the scope and applying fixed outer-objective
 scale `2^-20`, then exactly unscaling all seven FP32 leaf gradients, passed
 80/80 CPU cases against the unchanged original force/outer-gradient bounds.
-This is a prospective verification policy, not an installed admission override
-or an A100 result. It changes no model potential, initialization, normalization,
-learned contraction precision, production scaler or training recipe.
+At that stage this was a prospective CPU verification result, not an installed
+admission override or an A100 result. It changes no model potential,
+initialization, normalization, learned contraction precision, production scaler
+or training recipe.
 
 The independent v2 diagnostic now retains this investigation alongside the
 unchanged original failed core gate. The v2-only precision observer uses a
@@ -313,15 +315,16 @@ all original six-call/module/precision checks, explicitly validates recomputed
 dtypes, and saves a raw audit witness on failure. CPU tests exercise an actual
 separate backward thread and exact seven-step CE/Ranger equivalence across a
 Lookahead update. This addresses a known fragility of thread-local labelling;
-the cause and corrected counts on A100 still need real raw evidence.
+the exact cause of the old job's count discrepancy remains unresolved. The later
+A100 follow-up below passed the corrected audit without relaxing its requirements.
 
-The next fresh diagnostic directory is
-`diagnostics/reciprocal_v2_eta00625_20261221_v3`; the full command and the scope
+The subsequent diagnostic directory is
+`diagnostics/reciprocal_v2_eta00625_20261221_v3`; the recorded command and the scope
 of the prospective policy are in [the v2 README](../part_ev_reciprocal_refinement_v2/README.md).
 It queues one disposable A100 diagnostic only when the user runs that command.
 Neither old snapshot is changed; no production launcher is added and no failed
-gate is waived. Even an all-pass prospective investigation cannot make the
-current `diagnostic_passed` true while the original core gate remains failed.
+gate is waived. Even an all-pass prospective investigation cannot make that
+frozen `_v3` report's `diagnostic_passed` true while its original core gate remains failed.
 
 Local verification for this correction: the combined v2 suite passed 27 tests
 with one Windows real-symlink privilege skip (190.13s). The nine focused tests
@@ -332,6 +335,112 @@ unchanged original comparisons successfully. The full CPU worker retained
 811.19MiB, completed all original stages and still reported the original 30 core
 failures with `diagnostic_passed=false`. None of these CPU checks is actual
 A100 admission. No job was submitted, environment modified or test data opened.
+
+## Completed reciprocal v2 A100 follow-up: job 22243459
+
+The user supplied the `_v3` report summaries on 2026-12-21. Reported execution
+was actual rank-local A100, with 86.66556519997539 seconds of diagnostic work;
+Slurm completed in 2 minutes 9 seconds. Collection completed, including the
+corrected checkpoint/recomputation audit and short learning. Initialization,
+independent mathematics, structural checks, all three full-model gradient cases
+and all sixteen full-trajectory forward cases passed.
+
+The prospective core investigation passed **80/80** cases at fixed scale
+`2^-20`, with no failed cases. It still reports `replaces_original_gate=false`.
+The retained original core bank failed **30/80**, so the overall result remains
+`complete=true`, `diagnostic_passed=false`, `authorizes_training=false`.
+This is a completed diagnostic with a retained numerical failure, not a worker
+crash. The matching failure count alone does not prove identical per-case causes
+to job 22239929.
+
+Short synthetic CE/Ranger learning completed 16 attempts and 16 successful
+updates, with 147 active parameter tensors and same-final-BN loss decreasing
+from 2.3460254669189453 to 1.545638084411621. This supports trainability on that
+fixture; it establishes neither JetClass gains nor long-run numerical health.
+These observations come from the user's remote summaries. Raw remote packets
+have not been retrieved and independently reauthenticated in this checkout.
+
+The [v2 README](../part_ev_reciprocal_refinement_v2/README.md) specifies the
+concrete qualification correction: same original core cases and
+error bounds, oracle internal differentiation outside autocast, fixed downscaling
+of the disposable outer objective, and exact finite gradient unscaling. The
+actual A100 result supported reviewing this correction. At the time of that
+report it was an investigation, not an adopted replacement gate. No model,
+tolerance, training recipe, original snapshot or substantive production
+requirement is changed by recording it. The subsequent adoption is recorded
+below. At that stage an independent v2 two-A100 benchmark/port remained to be built and qualified;
+memory, distributed restart and measured full-run feasibility
+are unproved. No production launcher or job submission is added here.
+
+## User-adopted reciprocal v2 qualification policy
+
+After reviewing job 22243459, the user explicitly approved adopting the corrected
+probe on 2026-12-21. The [adopted policy](../part_ev_reciprocal_refinement_v2/CORE_QUALIFICATION_POLICY.md)
+is versioned as `reciprocal_v2_core_autocast_scope_and_fixed_downscale_v1`.
+It retains all 80 cases, original stress operands/time scalars, learned forward
+precision and error bounds. Only the declared probe execution scope and fixed
+outer-objective scaling change; exact finite unscaling remains required.
+
+New v2 request/report schemas end in `_v2` and bind the full policy. Their required
+core bank uses the corrected computation plus authenticated independent scalar
+reconstruction of every raw case. The unscaled bank's actual failures continue
+to be collected under a historical investigation. No old failed report is
+changed or accepted as newly collected adopted-policy evidence. Every other
+required diagnostic and production admission check is retained.
+
+The original v1 ports and frozen campaigns remain unchanged. The adoption stage
+added no production port or job submission; a new v2 two-A100 benchmark must still
+establish full-capacity memory, distributed continuation and measured runtime,
+with summary and dispatch independently reconstructing all admission evidence.
+
+Adoption verification passed 32 distinct local tests across the combined suite
+and targeted rerun, with one Windows real-symlink privilege skip. The full frozen
+CPU worker passed all required sections and independently reconstructed every
+corrected case, retaining the unscaled failures separately. The initial combined
+invocation reported 30 passed/1 failed/1 skipped in 251.05s: a documentation edit
+during snapshot copy correctly triggered the source-change rejection. All affected
+snapshot checks then passed with source fixed (7 passed in 71.09s), including
+the newly added missing-policy-document case. The 12 focused checks also passed
+in Python3.10/PyTorch2.10 CPU (31.37s). No gate was relaxed to resolve the copy
+race. New adopted-policy metadata and raw reconstruction remain untested in a
+fresh A100 allocation; the earlier prospective A100 result is preserved as such.
+
+## Independent reciprocal v2 SPORC pipeline implementation
+
+The user subsequently authorized the full benchmark and production setup.
+The [independent v2 port](../part_ev_reciprocal_refinement_v2_sporc/README.md)
+now binds the approved initializer and both adopted probe policies to separate
+source, task, output, submission and restart identities. Existing v1 ports,
+shared execution defaults and frozen campaigns are unchanged. Its initial
+prepare/benchmark/summary/dispatch chain automatically submits one candidate
+train/completion/evaluation/report chain only after independent raw admission.
+The benchmark request remains135minutes; production requests complete measured
+runtime with1.30margin and shutdown reserve, without arbitrary cap or splitting.
+
+The v2 real-loader probe requires three successful updates per phase and two
+separate complete restorations, with raw endpoints/transcripts and independent
+reconstruction. This corrects inherited one-restore/three-attempt coverage without
+changing model, recipe, precision, tolerances or storage ceilings. The full
+one-million-attempt/50-check completion and complete5M evaluation gates remain.
+
+Nineteen distinct primary-environment tests passed:17 in289.19s and the additional
+genuine two-process production-engine recovery/ROOT-boundary test in38.83s.
+The final four metadata/closure/freezer checks passed in24.36s, including one
+new omitted-dynamic-dependency rejection before output creation.
+These include actual Gloo gradients/normalization, CE/Ranger learning, repeated
+complete-state tails, genuine overflow, transactional and fake-scheduler cases,
+all numerical proof consumers, real worker retirement and source isolation.
+The Python3.10/PyTorch2.10 compatibility environment passed15 serial/numerical
+tests across two invocations. Its two distributed tests failed at Gloo device
+initialization before model work (`unsupported gloo device`); that limitation
+is recorded, without changing environments or relaxing checks. An initial
+error-message regex mismatch in a rejection test was corrected; no numerical
+limit changed. Full details and commands are in the new port README.
+
+Actual SPORC CUDA/NCCL, SyncBN, AMP, full-capacity memory, real loaders and full
+runtime remain pending. The unchanged physical-geometry gate may reproduce the
+shared sparse/mixed mismatch; the pending standalone investigation still matters.
+No job was submitted and no failed historical report was relabelled as admitted.
 
 ## Later sparse, mixed and axial retries
 

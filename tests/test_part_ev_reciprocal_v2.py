@@ -10,6 +10,7 @@ import torch
 from part_ev_reciprocal_refinement import model as B,config as BC
 from part_ev_reciprocal_refinement_v2 import model as M,config as C,protocol as P,verification as V
 from part_ev_reciprocal_refinement_v2.diagnostic import all_checks
+from part_ev_reciprocal_refinement_v2.policy import CORE_QUALIFICATION_POLICY,REQUEST_SCHEMA,REPORT_SCHEMA
 from scripts.prepare_part_ev_reciprocal_v2_diagnostic import prepare
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -29,6 +30,8 @@ def test_exact_approved_initializer_and_unchanged_v1_control_and_rng():
     assert all(torch.equal(value,native[name]) for name,value in control.items())
     assert BC.SCIENCE['eta_init']==.25 and C.SCIENCE['eta_init']==.0625
     assert C.recipe()==BC.recipe() and C.PARITY==BC.PARITY and C.science_hash()!=BC.science_hash()
+    assert CORE_QUALIFICATION_POLICY['production_precision_and_scaler']=='unchanged'
+    assert REQUEST_SCHEMA.endswith('_v2') and REPORT_SCHEMA.endswith('_v2')
 
 class Tiny(torch.nn.Module):
     def __init__(self):
@@ -122,6 +125,8 @@ def test_snapshot_is_additive_complete_and_refuses_overwrite_or_tamper(tmp_path)
     prepare(campaign,output);request,_,_=P.load(output)
     assert P.inventory(campaign/'source')==manifest and set(request['overlay']).isdisjoint(manifest)
     assert request['authorizes_training'] is False and request['variant']['eta_init']==.0625
+    assert request['core_qualification_policy']==CORE_QUALIFICATION_POLICY
+    assert (output/'source/part_ev_reciprocal_refinement_v2/CORE_QUALIFICATION_POLICY.md').is_file()
     assert (output/'source/part_ev_reciprocal_refinement_v2/diagnostic.py').is_file()
     with pytest.raises(FileExistsError):prepare(campaign,output)
     with pytest.raises(ValueError):prepare(campaign,campaign/'bad_overlay')
@@ -129,11 +134,25 @@ def test_snapshot_is_additive_complete_and_refuses_overwrite_or_tamper(tmp_path)
     with pytest.raises(ValueError,match='source changed'):P.load(output)
     assert P.inventory(campaign/'source')==manifest
 
-@pytest.mark.parametrize('module',['verification','precision','probe_runtime','core_probe'])
+
+def test_changed_or_missing_adopted_policy_is_rejected_even_if_resealed(tmp_path):
+    campaign,manifest=fixture_campaign(tmp_path);output=tmp_path/'v2';prepare(campaign,output)
+    original=P.checked(output/'request.json')
+    for change in ('missing','scale','bounds','old_schema'):
+        request=copy.deepcopy(original);request.pop('content_hash')
+        if change=='missing':request.pop('core_qualification_policy')
+        elif change=='scale':request['core_qualification_policy']['loss_scale']=1.
+        elif change=='bounds':request['core_qualification_policy']['scalar_force_output_outer']['atol']=.01
+        else:request['schema']='reciprocal_eta00625_v2_diagnostic_request_v1'
+        (output/'request.json').unlink();P.write(output/'request.json',P.sealed(request))
+        with pytest.raises(ValueError,match='Fixed approved v2'):P.load(output)
+    assert P.inventory(campaign/'source')==manifest
+
+@pytest.mark.parametrize('module',['verification','precision','probe_runtime','core_probe','CORE_QUALIFICATION_POLICY.md'])
 def test_missing_overlay_dependency_is_rejected_even_with_consistent_hashes(tmp_path,module):
     campaign,_=fixture_campaign(tmp_path);output=tmp_path/'v2';prepare(campaign,output)
     request=P.checked(output/'request.json');manifest=P.read(output/'source_manifest.json')
-    missing='part_ev_reciprocal_refinement_v2/'+module+'.py'
+    missing='part_ev_reciprocal_refinement_v2/'+(module if module.endswith('.md') else module+'.py')
     (output/'source'/missing).unlink();manifest.pop(missing);request['overlay'].pop(missing)
     request['source_sha256']=P.digest(manifest)
     (output/'source_manifest.json').unlink();P.write(output/'source_manifest.json',manifest)
@@ -177,18 +196,24 @@ def test_full_frozen_worker_collects_all_gates_and_never_authorizes_training(tmp
     assert len(checks['gradients']['cases'])==3 and len(checks['full_forward_bank']['cases'])==16 and len(checks['core_force_outer_bank']['cases'])==80
     assert checks['independent_math']['passed'] and checks['gradients']['passed'] and checks['full_forward_bank']['passed']
     assert checks['checkpoint_recomputation']['passed'] and checks['short_learning']['passed']
-    investigation=report['investigations']['prospective_core_probe']
-    assert investigation['passed'] and investigation['case_count']==80
-    assert investigation['replaces_original_gate'] is False and investigation['authorizes_training'] is False
-    # A successful prospective probe never erases the retained legacy failure.
-    assert checks['core_force_outer_bank']['passed'] is False and report['diagnostic_passed'] is False
-    assert len(investigation['cases'])==80
-    for c in investigation['cases']:
-        from part_ev_reciprocal_refinement_v2 import core_probe as CP
-        assert all_checks(CP.comparisons(P.tensor_load(output/'results',c['raw'])))
+    assert report['schema']==REPORT_SCHEMA and report['core_qualification_policy']==CORE_QUALIFICATION_POLICY
+    core=checks['core_force_outer_bank']
+    assert core['passed'] and core['case_count']==80 and len(core['cases'])==80
+    assert core['replaces_original_gate'] is True and core['authorizes_training'] is False
+    assert core['independent_reconstruction']['passed'] and core['independent_reconstruction']['scalar_reconstructed']
+    legacy=report['investigations']['legacy_unscaled_core_force_outer_bank']
+    # Adoption changes new qualification; it never erases the original failures.
+    assert legacy['passed'] is False and len(legacy['cases'])==80
+    assert legacy['required_for_new_v2_qualification'] is False
+    assert 'prospective_core_probe' not in report['investigations']
+    from part_ev_reciprocal_refinement_v2 import core_probe as CP
+    reconstructed=CP.reconstruct_bank(core,output/'results',actual=False)
+    assert reconstructed['passed'] and reconstructed['case_count']==80
+    with pytest.raises(ValueError,match='qualification identity'):CP.reconstruct_bank(core,output/'results')
+    assert report['diagnostic_passed'] is True  # CPU numerical pass is still not GPU/production admission.
     assert report['diagnostic_passed']==all(r['passed'] for r in checks.values())
     assert P.inventory(campaign/'source')==manifest
-    for c in checks['core_force_outer_bank']['cases']:assert P.tensor_load(output/'results',c['raw'])['case']==c['case']
+    for c in legacy['cases']:assert P.tensor_load(output/'results',c['raw'])['case']==c['case']
     again=subprocess.run([sys.executable,'-B',str(output/'source/scripts/run_part_ev_reciprocal_v2_diagnostic.py'),
         '--output',str(output),'--device','cpu'],cwd=tmp_path,capture_output=True,text=True,timeout=30)
     assert again.returncode!=0
