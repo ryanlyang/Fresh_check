@@ -555,3 +555,30 @@ candidate gradients and all sixteen forward references. Actual saved-A100
 coordinate qualification and fresh CUDA/NCCL/AMP/memory/restart/runtime admission
 remain pending. The README records the exact commands, earlier resolved test
 failures and limitations; no published result or CPU test establishes a score win.
+
+### Actual saved-A100 verifier qualification subsequently passed
+
+The user ran the new CPU reader on job22244687's unchanged retained A100
+diagnostic. It reports `complete=true`, `qualification_passed=true`, zero
+failures for both methods, and `authorizes_training=false`. Each method covers
+27 cases,65 primary comparisons and567 native warm-up/post-trace comparisons;
+the maximum feature tolerance ratio is0.056534882147770436 in both. A pass
+includes the independently qualified rounded coordinates, not just replay from
+unqualified witnesses. The printed ratio describes features; coordinate maxima
+were not supplied in this summary. These are correlated numerical observations,
+not classification performance trials.
+
+The supplied policy SHA256
+`d57e1a3919a545f3ddc23c9fdd20a331ebbc9a0ebf30bddabe3894d2eb08e33d`
+matches the current local policy. The original source/job/hardware identity is
+retained: actual A100-PCIE-40GB, capability8.0, driver610.43.02. Full reported
+source identities and limitations are in the
+[qualification record](../part_ev_native_geometry/README.md#actual-saved-a100-qualification-reported-2026-12-22).
+The raw packets remain remote; the supplied summary is not a local rerun.
+
+Fresh sparse/mixed two-A100 benchmarks are now the appropriate next step, keeping
+their existing three-/four-hour requests, every substantive admission check and
+independent outputs. Their mandatory bank must still pass on both ranks, along
+with AMP, full-capacity memory, complete restart and measured runtime. The
+historical failed benchmarks remain failed; this review changes no campaign or
+queue and cannot submit production.

@@ -13,12 +13,18 @@ control timing. Both complete timing arms and every gate remain. Production uses
 complete benchmark-derived request with the 1.30 margin and shutdown reserve,
 without an arbitrary cap or automatic splitting.
 
-A read-only replay of job 22239902's saved packets also confirms the same
-N=128/seed4291 physical-geometry CPU reconstruction failure as sparse (ratio
-2.008375482 of the original bound). The four-hour request fixes its time budget
-only. The [audit findings](../part_ev_transformer_sporc/AUDIT_FAILURES_20261221.md)
-record this remaining numerical blocker; do not requeue a full benchmark until
-that verification-policy question is resolved. No geometry bound was changed.
+Historical job22239902 also had the same saved native-geometry comparison failure
+as sparse; its old failed snapshot remains unchanged. The subsequently
+authorized [scoped verifier correction](../part_ev_native_geometry/README.md)
+independently qualifies rounded coordinates and replays features at the existing
+tolerances, preserving the mass checks. Its actual saved-A100 review passed all
+27 cases,65 primary comparisons and567 history comparisons for this source.
+Fresh benchmarks now require the complete27-case raw bank on each rank, with
+source/job/rank-bound independent reconstruction. The
+[audit findings](../part_ev_transformer_sporc/AUDIT_FAILURES_20261221.md) and
+[subsequent qualification](../part_ev_transformer_sporc/DIAGNOSTIC_FINDINGS_20261221.md)
+keep this history separate. The matching-policy review supports a fresh retry;
+full distributed benchmark admission is still required.
 
 The [2026-12-21 diagnostic findings](../part_ev_transformer_sporc/DIAGNOSTIC_FINDINGS_20261221.md)
 introduce the prospective SPORC-only qualification policy
@@ -45,35 +51,53 @@ ambiguous. No independent test files are used.
 
 ```bash
 cd /home/ryreu/atlas/Fresh_check
-SPORC_RUN="$PWD/checkpoints/part_ev_mixed_orthogonal_sporc/mixed_s101_v3"
+SPORC_RUN="$PWD/checkpoints/part_ev_mixed_orthogonal_sporc/mixed_s101_geometry_v1"
 
 # Read-only plan; no submission.
 bash sbatch/submit_part_ev_mixed_orthogonal_sporc.sh --mode plan --output "$SPORC_RUN"
 
-# Initial pipeline includes dispatch. After successful raw-evidence admission,
-# dispatch automatically submits exactly one candidate train/complete/evaluate/report chain.
-bash sbatch/submit_part_ev_mixed_orthogonal_sporc.sh --mode pipeline --reviewed --output "$SPORC_RUN"
+# Fresh benchmark-only retry: prepare -> benchmark -> summary.
+# Two same-node A100s, 240 minutes. No production dispatch or full training.
+bash sbatch/submit_part_ev_mixed_orthogonal_sporc.sh --mode benchmark --reviewed --output "$SPORC_RUN"
 
 # Independent admission reconstruction and read-only status.
 bash sbatch/submit_part_ev_mixed_orthogonal_sporc.sh --mode review --output "$SPORC_RUN"
 bash sbatch/submit_part_ev_mixed_orthogonal_sporc.sh --mode status --output "$SPORC_RUN"
 ```
 
-For **benchmark-only queueing**, replace the pipeline command above with this
-alternative, using a fresh output. This queues prepare -> benchmark -> summary
-and never dispatches production automatically. Do not run both initial commands
-against the same output.
+This is a fresh independent output, not a resume or repair of `mixed_s101_v2`.
+The submitter refuses to overwrite an existing output and freezes all required
+verifier/bank dependencies from committed source. Actual remote environment,
+storage, account/QoS and request feasibility are checked at submission. Both
+complete timing arms, global512/local256, every gradient/AMP, full-capacity
+memory, restart and measured-runtime gate remain. Summary independently
+reconstructs the new bank; its success does not queue production in this mode.
+
+This fresh setup was locally checked with the actual read-only plan and request
+builders:240minutes, two A100s, global512/local256, matching geometry-policy SHA,
+zero full candidate/control trainings requested. A fake-scheduler execution
+submitted exactly prepare/benchmark/summary with the correct dependencies and
+created no extra requests on an internal repeat. No real jobs or campaign
+outputs were created by that verification; actual remote preflight is pending.
+
+The **automatic-production pipeline** remains available for a separately chosen
+fresh output. It initially queues dispatch, which independently reconstructs
+admission before submitting exactly one candidate train/complete/evaluate/report
+chain. It is not part of the benchmark-only retry above. Do not run both initial
+modes against the same output:
 
 ```bash
-bash sbatch/submit_part_ev_mixed_orthogonal_sporc.sh --mode benchmark --reviewed --output "$SPORC_RUN"
+SPORC_PRODUCTION_RUN="$PWD/checkpoints/part_ev_mixed_orthogonal_sporc/mixed_s101_geometry_pipeline_v1"
+bash sbatch/submit_part_ev_mixed_orthogonal_sporc.sh --mode pipeline --reviewed --output "$SPORC_PRODUCTION_RUN"
 ```
 
-An unexpected interruption retains two complete restart generations. After all
+For an admitted production chain, an unexpected interruption retains two
+complete restart generations. After all
 old owned chain jobs are terminal, explicitly reviewed recovery validates the
 entire state, bookkeeping and remaining-work/replay feasibility before queueing:
 
 ```bash
-bash sbatch/submit_part_ev_mixed_orthogonal_sporc.sh --mode resume --reviewed --output "$SPORC_RUN"
+bash sbatch/submit_part_ev_mixed_orthogonal_sporc.sh --mode resume --reviewed --output "$SPORC_PRODUCTION_RUN"
 ```
 
 Unknown submissions and partial chains block blind retries. Use the recorded

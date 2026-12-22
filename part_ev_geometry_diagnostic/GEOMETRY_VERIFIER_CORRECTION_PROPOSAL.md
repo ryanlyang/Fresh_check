@@ -1,17 +1,19 @@
 # Proposed correction to native geometry verification
 
-Recorded 2026-12-22. **Implementation authorized; actual A100 qualification pending.**
+Recorded 2026-12-22. **Saved-A100 qualification passed; fresh benchmark admission pending.**
 The [diagnostic findings](README.md#per-pair-arithmetic-and-complete-saved-case-replay)
 contain the observed evidence. This document defines the next work and the
 conditions for the correction. The user subsequently authorized implementation
 and testing; the [implemented versioned rule and verification record](../part_ev_native_geometry/README.md)
-now supersede the unresolved engineering details below. Actual saved-A100
-coordinate qualification is still pending. No queue change or modification of
-a frozen campaign is authorized by this document.
+now supersede the unresolved engineering details below. The user subsequently
+reported complete saved-A100 coordinate qualification for both methods under
+the matching current policy hash, with no failures and no training authority.
+No queue change or modification of a frozen campaign is authorized by this
+document.
 
 The independent coordinate checker, rejection tests and fresh-source integration
-are implemented. The next user-visible step is CPU analysis of the retained
-A100 packets; that requires no new GPU allocation. Fresh benchmarks also require
+are implemented. CPU analysis of the retained A100 packets has now passed on
+SPORC, without another GPU allocation. Fresh benchmarks still require
 their own mandatory27-case geometry bank on both ranks. The historical analysis
 is advisory and cannot authorize production or replace those fresh gates.
 
@@ -108,7 +110,8 @@ as already passing Stage A or as production admission.
 1. The complete operational policy and independent/rejection tests are now
    implemented under the user's authorization. A changed reference construction
    is a numerical-policy revision even though final feature tolerances remain
-   unchanged. Actual archived-A100 qualification is the next advisory check.
+   unchanged. The archived-A100 advisory qualification has subsequently passed;
+   fresh distributed benchmark admission is still required.
 2. Fresh sparse/mixed SPORC collectors/consumers opt in explicitly. Both summary
    and the initially queued dispatcher independently authenticate and reconstruct
    both stages, including a mandatory27-case geometry bank per actual A100 rank,

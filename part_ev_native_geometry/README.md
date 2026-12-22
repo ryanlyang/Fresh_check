@@ -176,9 +176,48 @@ overridden `core.autocrlf=false` whitespace invocation produced spurious reports
 for existing CRLF files; normal repository and explicit new-file checks passed
 without rewriting those unrelated lines.
 
-**Pending:** actual saved-A100 coordinate qualification through the command
-above, and a fresh two-A100 benchmark's complete correctness/AMP, memory,
-restart, loading/validation/I/O and measured-runtime admission. The local bank
-tests do not prove CUDA primitive behavior. No historical failed benchmark has
-been admitted; no job was submitted/cancelled, no RC environment/campaign was
-modified and no independent test payload was opened.
+The subsequent saved-A100 qualification is recorded below. **Pending:** a fresh
+two-A100 benchmark's complete correctness/AMP, memory, restart,
+loading/validation/I/O and measured-runtime admission. Local bank tests alone
+do not prove CUDA primitive behavior. No historical failed benchmark has been
+admitted; no job was submitted/cancelled, no RC environment/campaign was modified
+and no independent test payload was opened.
+
+## Actual saved-A100 qualification reported 2026-12-22
+
+The user ran the CPU reader against the unchanged job22244687 diagnostic and
+supplied its completed result: `qualification_passed=true`,
+`authorizes_training=false`, `changes_existing_admission=false`, with identical
+method inputs. The policy SHA256
+`d57e1a3919a545f3ddc23c9fdd20a331ebbc9a0ebf30bddabe3894d2eb08e33d`
+was independently checked against the current local policy and matches.
+
+| Source method | Cases | Primary array comparisons | Native-history comparisons | Failures | Maximum feature tolerance ratio |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Sparse code | 27 | 65 | 567 | 0 | 0.056534882147770436 |
+| Mixed orthogonal | 27 | 65 | 567 | 0 | 0.056534882147770436 |
+
+These are54 correlated case entries,130 primary comparisons and1134 history
+comparisons, not independent classification trials. A pass requires coordinate
+qualification, original-tolerance feature replay and the mass envelope for every
+array; the printed maximum is the feature ratio, not a coordinate-error maximum.
+The retained hardware identity is NVIDIA A100-PCIE-40GB, capability8.0,
+driver610.43.02, total memory42430300160bytes, environment verified.
+
+Reported diagnostic source SHA256:
+`8c170c7e1661d2c3c15b2bef1f7a9de56dd44aec288e1f93cd1aad521e6bf0d9`.
+Reported reader source SHA256 at that run:
+`58b9d6fb58950dd3dd2fac0048a494f07b4dd286ea3685d7587e7919246cc112`.
+The latter also covers the README, so recording this result changes the current
+reader source inventory while leaving its numerical policy and implementation
+unchanged. Raw remote packets have not been copied into or reexecuted in this
+checkout; this is the user's actual authenticated-reader result, with a locally
+verified policy identity.
+
+The evidence supports moving to **fresh** sparse/mixed two-A100 benchmarks with
+the corrected verifier and their mandatory bank on both ranks. It does not
+retroactively admit the failed campaigns, establish full distributed production
+feasibility or demonstrate classification gains. The previously authorized
+benchmark requests remain sparse180minutes and mixed240minutes. Benchmark-only
+mode and initially queued automatic-production dispatch remain explicit separate
+submission choices; this diagnostic review submits neither.
