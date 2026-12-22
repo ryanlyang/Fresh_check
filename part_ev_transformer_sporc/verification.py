@@ -24,12 +24,20 @@ def independent(device,rank,world,R,*,output,spec,gpu,job_id):
     result['math']=R.all_call(lambda:V.math_checks(packet_root=root),world)
     R.all_call(lambda:E.validate_math(result['math'],packet_root=root),world)
     probe_options=dict(fp16_probe_loss_scale=ctx.C.AMP_GRADIENT_POLICY['fp16_probe_loss_scale']) if ctx.C.METHOD=='mixed_orthogonal' else {}
-    result['active_amp']=R.all_call(lambda:V.active(device,amp=True,packet_root=root,**probe_options),world)
+    geometry_options={}
+    if getattr(ctx.C,'GEOMETRY_POLICY',None) is not None:
+        from part_ev_native_geometry.policy import proof_binding
+        geometry_options=dict(geometry_policy=ctx.C.GEOMETRY_POLICY,
+            identity=proof_binding(spec,job_id,rank,gpu,ctx.C.SOURCE_PACKAGE))
+        from part_ev_native_geometry import bank
+        result['geometry_bank']=R.all_call(lambda:bank.collect(ctx.source('fixtures'),V.geometry,device,
+            root=root,packets=ctx.source('packets'),version=ctx.C.GEOMETRY_POLICY,binding=geometry_options['identity']),world)
+    result['active_amp']=R.all_call(lambda:V.active(device,amp=True,packet_root=root,**probe_options,**geometry_options),world)
     result['active_fp32']=dict(result['active_amp'],amp=False)
     result['execution']=R.all_call(lambda:V.execution(device,packet_root=root,shared_ref=result['active_amp']['shared_state']),world)
     result['active_amp']['shared_state']=result['execution']['packet'];result['active_fp32']['shared_state']=result['execution']['packet']
     for label,fn in (
-        ('failures',lambda:V.failures(device,packet_root=root)),):
+        ('failures',lambda:V.failures(device,packet_root=root,**geometry_options)),):
         result[label]=R.all_call(fn,world)
     def label_hardware(value):
         if isinstance(value,dict):

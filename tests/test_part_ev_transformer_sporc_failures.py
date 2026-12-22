@@ -105,7 +105,7 @@ def test_benchmark_progress_survives_error_and_is_not_admission(tmp_path,monkeyp
         E.validate(raw,spec,{'content_hash':'launch'})
 
 def test_axial_longer_allocation_preserves_work_and_other_requests():
-    for method,minutes in (('measurement_axial',360),('sparse_code',180),('mixed_orthogonal',150),('reciprocal_refinement',135)):
+    for method,minutes in (('measurement_axial',360),('sparse_code',180),('mixed_orthogonal',240),('reciprocal_refinement',135)):
         c=port(method);native=c.source('config')
         assert c.C.MINUTES['benchmark']==minutes and c.C.POLICY['max_seconds']==minutes*60-900
         for field in ('warmup','measured','windows','fixed_warmup','fixed_steps','validation_events','margin','shutdown_margin'):

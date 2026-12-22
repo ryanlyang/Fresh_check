@@ -210,6 +210,33 @@ def test_summary_rejects_live_checkout_even_for_authentic_complete_raw_output(fu
     with pytest.raises(ValueError,match='frozen standalone diagnostic summary'):summarize(full_cpu_collection)
 
 
+def test_new_coordinate_review_is_read_only_and_never_calls_cpu_collection_a100(full_cpu_collection,tmp_path):
+    out=full_cpu_collection;before=P.inventory(out)
+    # The public command demands retained actual-A100 evidence. CPU metadata
+    # cannot silently turn into a successful historical A100 qualification.
+    command=[sys.executable,'-B',str(ROOT/'scripts/review_part_ev_native_geometry.py'),
+        '--diagnostic',str(out),'--report',str(tmp_path/'must_not_exist.json')]
+    rejected=subprocess.run(command,cwd=tmp_path,capture_output=True,text=True,timeout=90)
+    assert rejected.returncode!=0 and 'original CUDA diagnostic required' in rejected.stderr
+    assert not (tmp_path/'must_not_exist.json').exists()
+    code="""
+import sys,json,torch
+torch.set_num_threads(2);sys.path.insert(0,sys.argv[1])
+from part_ev_native_geometry.review import review
+r=review(sys.argv[2],_cpu_fixture=True)
+assert r['complete'] and not r['qualification_passed'] and not r['authorizes_training']
+assert r['device']=='CPU_SOFTWARE_FIXTURE_NOT_A100_QUALIFICATION'
+for m,x in r['methods'].items():
+ assert x['cases']==27 and x['comparisons']==65 and x['history_comparisons']==567
+ assert x['failures'] and all('replay failed' in f[2] for f in x['failures'])
+print('All54 CPU fixture packets reviewed; injected archived failures retained; no training authority')
+"""
+    result=subprocess.run([sys.executable,'-B','-c',code,str(ROOT),str(out)],cwd=tmp_path,
+        capture_output=True,text=True,timeout=120)
+    assert result.returncode==0,result.stdout+result.stderr
+    assert P.inventory(out)==before
+
+
 def test_resealed_cpu_report_cannot_claim_a100_authority(full_cpu_collection,tmp_path):
     out=full_cpu_collection;path=out/'results/sparse_code/report.json';original=path.read_bytes()
     report=P.checked(path);report.pop('content_hash');report['hardware']=dict(device='actual_single_A100',environment_verified=True)

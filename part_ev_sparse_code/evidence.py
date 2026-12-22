@@ -44,7 +44,10 @@ def validate_math(row,*,small=False,packet_root=None):
         require((c['rtol'],c['atol'])==((1e-8,1e-10) if name=='logits' else (1e-7,1e-9)) and 0<=c['maximum_tolerance_ratio']<=1,'Frozen mathematical limits')
     reconstruct(row['core'],packet_root)
 
-def validate_geometry(vectors,raw,*,context=''):
+def validate_geometry(vectors,raw,*,context='',geometry_policy=None,witness=None,binding=None,execution='cuda'):
+    if geometry_policy is not None:
+        from part_ev_native_geometry.verifier import validate
+        return validate(vectors.float(),raw,witness,version=geometry_policy,binding=binding,execution=execution)
     from . import oracle as O
     v=vectors.float();expected=O.geometry(v)
     require(raw.shape==expected.shape and raw.dtype==torch.float32 and bool(raw.isfinite().all()),'Native physical feature shape/dtype/domain')
@@ -81,7 +84,10 @@ def validate_probe_scale(packet,expected_names):
         require(value.dtype==unscaled[name].dtype==torch.float32 and bool(value.isfinite().all()) and
                 torch.equal(value/probe['scale'],unscaled[name]),'FP16 gradient unscale mismatch: '+name)
 
-def validate_active(row,spec,root,*,actual=True):
+def validate_active(row,spec,root,*,actual=True,geometry_policy=None,geometry_binding=None,geometry_execution='cuda'):
+    if geometry_policy is not None:
+        require(isinstance(geometry_binding,dict) and row.get('geometry_policy')==geometry_policy and row.get('binding')==geometry_binding,
+            'Bound scoped native geometry policy required')
     from .model import build_model,nonzero_clone
     from . import oracle as O,fixtures
     from .verification import values
@@ -98,7 +104,9 @@ def validate_active(row,spec,root,*,actual=True):
             validate_probe_scale(r,expected_names)
         case=f'n={n} seed={seed}'
         compare(r['inputs'],values(fixtures.batch(2,n,seed=seed),torch.device('cpu')),exact=True)
-        validate_geometry(r['inputs'][2],r['geometry'],context=case)
+        opts={} if geometry_policy is None else dict(geometry_policy=geometry_policy,
+            witness=r.get('geometry_witness'),binding=dict(geometry_binding,purpose='gradient',n=n,seed=seed),execution=geometry_execution)
+        validate_geometry(r['inputs'][2],r['geometry'],context=case,**opts)
         model=nonzero_clone(build_model(trim=False,checkpointed=False),seed).double().eval()
         params={name:p.detach().clone().requires_grad_() for name,p in model.named_parameters()};params.update(dict(model.named_buffers()))
         x=r['inputs'];expected,codes=O.full(x[1].double(),x[3][:,0],params,r['geometry'].double(),return_codes=True)
@@ -155,6 +163,9 @@ def validate_active(row,spec,root,*,actual=True):
     require(len(units)==467 and all(u==units for u in active_units.values()),'Active tensor/QKV/EV-State head/two-step routes')
     if row['amp']:
         shared=Q.load(root,row['shared_state']);model=build_model(trim=False).double().eval()
+        if geometry_policy is not None:
+            from part_ev_native_geometry.verifier import validate_pool
+            validate_pool(shared,{f'n{n}_s{s}' for s in AMP_GRADIENT_POLICY['forward_seeds'] for n in AMP_GRADIENT_POLICY['forward_lengths']})
         compare({n:v.float() for n,v in model.state_dict().items() if v.is_floating_point()},
                 {n:v for n,v in shared['state'].items() if v.is_floating_point()},exact=True)
         required=[(n,s) for s in AMP_GRADIENT_POLICY['forward_seeds'] for n in AMP_GRADIENT_POLICY['forward_lengths']]
@@ -162,7 +173,10 @@ def validate_active(row,spec,root,*,actual=True):
         for ref,case in zip(row['forward_cases'],required):
             r=Q.load(root,ref);require((r['n'],r['seed'])==case,'Forward fixture identity')
             compare(r['inputs'],values(fixtures.batch(2,case[0],seed=case[1]),torch.device('cpu')),exact=True)
-            validate_geometry(r['inputs'][2],shared['geometries'][r['geometry_key']],context=f'forward n={case[0]} seed={case[1]}')
+            opts={} if geometry_policy is None else dict(geometry_policy=geometry_policy,
+                witness=shared['geometry_witnesses'][r['geometry_key']],
+                binding=dict(geometry_binding,purpose='forward',n=case[0],seed=case[1]),execution=geometry_execution)
+            validate_geometry(r['inputs'][2],shared['geometries'][r['geometry_key']],context=f'forward n={case[0]} seed={case[1]}',**opts)
             with torch.no_grad():expected,_=O.full(r['inputs'][1].double(),r['inputs'][3][:,0],dict(model.state_dict()),shared['geometries'][r['geometry_key']].double())
             Q.close(r['outputs']['fp64'],expected,rtol=1e-8,atol=1e-10)
             Q.close(r['outputs']['fp32'].double(),expected,rtol=2e-5,atol=2e-6)
@@ -192,7 +206,10 @@ def validate_execution(row,spec,root,*,actual=True):
         require(len(counters)==13 and all(int(v)==1 for v in counters),'One native BN update per forward')
     precision(row['precision'],'torch.float16' if actual else 'torch.float32','candidate',spec,backward=True)
 
-def validate_failures(row,root):
+def validate_failures(row,root,*,geometry_policy=None,geometry_binding=None,geometry_execution='cuda'):
+    if geometry_policy is not None:
+        require(isinstance(geometry_binding,dict) and row.get('geometry_policy')==geometry_policy and row.get('binding')==geometry_binding,
+            'Bound structural geometry policy required')
     from . import fixtures,oracle as O
     from .model import build_model
     from .verification import geometry
@@ -202,7 +219,13 @@ def validate_failures(row,root):
     model=build_model(trim=False).double().eval();params=dict(model.state_dict())
     with torch.no_grad():
         for name,x in cases.items():
-            Q.close(raw[name]['geometry'],geometry(x[2]),rtol=2e-5,atol=2e-6)
+            if geometry_policy is None:Q.close(raw[name]['geometry'],geometry(x[2]),rtol=2e-5,atol=2e-6)
+            else:
+                validate_geometry(x[2],raw[name]['geometry'],geometry_policy=geometry_policy,
+                    witness=raw[name].get('geometry_witness'),binding=dict(geometry_binding,purpose='structural',case=name),execution=geometry_execution)
+                # Retain the structural proof's original, stricter direct mass
+                # comparison as well as the general cancellation envelope.
+                Q.close(raw[name]['geometry'][:,3],geometry(x[2])[:,3],rtol=2e-5,atol=2e-6)
             out,_=O.full(x[1].double(),x[3][:,0],params,raw[name]['geometry'].double())
             Q.close(raw[name]['logits'].double(),out,rtol=2e-5,atol=2e-6)
     Q.close(raw['wrapped']['logits'],raw['permuted']['logits'],rtol=2e-5,atol=2e-6)

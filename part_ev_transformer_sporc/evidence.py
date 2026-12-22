@@ -136,7 +136,7 @@ def validate_continuation(proof,root,*,ctx=None,cuda_bytes=None):
         references.setdefault(family,trial['records'])
     ctx.model.close(model)
 
-def validate_precision_pool(rows,spec,local,*,ctx=None):
+def validate_precision_pool(rows,spec,local,*,ctx=None,geometry_binding=None):
     """Authenticate the FP32 projection, then reconstruct ALL three raw roles.
 
     active() already computes FP32/FP64 and AMP on one immutable pool. Relabelling
@@ -147,6 +147,9 @@ def validate_precision_pool(rows,spec,local,*,ctx=None):
     ctx=ctx or context();amp=rows['active_amp'];fp32=rows['active_fp32']
     require(amp.get('amp') is True and fp32.get('amp') is False and fp32==dict(amp,amp=False),'Exact shared FP32/AMP precision-pool binding')
     probe_options=dict(fp16_probe_loss_scale=ctx.C.AMP_GRADIENT_POLICY['fp16_probe_loss_scale']) if ctx.C.METHOD=='mixed_orthogonal' else {}
+    if getattr(ctx.C,'GEOMETRY_POLICY',None) is not None:
+        require(isinstance(geometry_binding,dict),'Independent geometry source/job/rank binding required')
+        probe_options.update(geometry_policy=ctx.C.GEOMETRY_POLICY,geometry_binding=geometry_binding,geometry_execution='cuda')
     ctx.source('evidence').validate_active(amp,spec,local,actual=False,**probe_options)
 
 @contextmanager
@@ -163,12 +166,26 @@ def validate_independent(rows,spec,*,packet_root=None,job_id=None,gpu=None):
         require(proof['gpu']==gpu and proof['job_id']==job_id and proof['world_size']==2 and proof['source_package']==ctx.C.SOURCE_PACKAGE,'Independent rank/device/job source binding')
         require(proof['root']==f"probes/local_rank{proof['rank']}",'Isolated rank proof roots')
         local=ctx.protocol.owned(root,proof['root']);checks=proof['checks']
-        require(set(checks)=={'math','active_fp32','active_amp','execution','failures'},'Complete native source proof inventory')
+        expected_checks={'math','active_fp32','active_amp','execution','failures'}
+        if getattr(ctx.C,'GEOMETRY_POLICY',None) is not None:expected_checks.add('geometry_bank')
+        require(set(checks)==expected_checks,'Complete native source proof inventory')
         label=ctx.C.METHOD+'/independent/rank'+str(proof['rank'])
+        geometry_binding=None;geometry_options={}
+        if getattr(ctx.C,'GEOMETRY_POLICY',None) is not None:
+            from part_ev_native_geometry.policy import proof_binding
+            require(proof.get('hardware')=='actual_two_A100_rank_local_source_proofs'
+                and checks['active_amp'].get('execution')=='actual_A100_rank_local',
+                'Actual rank-local A100 coordinate proof execution required')
+            geometry_binding=proof_binding(spec,job_id,proof['rank'],gpu,ctx.C.SOURCE_PACKAGE)
+            geometry_options=dict(geometry_policy=ctx.C.GEOMETRY_POLICY,geometry_binding=geometry_binding,geometry_execution='cuda')
+            from part_ev_native_geometry import bank
+            with audit_context(label+'/geometry_bank'):
+                bank.validate(checks['geometry_bank'],ctx.source('fixtures'),root=local,packets=ctx.source('packets'),
+                    version=ctx.C.GEOMETRY_POLICY,binding=geometry_binding,execution='cuda')
         with audit_context(label+'/math'):M.validate_math(checks['math'],packet_root=local)
-        with audit_context(label+'/precision_pool'):validate_precision_pool(checks,spec,local,ctx=ctx)
+        with audit_context(label+'/precision_pool'):validate_precision_pool(checks,spec,local,ctx=ctx,geometry_binding=geometry_binding)
         with audit_context(label+'/execution'):M.validate_execution(checks['execution'],spec,local,actual=True)
-        with audit_context(label+'/failures'):M.validate_failures(checks['failures'],local)
+        with audit_context(label+'/failures'):M.validate_failures(checks['failures'],local,**geometry_options)
 
 
 def validate_checks(checks,spec,*,packet_root=None,job_id=None,gpu=None):

@@ -457,3 +457,101 @@ budget alone cannot clear it. Sparse and mixed geometry gates remain failed,
 unchanged and unwaived.
 These outcomes supersede earlier pending-status descriptions only where actual
 new evidence exists; they do not establish classification gains or full admission.
+
+## Shared geometry diagnostic: actual A100 result supplied 2026-12-22
+
+Job22244687 completed its collection. The user-supplied report says CUDA,
+complete collection, identical method inputs and no admission-policy revision.
+Both sparse and mixed retain failed original checks for six forward entries
+(N65/97/128 at seeds2409/4291) and the gradient N128/4291 entry, for both saved
+ranks and new CUDA calls. That gradient entry duplicates one forward input;
+these are not independent classification trials.
+
+At gradient N128/4291 the reported log-kt/log-z/log-distance maximum tolerance
+ratios are2.0083754820863184/.011228015041288479/.837245804842926 in every
+reported rank/source/new-CUDA combination. Twenty successive CPU-FP32 calls and
+twenty CUDA-FP32 calls had zero changes for this fixture; post-trace native calls
+also matched. Matching summary ratios do not establish bitwise identity of all
+old/new arrays. `coordinates_i.pt` is the first materialized helper difference,
+not a demonstrated causal explanation of the failing log-kt pair.
+
+The [diagnostic findings](../part_ev_geometry_diagnostic/README.md) preserve this
+evidence and its limits. Further read-only extraction can use already retained
+coordinates, angular stages, FP64/scalar witnesses and substitutions, without
+another GPU allocation. No native feature computation, error bound or admission
+policy has changed. Sparse/mixed remain blocked; reciprocal v2 may reproduce
+this additional gate failure. Actual raw packets have not been independently
+retrieved in this checkout. Existing jobs and frozen campaigns are untouched.
+
+### Later coordinate extraction and complete saved-case replay
+
+Subsequent user-supplied read-only extracts narrow the shared discrepancy. At
+gradient N128/4291, jet1, particles87/49, native CPU/CUDA FP32 pt and rapidity
+match exactly; the two azimuths each differ by one FP32 ULP in opposite
+directions. The native shifted/remainder angle calculation amplifies that into
+a2^-22 wrapped-angle difference. The resulting log-kt discrepancy is
+4.123663530e-6 against the original2.053233355e-6 allowance. Native CPU/CUDA
+FP64 and the independent scalar FP64 witness agree at this pair; neither FP32
+backend is exact. An independent local scalar FP32-rounding calculation
+reproduced the supplied wrapped differences and2.008375482 tolerance ratio.
+
+Coordinate swaps transfer the pair result. The supplied extraction also reports
+the critical fixture's complete archived rank0/rank1 arrays bitwise equal to
+the new native CUDA array, strengthening the earlier ratio-only evidence for
+this fixture. Across the seven failed entries in the sparse-source extraction,
+all original mass and log-z checks pass; two log-distance checks also fail. The largest log-kt ratio is
+2.521061089 at forward N97/4291. A global2x or log-kt-only exception is not a
+justified correction.
+
+The subsequent complete CPU replay covers27 saved cases per method,65 geometry
+arrays per method (new whole CUDA plus both archived ranks where present).
+Replaying literal feature equations from the saved CUDA-helper coordinates
+passes every first-three-feature comparison at the **original** tolerances:
+worst ratio0.056534882147770436, zero feature failures, zero mass-envelope
+failures, identically for sparse and mixed. This is130 array comparisons across
+54 correlated case entries, not54 independent performance trials. No classifier,
+optimizer, JetClass payload or new GPU allocation is involved.
+
+The [expanded diagnostic findings](../part_ev_geometry_diagnostic/README.md#per-pair-arithmetic-and-complete-saved-case-replay)
+record the exact observations and remaining qualification boundary. A staged
+verifier could independently validate rounded coordinates against the input
+four-vectors, then retain the existing feature tolerances for their replay.
+The replay alone does not validate those coordinates. An explicit arithmetic
+policy, corruption/rejection coverage, complete authenticated coordinate
+witnesses and independent summary/dispatch reconstruction would be needed before
+adoption. No such policy has been implemented or adopted; current gates,
+queued jobs, frozen campaigns and scientific recipes remain unchanged.
+
+### Scoped verifier implementation authorized 2026-12-22
+
+The user subsequently authorized implementation/testing. The new
+[versioned numerical rule](../part_ev_native_geometry/README.md) derives rounded
+pt/rapidity/phi allowances independently from serialized four-vectors, then
+replays the pair features at the existing tolerances. It captures and checks
+source/runtime/job/rank/purpose/input/pair identity, preserves the existing mass
+envelope and also retains the structural proof's original stricter direct mass
+comparison. No native geometry, classifier, gradient tolerance or training
+recipe changes. Only fresh sparse/mixed SPORC authorities opt in; legacy routes
+continue through their original frozen worker. Missing dependencies cannot be
+used for new admission.
+
+Each fresh benchmark must collect the complete27-case model-free bank on both
+A100 ranks. Summary and dispatch each reconstruct all raw cases, beyond the
+original model/gradient proofs. Missing/reordered controls or resealed corrupt
+witnesses block admission. This is encoded in the required proof inventory;
+an advisory green historical review cannot authorize production. There are no
+extra optimizer updates, real-data exposures, control trainings, budget changes
+or new job submissions.
+
+The local record includes137 broad passing tests,83 source-evidence/guard
+follow-ups and99 fresh-bank/controller follow-ups (counts overlap), plus45
+Python3.10/PyTorch2.10 CPU compatibility checks. Final source/closure checks
+passed11 tests; strict structural-mass regressions passed2; the final
+compatibility bank/mass subset passed4. Across runs,184 distinct primary and47
+distinct compatibility cases passed. The broad run exercised genuine
+two-rank Gloo gradient/normalization, seven continuation families per port and
+engine/stream/worker recovery. The numerical tests include independent full
+candidate gradients and all sixteen forward references. Actual saved-A100
+coordinate qualification and fresh CUDA/NCCL/AMP/memory/restart/runtime admission
+remain pending. The README records the exact commands, earlier resolved test
+failures and limitations; no published result or CPU test establishes a score win.

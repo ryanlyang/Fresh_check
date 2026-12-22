@@ -117,8 +117,9 @@ Read `results/report.json`, the two method reports, and any method/root
 software verification uses the same frozen worker with `--device cpu`; its
 report explicitly lacks CUDA roles/substitutions and actual A100 authority.
 
-No jobs have been submitted during development. Actual CUDA behavior and the
-cause of the observed rounding discrepancy remain unmeasured by this new setup.
+No jobs were submitted during development. The user subsequently ran A100 job
+22244687; its supplied findings are recorded below. Arithmetic attribution and
+any future verification-policy correction remain unresolved.
 
 ## Local verification, 2026-12-21
 
@@ -154,5 +155,167 @@ artifact no-symlink rule; actual POSIX/CUDA execution remains remote-only.
 
 Changed Python syntax, the documented queue command's Bash syntax and source
 whitespace checks passed. No existing candidate, gate, environment or campaign
-was edited. The next step is the single actual A100 collection above; only then
-can its raw measurements support a separately reviewed numerical-policy proposal.
+was edited. The subsequent actual A100 collection below now supplies remote
+measurements; further analysis can read its existing raw packets without another
+GPU job. Any numerical-policy proposal still needs derivation and explicit review.
+
+## Actual A100 collection: job 22244687
+
+On 2026-12-22 the user supplied the completed report summary for
+`shared_geometry_a100_20261221_v1`. Slurm records completion at
+2026-12-21T23:13:29 after1m43s. The report says `complete=true`, `device=cuda`,
+`method_inputs_identical=true`, and `admission_policy_revision=null`.
+These are user-supplied remote summaries; raw remote packets have not been
+retrieved and independently authenticated in this checkout.
+
+Both source-specific collections reproduced failed original geometry checks for
+the same seven fixture entries. Each failed for saved rank0, saved rank1 and the
+fresh CUDA call:
+
+- `forward_n65_s2409`, `forward_n65_s4291`;
+- `forward_n97_s2409`, `forward_n97_s4291`;
+- `forward_n128_s2409`, `forward_n128_s4291`;
+- `gradient_n128_s4291`.
+
+The gradient entry repeats the forward N128/seed4291 input under another proof
+purpose. These are seven fixture entries, not seven independent input samples
+or statistical performance trials. The two methods also share identical inputs
+and native geometry; their agreement is evidence about the shared computation,
+not two independent demonstrations of classifier failure.
+
+For `gradient_n128_s4291`, all six reported source/rank/new-CUDA combinations
+give the same maximum ratios of absolute error to the original componentwise
+allowance:
+
+| Feature | Maximum reported ratio | Original component check |
+| --- | ---: | --- |
+| log kt | 2.0083754820863184 | Fail |
+| log z | 0.011228015041288479 | Pass |
+| log angular distance | 0.837245804842926 | Pass |
+
+In that fixture, each method reports zero successive-call changes across its
+twenty CPU-FP32 calls and zero across its twenty CUDA-FP32 calls. The whole
+native call after tracing is bitwise equal to the preceding call on each backend.
+This supports reproducibility under the tested call history; it is not a proof
+about every possible optimizer/fuser history or all other fixtures. Matching
+ratios alone do not prove bitwise equality of the entire old and new arrays.
+
+The first differing separately materialized native-helper field is
+`coordinates_i.pt`. This is observational ordering. It does not identify the
+cause of the failing log-kt pair, exclude rapidity/phi differences, or show that
+transverse-momentum error dominates the subsequent angular/log arithmetic.
+The subsequent read-only extracts below supply the per-pair breakdown and
+coordinate-substitution evidence. They identify a different mechanism at the
+failing pair than the first differing helper field might suggest.
+
+### Per-pair arithmetic and complete saved-case replay
+
+The later user-supplied sparse-source extraction reports that all seven failed entries pass
+the existing mass envelope and log-z comparison. All seven fail log kt; two also
+fail log angular distance (N65/2409 at ratio1.109394870 and N128/2409 at
+ratio1.054372348). The largest reported log-kt ratio is2.521061089 at N97/4291.
+Consequently neither a log-kt-only exception nor an arbitrary2x multiplier
+would address the full observed failure set.
+
+At the worst log-kt pair within gradient N128/4291 (jet1, particles87/49),
+the serialized CPU and CUDA helper pt and rapidity are identical. Each phi
+differs by one FP32 ULP, in opposite directions (absolute difference2^-27).
+The unwrapped phi differences differ by2^-26; after native
+`(phi_i - phi_j + pi) % (2*pi) - pi`, the wrapped differences differ by2^-22:
+
+| Quantity at this pair | CPU FP32 | CUDA FP32 |
+| --- | ---: | ---: |
+| Wrapped phi difference | 0.03410792350769043 | 0.03410768508911133 |
+| Angular distance | 0.04456833750009537 | 0.04456815496087074 |
+| log kt | -0.002661667764186859 | -0.002665791427716613 |
+
+Both native FP64 backends and the independent scalar FP64 witness give
+log kt=-0.0026640947541440954 at this pair. CPU FP32 differs from that witness
+by+2.426989957e-6; CUDA FP32 differs by-1.696673573e-6. Their mutual difference
+4.123663530e-6 exceeds the original2.053233355e-6 allowance near log kt=0.
+CPU FP32 therefore cannot be treated as the exact real-equation value.
+Explicit scalar FP32 rounding of the supplied phi values locally reproduces
+both reported wrapped differences and the original2.008375482 ratio; this
+check executes no CUDA code.
+
+Swapping the CPU/CUDA helper coordinates transfers the critical pair's feature
+result between backends. For that complete fixture, each substitution's first
+three features meet the original tolerance (worst ratio below0.057). The
+extraction also reports **bitwise equality of the complete old rank0 and rank1
+geometry arrays to the new native CUDA array for this fixture**. This strengthens
+the earlier ratio-only evidence for this fixture, without extending the claim
+to every old/new call or identifying a unique faulty CUDA instruction.
+
+A further read-only CPU replay then covered all27 saved cases per method,
+including all eight numerical controls, both archived ranks where present and
+the new unmodified whole CUDA outputs. It independently evaluates the literal
+feature equations from the saved native CUDA-helper coordinates, rather than
+comparing two separately rounded coordinate populations:
+
+| Method | Cases | Geometry-array comparisons | Worst first-three-feature ratio | Feature failures | Mass failures |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Sparse code | 27 | 65 | 0.056534882147770436 | 0 | 0 |
+| Mixed orthogonal | 27 | 65 | 0.056534882147770436 | 0 | 0 |
+
+The worst occurs at forward N128/4291, new whole CUDA output, log kt. These are
+130 array comparisons across54 case entries; they are correlated observations,
+not independent statistical trials. The replay retains the original
+`atol=2e-6, rtol=2e-5` first-three-feature comparison and separately reconstructs
+the existing mass envelope. It authenticates stored packet hashes and the frozen
+request/source through the diagnostic reader; the printed extraction is still
+user-supplied evidence, not a local reauthentication of remote bytes.
+
+### Candidate verifier correction: not adopted
+
+This supports investigating a staged verifier: independently qualify the native
+rounded pt/rapidity/phi against the exact serialized four-vectors, then replay
+the feature equations from those qualified coordinates under the original
+feature tolerances. The existing mass envelope and model/gradient checks would
+remain separate. Coordinate witnesses must not be accepted merely because they
+make the features agree: their domains, branch/signed-zero behavior, constituent
+identity, duplicated pair occurrences, precision and arithmetic error must be
+independently checked. All valid, wrapped and diagonal pairs must remain covered.
+Summary and dispatch would each need to reconstruct both stages from complete,
+source/job-bound raw evidence and reject missing or corrupted witnesses.
+
+The same-coordinate replay qualifies only the downstream feature arithmetic;
+it does **not** yet qualify the coordinates themselves. An explicit primitive
+arithmetic/conditioning policy, corruption/rejection tests and complete raw
+reconstruction remain necessary before a revised gate can be proposed for
+adoption. Rapidity near zero, floors, duplicates, angular endpoints, underflow
+and fusion require deliberate treatment; a blanket coordinate-relative tolerance
+or a tolerance fitted to the observed maximum would be insufficient.
+
+NVIDIA's [CUDA standard-function accuracy discussion](https://docs.nvidia.com/cuda/archive/12.8.1/cuda-c-programming-guide/index.html#standard-functions)
+lists, for example,3ULP for `atan2f` and1ULP for `logf` relative to correctly
+rounded results, but explicitly says its extensively tested bounds are **not
+guaranteed bounds**. Those figures are useful prior qualification information,
+not proof of the actual PyTorch kernel's instruction sequence or universal
+certificates. Any proposed policy must bind the applicable runtime/operations
+and disclose that limitation rather than silently assuming a library guarantee.
+
+No additional GPU collection was needed for this analysis. Production geometry,
+floors, precision, input information and all existing acceptance rules remain
+unchanged; the original mass envelope grants no angular exception.
+
+Sparse and mixed remain blocked by their existing geometry gate. Reciprocal v2
+uses the same native geometry and retains this strict comparison, so its queued
+benchmark may encounter the same blocker. No queued job, frozen snapshot,
+admission requirement or training authority was changed by recording this result.
+
+### Subsequently authorized implementation
+
+The user authorized implementing/testing the scoped correction after the above
+analysis. [Version1 implementation and verification evidence](../part_ev_native_geometry/README.md)
+now provide independent input-derived coordinate enclosures, original-tolerance
+feature replay, complete source/job/rank witnesses and rejection coverage.
+Fresh sparse/mixed SPORC sources require a model-free27-case geometry bank on
+each actual rank; summary and dispatch independently reconstruct it. All other
+admission checks remain, including the existing mass envelope and the stricter
+original direct mass check in structural proofs. Native/Tigris defaults, axial,
+reciprocal and all frozen campaigns retain their prior policies.
+
+The actual retained A100 packets have not yet been evaluated under Stage A in
+this checkout. The new CPU-only reader can do that without a GPU allocation or
+changing an original report. Its result is advisory and cannot replace a fresh
+benchmark's bank, memory, restart and measured-runtime admission.
