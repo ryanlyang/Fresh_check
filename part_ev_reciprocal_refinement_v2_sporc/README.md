@@ -1,5 +1,12 @@
 # Reciprocal refinement v2 on two SPORC A100s
 
+**2026-12-22 retry hold:** benchmark22245099 failed the legacy coordinate-based
+geometry comparison. Fresh v2 proofs now explicitly use the already qualified
+coordinate rule, with mandatory raw witnesses and the27-case bank on both ranks.
+Its separately failing direct structural mass comparison remains enforced.
+Resolve the [mass investigation](../part_ev_native_geometry/STRUCTURAL_MASS_REVIEW_20261222.md)
+before retrying; the commands below are usage examples, not clearance to queue.
+
 This is an independent candidate port. V1, its frozen diagnostics and all existing
 campaigns stay unchanged. The candidate is the approved eta=.0625 initializer,
 two early full State-EV blocks, three independent twice-applied width-128
@@ -84,12 +91,16 @@ dispatch command is required. Failed preparation/benchmark, unknown or partial
 submission, foreign ownership and changed evidence block this path. Durable
 submission intents, locks and reviewed reconciliation prevent duplicate roots.
 
-The shared physical-geometry gate is deliberately unchanged. Sparse/mixed saved
-A100 packets already exposed a CPU/CUDA mismatch for a common fixture; the
-standalone shared geometry investigation is pending. Because v2 uses the same
-native geometry, its full benchmark may encounter that blocker too. Passing the
-earlier one-A100 v2 diagnostic does not settle this additional reconstruction gate.
-Do not loosen it or relabel either failure as an architectural performance result.
+Benchmark22245099 encountered the legacy N128/seed4291 geometry mismatch,
+ratio2.0083754820863184, before either timing arm. Fresh v2 snapshots explicitly
+opt into the [qualified coordinate rule](../part_ev_native_geometry/README.md).
+The policy hash and numerical allowances are unchanged; v2 input fixtures are
+bit-identical to the previously qualified dense sparse/mixed fixtures. Gradient,
+forward and structural witnesses bind source/job/rank/purpose, and both ranks
+must independently pass the complete27-case geometry bank. Original v1 and
+default source-proof APIs retain their legacy policy. No old failed packet gains
+admission. The stricter direct structural mass comparison remains required and
+is a known separate blocker, not a classification result.
 
 ## Commands on sporcsubmit
 
@@ -204,7 +215,9 @@ No environment was modified to bypass it. Both genuine two-process tests passed
 in the primary environment;15 applicable serial/numerical tests passed in3.10.
 This limitation does not certify SPORC's separate Linux CUDA/NCCL backend.
 
-This setup has not been submitted or admitted on two A100s. Real NCCL/SyncBN behavior, AMP
+The user queued the original v2 pipeline; preparation22245098 passed and
+benchmark22245099/summary22245100 failed. It has not been admitted on two A100s.
+The fresh correction has not been queued. Real NCCL/SyncBN behavior, AMP
 trajectories, full-capacity peak memory, real ROOT replay/teardown and complete
 measured runtime/storage require the actual queued benchmark. Classification
 improvement remains unproved. Preparation/account/QoS/source/storage preflight

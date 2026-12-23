@@ -1,5 +1,12 @@
 # Mixed orthogonal interaction attention: independent SPORC port
 
+**2026-12-22 retry hold:** benchmark22245614 failed the source backward-precision
+observer. That observer is corrected locally without changing execution or its
+gate. Saved structural proofs reveal a separate failing direct mass comparison
+on both ranks. It remains enforced. Do not requeue until the
+[mass investigation](../part_ev_native_geometry/STRUCTURAL_MASS_REVIEW_20261222.md)
+is resolved; the commands below are usage examples, not clearance to retry.
+
 Blocks 0-3, late six conventional plus two mean-preserving low-rank Cayley heads, native FFNs and both class blocks are unchanged. There are 293 parameter tensors and thirteen native padded BN populations. No removed pair-value heads are silently restored.
 
 Read the [shared execution and admission contract](../part_ev_transformer_sporc/README.md)

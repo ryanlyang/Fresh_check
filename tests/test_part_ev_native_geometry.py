@@ -222,7 +222,7 @@ def test_all_sixteen_forward_witnesses_and_independent_classification_replay(met
         with pytest.raises(ValueError,match='inventory'):validate_pool(bad,keys)
 
 
-@pytest.mark.parametrize('method',('sparse_code','mixed_orthogonal'))
+@pytest.mark.parametrize('method',('sparse_code','mixed_orthogonal','reciprocal_refinement_v2'))
 def test_summary_consumers_require_source_job_rank_and_numerical_gate(method,tmp_path,monkeypatch):
     from part_ev_native_geometry.policy import proof_binding
     from part_ev_native_geometry import bank
@@ -258,7 +258,7 @@ def test_summary_consumers_require_source_job_rank_and_numerical_gate(method,tmp
         E.validate_independent(rows,spec,packet_root=tmp_path,job_id='OTHER',gpu='A100')
 
 
-@pytest.mark.parametrize('method',('sparse_code','mixed_orthogonal'))
+@pytest.mark.parametrize('method',('sparse_code','mixed_orthogonal','reciprocal_refinement_v2'))
 def test_frozen_verifier_is_complete_isolated_and_missing_dependency_rejects(method,tmp_path):
     c=import_module('part_ev_'+method+'_sporc.context').context();P=c.protocol
     source=tmp_path/'source';names=set(P.SOURCE_FILES)
@@ -293,7 +293,7 @@ print('Frozen CPU coordinate reconstruction passed without checkout imports')
     P.write(tmp_path/'source_manifest.json',manifest)
 
 
-@pytest.mark.parametrize('method',('sparse_code','mixed_orthogonal'))
+@pytest.mark.parametrize('method',('sparse_code','mixed_orthogonal','reciprocal_refinement_v2'))
 def test_freezer_requires_new_files_before_creating_output(method,tmp_path,monkeypatch):
     c=import_module('part_ev_'+method+'_sporc.context').context();P=c.protocol;Smod=c.port('submission')
     names=set(P.SOURCE_FILES)|Smod.REQUIRED_FILES
@@ -308,7 +308,7 @@ def test_freezer_requires_new_files_before_creating_output(method,tmp_path,monke
         assert not output.exists()
 
 
-@pytest.mark.parametrize('method',('sparse_code','mixed_orthogonal'))
+@pytest.mark.parametrize('method',('sparse_code','mixed_orthogonal','reciprocal_refinement_v2'))
 def test_port_collector_passes_policy_and_job_identity_to_both_proof_families(method,tmp_path,monkeypatch):
     from part_ev_native_geometry.policy import proof_binding
     from part_ev_native_geometry import bank

@@ -8,7 +8,8 @@ from . import force_bank
 _native_validate_active=validate_active
 
 
-def validate_active(row,spec,root,*,actual=True,_cpu_emulation=False):
+def validate_active(row,spec,root,*,actual=True,_cpu_emulation=False,
+        geometry_policy=None,geometry_binding=None,geometry_execution='cuda'):
     require(not _cpu_emulation or not actual and row.get('execution')=='cpu','CPU emulation is never actual GPU admission')
     require(row.get('fp16_probe_loss_scale')==FP16_PROBE_LOSS_SCALE
         and row.get('core_qualification_policy')==CORE_QUALIFICATION_POLICY,'Approved v2 qualification policies required')
@@ -20,5 +21,6 @@ def validate_active(row,spec,root,*,actual=True,_cpu_emulation=False):
             validate_unscale(dict(gradients=raw['gradients']['fp16'],
                 input_gradient=raw['input_gradients']['fp16'],fp16_probe=raw['fp16_probe']))
     token=force_bank.REQUIRE_CUDA.set(not _cpu_emulation)
-    try:return _native_validate_active(row,spec,root,actual=actual)
+    try:return _native_validate_active(row,spec,root,actual=actual,geometry_policy=geometry_policy,
+        geometry_binding=geometry_binding,geometry_execution=geometry_execution)
     finally:force_bank.REQUIRE_CUDA.reset(token)

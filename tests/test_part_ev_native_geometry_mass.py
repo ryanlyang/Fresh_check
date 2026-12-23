@@ -7,7 +7,7 @@ from part_ev_native_geometry.policy import VERSION
 from part_ev_native_geometry.verifier import validate_arrays,tensor_hash
 
 
-@pytest.mark.parametrize('method',('sparse_code','mixed_orthogonal'))
+@pytest.mark.parametrize('method',('sparse_code','mixed_orthogonal','reciprocal_refinement_v2_source'))
 def test_structural_direct_mass_check_is_not_replaced_by_looser_envelope(method,tmp_path,monkeypatch):
     torch.set_num_threads(2);V=import_module('part_ev_'+method+'.verification')
     E=import_module('part_ev_'+method+'.evidence');Q=import_module('part_ev_'+method+'.packets')

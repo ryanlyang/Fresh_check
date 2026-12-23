@@ -1,5 +1,11 @@
 # Particle–measurement axial transformer: independent SPORC port
 
+**2026-12-22 retry hold:** benchmark22244525 failed the direct structural mass
+comparison, including singleton, wrapped, permuted, poisoned and extreme cases
+on both ranks. Its mass envelope passes, but that does not satisfy the retained
+direct check. The [mass investigation](../part_ev_native_geometry/STRUCTURAL_MASS_REVIEW_20261222.md)
+must be resolved before another retry; the commands below are usage examples.
+
 The eight-stage, four-family width-64 axial computation and final-only family fusion are unchanged. This imports the current bias-free factored pair projection (v2, factor 8), including its source precision correction. Twelve valid-pair BN modules become synchronized; 595 parameter tensors remain.
 
 Read the [shared execution and admission contract](../part_ev_transformer_sporc/README.md)

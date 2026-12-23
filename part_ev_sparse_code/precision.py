@@ -8,6 +8,11 @@ from torch.utils._python_dispatch import TorchDispatchMode
 PHASE=ContextVar('sparse_precision_phase',default='forward')
 SCOPE=ContextVar('sparse_precision_scope',default='ordinary')
 
+def observed_phase():
+    """Autograd workers can have fresh Python contexts during recomputation."""
+    if torch._C._current_autograd_node() is not None:return 'backward'
+    return PHASE.get()
+
 @contextmanager
 def scope(name):
     token=SCOPE.set(name)
@@ -32,7 +37,7 @@ class Operations(TorchDispatchMode):
             tensors=[a for a in args if isinstance(a,torch.Tensor)]
             outputs=[result] if isinstance(result,torch.Tensor) else [v for v in result if isinstance(v,torch.Tensor)] if isinstance(result,(tuple,list)) else []
             if outputs and outputs[0].is_floating_point():
-                key=PHASE.get()+':'+SCOPE.get()+':'+name+':'+','.join(str(t.dtype) for t in tensors[:2])+':'+','.join(str(t.dtype) for t in outputs[:1])
+                key=observed_phase()+':'+SCOPE.get()+':'+name+':'+','.join(str(t.dtype) for t in tensors[:2])+':'+','.join(str(t.dtype) for t in outputs[:1])
                 self.row['functional'][key]=self.row['functional'].get(key,0)+1
         return result
 

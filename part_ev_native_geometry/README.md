@@ -1,11 +1,18 @@
 # Scoped native FP32 geometry qualification, version 1
 
-This corrects the sparse/mixed **SPORC numerical verifier**, with separately
+This corrects the sparse/mixed and fresh reciprocal-v2 **SPORC numerical verifier**, with separately
 authenticated coordinate witnesses. It changes no classifier, production
 geometry, floor, training precision, optimizer, learning rate, input, exposure,
 resource request or continuation policy. Native/Tigris proof defaults and the
-axial and reciprocal ports retain their prior policies. Existing snapshots and
+axial and original reciprocal-v1 ports retain their prior policies. Existing snapshots and
 failed reports remain immutable.
+
+**2026-12-22 retry hold:** the subsequent retries exposed a separate direct
+structural mass comparison failure in all four setups. It is still enforced,
+including alongside this coordinate rule. The
+[read-only mass investigation](STRUCTURAL_MASS_REVIEW_20261222.md) is not an
+admission-policy change. Do not requeue merely because coordinate qualification
+or the broader mass envelope passes.
 
 ## Qualification rule
 
@@ -63,7 +70,7 @@ not claimed to be its instruction trace. The verifier authenticates the whole
 output and input identities and requires agreement with their qualified replay.
 Only the exact declared Weaver0.4.17 coordinate/pair helper sources are accepted.
 The policy record includes those source fingerprints, the primitive allowances
-and reference method, and is hashed into fresh sparse/mixed SPORC authority.
+and reference method, and is hashed into fresh sparse/mixed and reciprocal-v2 SPORC authority.
 
 Fresh proofs bind witnesses to source/science hashes, job, rank, GPU, source
 package, purpose, constituent inputs and pair order. Runtime versions are checked
@@ -86,7 +93,7 @@ exposure. The advisory historical review below cannot substitute for this fresh
 gate or independently authorize production.
 
 The source/native proof APIs opt in explicitly; their default retains the old
-CPU-reference comparison. Only fresh sparse/mixed SPORC configurations opt in.
+CPU-reference comparison. Fresh sparse/mixed and reciprocal-v2 SPORC configurations opt in.
 The proposal's numerical allowances are now implemented for testing under the
 user's authorization. Qualification of the retained A100 coordinates remains
 unmeasured locally; do not turn historical failed reports into green admission.
@@ -214,10 +221,16 @@ unchanged. Raw remote packets have not been copied into or reexecuted in this
 checkout; this is the user's actual authenticated-reader result, with a locally
 verified policy identity.
 
-The evidence supports moving to **fresh** sparse/mixed two-A100 benchmarks with
+At that stage, the evidence supported moving to **fresh** sparse/mixed two-A100 benchmarks with
 the corrected verifier and their mandatory bank on both ranks. It does not
 retroactively admit the failed campaigns, establish full distributed production
 feasibility or demonstrate classification gains. The previously authorized
 benchmark requests remain sparse180minutes and mixed240minutes. Benchmark-only
 mode and initially queued automatic-production dispatch remain explicit separate
 submission choices; this diagnostic review submits neither.
+
+The later observer/structural failures supersede that retry recommendation.
+The coordinate rule itself remains unchanged. Reciprocal-v2 now opts into the
+same rule, without inheriting v1 diagnostics or changing eta, force/core proof
+scales, training, resources or continuation. Its original stricter structural
+mass comparison remains a known blocking requirement.

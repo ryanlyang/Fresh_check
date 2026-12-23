@@ -24,7 +24,11 @@ def test_independent_identity_exact_initializer_native_populations_and_recipe():
     assert c.C.PACKAGE!=old.C.PACKAGE and c.C.TASK!=old.C.TASK and c.C.SCHEMA!=old.C.SCHEMA
     assert c.C.SCIENCE['architecture']['eta_init']==.0625 and old.C.SCIENCE['architecture']['eta_init']==.25
     assert c.C.recipe()==old.C.recipe() and c.C.PARITY==old.C.PARITY
-    assert c.C.POLICY==old.C.POLICY and c.C.MINUTES==old.C.MINUTES
+    assert {k:v for k,v in c.C.POLICY.items() if k!='geometry_qualification'}==old.C.POLICY
+    assert c.C.MINUTES==old.C.MINUTES
+    from part_ev_native_geometry.policy import VERSION,POLICY_SHA256
+    assert c.C.GEOMETRY_POLICY==VERSION and old.C.GEOMETRY_POLICY is None
+    assert c.C.POLICY['geometry_qualification']==dict(version=VERSION,policy_sha256=POLICY_SHA256)
     assert c.C.AMP_GRADIENT_POLICY['core_qualification_policy']==CORE_QUALIFICATION_POLICY
     assert 'core_qualification_policy' not in old.C.AMP_GRADIENT_POLICY
     assert c.C.science_hash()!=old.C.science_hash()
@@ -83,15 +87,20 @@ def test_native_math_and_all_parameter_input_derivatives(tmp_path):
 
 def test_real_three_role_source_pool_adopted_core_and_checkpoint_consumers(tmp_path):
     c=context();torch.set_num_threads(2);V=c.source('verification');E=c.source('evidence');Q=c.source('packets')
-    row=V.active(torch.device('cpu'),amp=True,packet_root=tmp_path,_cpu_amp_emulation=True)
+    from part_ev_native_geometry.policy import VERSION
+    binding=dict(source_sha256='a'*64,science_sha256='b'*64,job_id='CPU_fixture',rank=0,
+        world_size=2,gpu='CPU_TEST_NOT_A100',source_package=c.C.SOURCE_PACKAGE)
+    options=dict(geometry_policy=VERSION,geometry_binding=binding,geometry_execution='cpu')
+    row=V.active(torch.device('cpu'),amp=True,packet_root=tmp_path,_cpu_amp_emulation=True,
+        geometry_policy=VERSION,identity=binding)
     model=c.model.build_model(trim=False)
     spec=dict(model_inventories={'candidate':c.model.inventory(model)},
         initial_parameter_sha256={'candidate':c.runtime.parameter_digest(model)},
         linear_inventories={'candidate':c.precision.inventory(model)})
     assert len(row['cases'])==3 and len(row['forward_cases'])==16 and row['force_bank']['case_count']==80
     # CPU emulation is explicitly rejected on the production reconstruction path.
-    with pytest.raises(ValueError,match='Actual CUDA adopted core'):E.validate_active(row,spec,tmp_path,actual=False)
-    E.validate_active(row,spec,tmp_path,actual=False,_cpu_emulation=True)
+    with pytest.raises(ValueError,match='Actual CUDA adopted core'):E.validate_active(row,spec,tmp_path,actual=False,**options)
+    E.validate_active(row,spec,tmp_path,actual=False,_cpu_emulation=True,**options)
     execution=V.execution(torch.device('cpu'),packet_root=tmp_path,shared_ref=row['shared_state'])
     E.validate_execution(execution,spec,tmp_path,actual=False)
     row['shared_state']=execution['packet']
@@ -100,10 +109,10 @@ def test_real_three_role_source_pool_adopted_core_and_checkpoint_consumers(tmp_p
     ref=Q.save(tmp_path,'probes/gradients/tampered_scaled_input.pt',bad,limit=48*2**20)
     changed=dict(row,cases=[ref,*row['cases'][1:]])
     with pytest.raises(ValueError,match='unscal|finite|Scaled input-gradient mismatch'):
-        E.validate_active(changed,spec,tmp_path,actual=False,_cpu_emulation=True)
+        E.validate_active(changed,spec,tmp_path,actual=False,_cpu_emulation=True,**options)
     bad_bank=copy.deepcopy(row);bad_bank['force_bank']['cases'].pop()
     with pytest.raises(ValueError,match='Every ordered original core case'):
-        E.validate_active(bad_bank,spec,tmp_path,actual=False,_cpu_emulation=True)
+        E.validate_active(bad_bank,spec,tmp_path,actual=False,_cpu_emulation=True,**options)
     assert c.protocol.used_bytes(tmp_path)<c.C.POLICY['source_serial_proof_bytes']//2
 
 

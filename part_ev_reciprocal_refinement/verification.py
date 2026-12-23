@@ -196,7 +196,7 @@ def execution(device,*,packet_root=None,shared_ref=None):
           initial_parameter_sha256=initial,roles=roles))
     return result
 
-def failures(device,*,packet_root=None):
+def failures(device,*,packet_root=None,geometry_policy=None,identity=None):
     model=build_model(trim=False).to(device).eval();v=values(fixtures.batch(),device);negative=[]
     for name,change in [('empty',lambda x:x[3].zero_()),('mask',lambda x:x.__setitem__(3,x[3].float()+.1)),('nonfinite',lambda x:x[1].fill_(float('nan')))]:
         x=[t.clone() for t in v];change(x)
@@ -210,7 +210,12 @@ def failures(device,*,packet_root=None):
             with fixed_geometry(model,geo):out=model(*x)
             if not out.isfinite().all():raise ValueError('Invalid structural output')
             result[name]=dict(logits=out.cpu(),geometry=geo.cpu())
+            if geometry_policy is not None:
+                from part_ev_native_geometry.capture import capture
+                result[name]['geometry_witness']=capture(x[2],geo,version=geometry_policy,
+                    binding=dict(identity,purpose='structural',case=name))
     Q.close(result['permuted']['logits'],result['wrapped']['logits'],rtol=2e-5,atol=2e-6)
     row=dict(passed=True,cases=negative,structural_cases=list(result))
+    if geometry_policy is not None:row.update(geometry_policy=geometry_policy,binding=identity)
     if packet_root is not None:row['packet']=Q.save(packet_root,'probes/input_structure.pt',result,limit=8*2**20)
     return row
