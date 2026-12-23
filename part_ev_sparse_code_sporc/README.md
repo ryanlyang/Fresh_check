@@ -1,12 +1,27 @@
 # Competitive sparse-code updates: independent SPORC port
 
+**2026-12-23 admission and allocation update:** the user supplied a successful
+independent review of benchmark **22252931** (prepare 22252930, summary 22252932)
+in `sparse_s101_geometry_mass_v1`: complete, passed and authorizes training, with
+no failures. The complete measured request was 25,635 minutes. The user then
+approved an **11.5-day first allocation and manual reviewed continuation after
+maintenance**. Use the [separately frozen allocation controller](../part_ev_sparse_code_sporc_allocation/README.md)
+for that existing admitted run. It retains the original raw evidence, candidate,
+complete recommendation and scientific plan; it does not rerun the benchmark
+or change other campaigns. Its actual remote launcher lifecycle remains to be
+verified. Do not rerun the historical benchmark commands below on that output.
+
+The following sections retain the earlier retry history and the original
+uncapped single-allocation interface for other explicitly chosen fresh outputs.
+
 **2026-12-22 correction:** benchmark22245605 failed the source backward-precision
 observer. The observer now detects actual autograd work despite a fresh Python
 context and still requires backward/recomputation observations. After the saved
 mass investigation, the user approved the separate
 [finite-program mass rule](../part_ev_native_mass/README.md). Fresh source-bound
 proofs retain the additional cancellation envelope and every other gate.
-Old failed runs stay failed. Use the new output below; actual A100 admission is pending.
+Old failed runs stay failed. At that correction's introduction, actual A100
+admission was pending; the successful later admission is recorded above.
 
 The current v2 two-update width-512 competitive code module, shared analysis/reconstruction dictionary, separate synthesis and cubic positive part of width 0.01 remain in all eight particle FFNs. The fixed AMP diagnostic backward scale remains 256. All-eight full State-EV communication, 293 parameter tensors and thirteen native padded BN populations remain. Historical sparse-code numerical failures do not waive the new A100 gradient/forward gates.
 
@@ -30,8 +45,9 @@ classification gains. The [audit history](../part_ev_transformer_sporc/AUDIT_FAI
 and [later findings](../part_ev_transformer_sporc/DIAGNOSTIC_FINDINGS_20261221.md)
 retain the original failure and subsequent qualification separately.
 
-The software is implemented for benchmark queueing. Actual A100 admission and
-classification improvement remain unproved. Fresh seed 101, Ranger/LR,
+The software is implemented for benchmark queueing. A100 admission for the
+specified later run is recorded above; classification improvement remains
+unproved. Fresh seed 101, Ranger/LR,
 global 512 = 256 x 2, CE only, 1M attempted updates and 50 validation checks
 remain fixed. Native SyncBatchNorm, rank-local trimming and disjoint native
 file shards are an explicitly versioned execution change. Cross-platform
