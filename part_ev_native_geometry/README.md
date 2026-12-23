@@ -7,12 +7,13 @@ resource request or continuation policy. Native/Tigris proof defaults and the
 axial and original reciprocal-v1 ports retain their prior policies. Existing snapshots and
 failed reports remain immutable.
 
-**2026-12-22 retry hold:** the subsequent retries exposed a separate direct
-structural mass comparison failure in all four setups. It is still enforced,
-including alongside this coordinate rule. The
-[read-only mass investigation](STRUCTURAL_MASS_REVIEW_20261222.md) is not an
-admission-policy change. Do not requeue merely because coordinate qualification
-or the broader mass envelope passes.
+**2026-12-22 subsequent correction:** the retries exposed a separate direct
+structural mass comparison failure in all four setups. After the
+[read-only investigation](STRUCTURAL_MASS_REVIEW_20261222.md) matched every saved
+pair, the user approved the [separate mass policy](../part_ev_native_mass/README.md)
+for fresh SPORC structural proofs. This coordinate policy/hash is unchanged.
+The old direct mass reference remains the default unless explicitly opted into
+the new policy; the broader mass envelope remains an additional requirement.
 
 ## Qualification rule
 
@@ -229,8 +230,9 @@ benchmark requests remain sparse180minutes and mixed240minutes. Benchmark-only
 mode and initially queued automatic-production dispatch remain explicit separate
 submission choices; this diagnostic review submits neither.
 
-The later observer/structural failures supersede that retry recommendation.
+The later observer/structural failures required the additional corrections.
 The coordinate rule itself remains unchanged. Reciprocal-v2 now opts into the
 same rule, without inheriting v1 diagnostics or changing eta, force/core proof
-scales, training, resources or continuation. Its original stricter structural
-mass comparison remains a known blocking requirement.
+scales, training, resources or continuation. The separately approved finite-program
+mass policy replaces only the structural direct CPU-mass reference for fresh
+SPORC proofs; old/default proofs retain the original comparison.

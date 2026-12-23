@@ -171,12 +171,13 @@ def validate_independent(rows,spec,*,packet_root=None,job_id=None,gpu=None):
         require(set(checks)==expected_checks,'Complete native source proof inventory')
         label=ctx.C.METHOD+'/independent/rank'+str(proof['rank'])
         geometry_binding=None;geometry_options={}
-        if getattr(ctx.C,'GEOMETRY_POLICY',None) is not None:
+        if getattr(ctx.C,'GEOMETRY_POLICY',None) is not None or getattr(ctx.C,'MASS_POLICY',None) is not None:
             from part_ev_native_geometry.policy import proof_binding
             require(proof.get('hardware')=='actual_two_A100_rank_local_source_proofs'
                 and checks['active_amp'].get('execution')=='actual_A100_rank_local',
                 'Actual rank-local A100 coordinate proof execution required')
             geometry_binding=proof_binding(spec,job_id,proof['rank'],gpu,ctx.C.SOURCE_PACKAGE)
+        if getattr(ctx.C,'GEOMETRY_POLICY',None) is not None:
             geometry_options=dict(geometry_policy=ctx.C.GEOMETRY_POLICY,geometry_binding=geometry_binding,geometry_execution='cuda')
             from part_ev_native_geometry import bank
             with audit_context(label+'/geometry_bank'):
@@ -185,7 +186,10 @@ def validate_independent(rows,spec,*,packet_root=None,job_id=None,gpu=None):
         with audit_context(label+'/math'):M.validate_math(checks['math'],packet_root=local)
         with audit_context(label+'/precision_pool'):validate_precision_pool(checks,spec,local,ctx=ctx,geometry_binding=geometry_binding)
         with audit_context(label+'/execution'):M.validate_execution(checks['execution'],spec,local,actual=True)
-        with audit_context(label+'/failures'):M.validate_failures(checks['failures'],local,**geometry_options)
+        structural_options=dict(geometry_options)
+        if getattr(ctx.C,'MASS_POLICY',None) is not None:
+            structural_options.update(mass_policy=ctx.C.MASS_POLICY,mass_binding=geometry_binding,mass_execution='cuda')
+        with audit_context(label+'/failures'):M.validate_failures(checks['failures'],local,**structural_options)
 
 
 def validate_checks(checks,spec,*,packet_root=None,job_id=None,gpu=None):

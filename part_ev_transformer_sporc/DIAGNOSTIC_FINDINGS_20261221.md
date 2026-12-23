@@ -582,3 +582,25 @@ independent outputs. Their mandatory bank must still pass on both ranks, along
 with AMP, full-capacity memory, complete restart and measured runtime. The
 historical failed benchmarks remain failed; this review changes no campaign or
 queue and cannot submit production.
+
+## Subsequent retries and approved mass rule,2026-12-22
+
+The later attempts22244525/22245099/22245605/22245614 all failed early independent
+reconstruction, before timing. The previous recommendation was superseded by
+those findings. Sparse/mixed lacked any backward phase labels on both saved
+ranks despite many functional observations; their source observers now identify
+actual autograd-node execution without weakening recomputation/dtype checks.
+Fresh reciprocal-v2 now explicitly uses the already qualified coordinate rule,
+with its full mandatory per-rank bank and unchanged force/core policies.
+
+All four also had a direct CPU structural mass-reference failure. The separate
+saved-A100 review matched every one of77,074 pair occurrences to an exact rounded
+materialized-square/reduction outcome, across50 correlated case entries and both
+ranks. The user then explicitly approved the
+[finite-program mass rule](../part_ev_native_mass/README.md), retaining the fixed
+log enclosure and the additional original cancellation envelope. Only that
+structural mass reference changes for fresh SPORC proofs; exact dense/packed
+populations, all other gates, designs, recipe, requests and continuation remain.
+The [full audit](AUDIT_FAILURES_20261221.md#four-subsequent-retries-evidence-supplied2026-12-22)
+records failures, corrections, actual test evidence and remote-only limits.
+Old failures stay failed; no job is submitted and no classification gain claimed.

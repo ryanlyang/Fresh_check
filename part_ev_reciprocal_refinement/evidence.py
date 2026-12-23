@@ -191,10 +191,14 @@ def validate_execution(row,spec,root,*,actual=True):
         require(len(counters)==10 and all(int(v)==1 for v in counters),'One native BN update per forward')
     precision(row['precision'],'torch.float16' if actual else 'torch.float32','candidate',spec,backward=True)
 
-def validate_failures(row,root,*,geometry_policy=None,geometry_binding=None,geometry_execution='cuda'):
+def validate_failures(row,root,*,geometry_policy=None,geometry_binding=None,geometry_execution='cuda',
+        mass_policy=None,mass_binding=None,mass_execution='cuda'):
     if geometry_policy is not None:
         require(isinstance(geometry_binding,dict) and row.get('geometry_policy')==geometry_policy
             and row.get('binding')==geometry_binding,'Bound structural geometry policy required')
+    if mass_policy is not None:
+        require(isinstance(mass_binding,dict) and row.get('mass_policy')==mass_policy
+            and row.get('binding')==mass_binding,'Bound approved structural mass policy required')
     from . import fixtures,oracle as O
     from .model import build_model
     from .verification import geometry
@@ -204,11 +208,17 @@ def validate_failures(row,root,*,geometry_policy=None,geometry_binding=None,geom
     model=build_model(trim=False).double().eval();params=dict(model.state_dict())
     with torch.no_grad():
         for name,x in cases.items():
-            if geometry_policy is None:Q.close(raw[name]['geometry'],geometry(x[2]),rtol=2e-5,atol=2e-6)
+            if geometry_policy is None:
+                channels=slice(None) if mass_policy is None else slice(0,3)
+                Q.close(raw[name]['geometry'][:,channels],geometry(x[2])[:,channels],rtol=2e-5,atol=2e-6)
             else:
                 validate_geometry(x[2],raw[name]['geometry'],geometry_policy=geometry_policy,
                     witness=raw[name].get('geometry_witness'),binding=dict(geometry_binding,purpose='structural',case=name),execution=geometry_execution)
-                Q.close(raw[name]['geometry'][:,3],geometry(x[2])[:,3],rtol=2e-5,atol=2e-6)
+                if mass_policy is None:Q.close(raw[name]['geometry'][:,3],geometry(x[2])[:,3],rtol=2e-5,atol=2e-6)
+            if mass_policy is not None:
+                from part_ev_native_mass.verifier import validate as validate_mass
+                validate_mass(x[2],x[3],raw[name]['geometry'],raw[name].get('mass_witness'),version=mass_policy,
+                    binding=dict(mass_binding,purpose='structural_mass',case=name),execution=mass_execution)
             out,_=O.full(x[1].double(),x[3][:,0],params,raw[name]['geometry'].double())
             Q.close(raw[name]['logits'].double(),out,rtol=2e-5,atol=2e-6)
     Q.close(raw['wrapped']['logits'],raw['permuted']['logits'],rtol=2e-5,atol=2e-6)

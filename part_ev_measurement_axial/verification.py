@@ -185,7 +185,7 @@ def execution(device,*,packet_root=None,shared_ref=None):
           roles=[dict(logits=r[0].cpu(),gradients=r[1],cpu_rng=r[2],cuda_rng=r[3],batchnorm=bn) for r,bn in zip(results,bn_witnesses)]))
     return result
 
-def failures(device,*,packet_root=None):
+def failures(device,*,packet_root=None,mass_policy=None,identity=None):
     m=build_model(trim=False).to(device).eval();raw=fixtures.batch();v=values(raw,device);cases=[]
     for name,change in [('empty',lambda x:x[3].zero_()),('mask',lambda x:x.__setitem__(3,x[3].float()+.1)),('nonfinite',lambda x:x[1].fill_(float('nan')))]:
         x=[t.clone() for t in v];change(x)
@@ -199,7 +199,12 @@ def failures(device,*,packet_root=None):
             output=m.forward_core(*x,fixed_geometry=geo)
             if not bool(output.isfinite().all()):raise ValueError('Nonfinite structural case: '+name)
             structural[name]=dict(logits=output.cpu(),geometry=(geo[0].cpu(),tuple(t.cpu() for t in geo[1]),geo[2]))
+            if mass_policy is not None:
+                from part_ev_native_mass.capture import capture
+                structural[name]['mass_witness']=capture(x[2],x[3],geo,version=mass_policy,
+                    binding=dict(identity,purpose='structural_mass',case=name),packed=True)
     for name in ('permuted','poisoned'):Q.close(structural[name]['logits'],structural['wrapped']['logits'],rtol=2e-5,atol=2e-6)
     result=dict(passed=True,cases=cases,structural_cases=list(structural))
+    if mass_policy is not None:result.update(mass_policy=mass_policy,binding=identity)
     if packet_root is not None:result['packet']=Q.save(packet_root,'probes/input_structure.pt',structural,limit=8*2**20)
     return result

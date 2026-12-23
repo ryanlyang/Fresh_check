@@ -24,7 +24,7 @@ def test_independent_identity_exact_initializer_native_populations_and_recipe():
     assert c.C.PACKAGE!=old.C.PACKAGE and c.C.TASK!=old.C.TASK and c.C.SCHEMA!=old.C.SCHEMA
     assert c.C.SCIENCE['architecture']['eta_init']==.0625 and old.C.SCIENCE['architecture']['eta_init']==.25
     assert c.C.recipe()==old.C.recipe() and c.C.PARITY==old.C.PARITY
-    assert {k:v for k,v in c.C.POLICY.items() if k!='geometry_qualification'}==old.C.POLICY
+    assert {k:v for k,v in c.C.POLICY.items() if k not in ('geometry_qualification','mass_qualification')}==old.C.POLICY
     assert c.C.MINUTES==old.C.MINUTES
     from part_ev_native_geometry.policy import VERSION,POLICY_SHA256
     assert c.C.GEOMETRY_POLICY==VERSION and old.C.GEOMETRY_POLICY is None

@@ -13,6 +13,8 @@ TASK=dict(source.TASK,run_id=source.TASK['run_id']+'_SPORC')
 AMP_GRADIENT_POLICY=deepcopy(source.AMP_GRADIENT_POLICY)
 from part_ev_native_geometry.policy import VERSION as GEOMETRY_POLICY,POLICY_SHA256 as GEOMETRY_POLICY_SHA256
 POLICY=dict(POLICY,geometry_qualification=dict(version=GEOMETRY_POLICY,policy_sha256=GEOMETRY_POLICY_SHA256))
+from part_ev_native_mass.policy import VERSION as MASS_POLICY,POLICY_SHA256 as MASS_POLICY_SHA256
+POLICY=dict(POLICY,mass_qualification=dict(version=MASS_POLICY,policy_sha256=MASS_POLICY_SHA256))
 
 def science_hash():
     from part_ev_fullscale.protocol import digest

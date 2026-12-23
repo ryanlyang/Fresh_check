@@ -33,6 +33,13 @@ if getattr(context().C,'GEOMETRY_POLICY',None) is not None:
         'part_ev_native_geometry/'+name for name in
         ('__init__.py','policy.py','scalar.py','capture.py','verifier.py','bank.py','README.md')}))
 
+MASS_FILES={'part_ev_native_mass/'+name for name in ('__init__.py','policy.py','capture.py','verifier.py','README.md')}
+MASS_FILES|={'part_ev_native_geometry/__init__.py','part_ev_native_geometry/scalar.py',
+    'part_ev_native_geometry/STRUCTURAL_MASS_REVIEW_20261222.md'}
+if getattr(context().C,'MASS_POLICY',None) is not None:
+    SOURCE_PACKAGES=tuple(sorted(set(SOURCE_PACKAGES)|{'part_ev_native_mass','part_ev_native_geometry'}))
+    SOURCE_FILES=tuple(sorted(set(SOURCE_FILES)|MASS_FILES))
+
 def source_allowed(name):
     p=Path(name)
     return (name in SOURCE_FILES or (len(p.parts)>1 and p.parts[0] in SOURCE_PACKAGES
@@ -107,13 +114,17 @@ def inventory(source):
     if not result:raise ValueError('Empty frozen source')
     return result
 
-def verify_snapshot(output,*,geometry_required=False):
+def verify_snapshot(output,*,geometry_required=False,mass_required=False):
     """Route legacy snapshots unchanged; current admission forces new closure."""
     output=Path(output);expected=read(output/'source_manifest.json')
     if getattr(context().C,'GEOMETRY_POLICY',None) is not None and (
             geometry_required or any(n.startswith('part_ev_native_geometry/') for n in expected)):
-        required={n for n in SOURCE_FILES if n.startswith('part_ev_native_geometry/')}
+        required={n for n in SOURCE_FILES if n.startswith('part_ev_native_geometry/')
+            and n!='part_ev_native_geometry/STRUCTURAL_MASS_REVIEW_20261222.md'}
         if not required<=set(expected):raise ValueError('Complete scoped geometry verifier source required')
+    if getattr(context().C,'MASS_POLICY',None) is not None and (
+            mass_required or any(n.startswith('part_ev_native_mass/') for n in expected)):
+        if not MASS_FILES<=set(expected):raise ValueError('Complete approved structural mass verifier source required')
     if inventory(output/'source')!=expected:raise ValueError('Frozen source inventory/content changed')
     return digest(expected)
 
@@ -141,7 +152,8 @@ def load_launch(output,*,worker=False):
     output=Path(output).resolve(strict=True);row=checked(output/'launch.json')
     expected=dict(schema=SCHEMA,science_sha256=science_hash(),output=str(output),
         platform='sporc',resources=PLATFORM,policy=POLICY,tasks=[TASK],
-        source_sha256=verify_snapshot(output,geometry_required=getattr(context().C,'GEOMETRY_POLICY',None) is not None),
+        source_sha256=verify_snapshot(output,geometry_required=getattr(context().C,'GEOMETRY_POLICY',None) is not None,
+            mass_required=getattr(context().C,'MASS_POLICY',None) is not None),
         storage_policy='owned_remaining_plus_reserve_v1',
         allow_segmented=False,max_continuations=0,single_training_allocation=True)
     if (any(row.get(k)!=v for k,v in expected.items())

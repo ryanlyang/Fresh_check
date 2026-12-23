@@ -203,7 +203,7 @@ def execution(device,*,packet_root=None,shared_ref=None):
           initial_parameter_sha256=initial,roles=roles))
     return result
 
-def failures(device,*,packet_root=None,geometry_policy=None,identity=None):
+def failures(device,*,packet_root=None,geometry_policy=None,identity=None,mass_policy=None):
     model=build_model(trim=False).to(device).eval();v=values(fixtures.batch(),device);negative=[]
     for name,change in [('empty',lambda x:x[3].zero_()),('mask',lambda x:x.__setitem__(3,x[3].float()+.1)),('nonfinite',lambda x:x[1].fill_(float('nan')))]:
         x=[t.clone() for t in v];change(x)
@@ -221,8 +221,13 @@ def failures(device,*,packet_root=None,geometry_policy=None,identity=None):
                 from part_ev_native_geometry.capture import capture
                 result[name]['geometry_witness']=capture(x[2],geo,version=geometry_policy,
                     binding=dict(identity,purpose='structural',case=name))
+            if mass_policy is not None:
+                from part_ev_native_mass.capture import capture as mass_capture
+                result[name]['mass_witness']=mass_capture(x[2],x[3],geo,version=mass_policy,
+                    binding=dict(identity,purpose='structural_mass',case=name))
     Q.close(result['permuted']['logits'],result['wrapped']['logits'],rtol=2e-5,atol=2e-6)
     row=dict(passed=True,cases=negative,structural_cases=list(result))
     if geometry_policy is not None:row.update(geometry_policy=geometry_policy,binding=identity)
+    if mass_policy is not None:row.update(mass_policy=mass_policy,binding=identity)
     if packet_root is not None:row['packet']=Q.save(packet_root,'probes/input_structure.pt',result,limit=8*2**20)
     return row

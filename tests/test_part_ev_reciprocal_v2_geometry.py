@@ -17,7 +17,7 @@ def test_v2_only_opt_in_and_identical_geometry_fixture_bank(tmp_path):
     torch.set_num_threads(2);c=context();old=import_module('part_ev_reciprocal_refinement_sporc.context').context()
     assert c.C.GEOMETRY_POLICY==VERSION and old.C.GEOMETRY_POLICY is None
     assert c.C.POLICY['geometry_qualification']['policy_sha256']==POLICY_SHA256
-    assert {k:v for k,v in c.C.POLICY.items() if k!='geometry_qualification'}==old.C.POLICY
+    assert {k:v for k,v in c.C.POLICY.items() if k not in ('geometry_qualification','mass_qualification')}==old.C.POLICY
     assert c.C.recipe()==old.C.recipe() and c.C.MINUTES==old.C.MINUTES and c.C.MINUTES['benchmark']==135
     assert 'part_ev_native_geometry/bank.py' in c.protocol.SOURCE_FILES
     from part_ev_sparse_code import fixtures as reference

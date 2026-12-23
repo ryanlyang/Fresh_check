@@ -1,11 +1,12 @@
 # Competitive sparse-code updates: independent SPORC port
 
-**2026-12-22 retry hold:** benchmark22245605 failed the source backward-precision
-observer. That observer is corrected locally without changing execution or its
-gate. Saved structural proofs reveal a separate failing direct mass comparison
-on both ranks. It remains enforced. Do not requeue until the
-[mass investigation](../part_ev_native_geometry/STRUCTURAL_MASS_REVIEW_20261222.md)
-is resolved; the commands below are usage examples, not clearance to retry.
+**2026-12-22 correction:** benchmark22245605 failed the source backward-precision
+observer. The observer now detects actual autograd work despite a fresh Python
+context and still requires backward/recomputation observations. After the saved
+mass investigation, the user approved the separate
+[finite-program mass rule](../part_ev_native_mass/README.md). Fresh source-bound
+proofs retain the additional cancellation envelope and every other gate.
+Old failed runs stay failed. Use the new output below; actual A100 admission is pending.
 
 The current v2 two-update width-512 competitive code module, shared analysis/reconstruction dictionary, separate synthesis and cubic positive part of width 0.01 remain in all eight particle FFNs. The fixed AMP diagnostic backward scale remains 256. All-eight full State-EV communication, 293 parameter tensors and thirteen native padded BN populations remain. Historical sparse-code numerical failures do not waive the new A100 gradient/forward gates.
 
@@ -45,7 +46,7 @@ ambiguous. No independent test files are used.
 
 ```bash
 cd /home/ryreu/atlas/Fresh_check
-SPORC_RUN="$PWD/checkpoints/part_ev_sparse_code_sporc/sparse_s101_geometry_v1"
+SPORC_RUN="$PWD/checkpoints/part_ev_sparse_code_sporc/sparse_s101_geometry_mass_v1"
 
 # Read-only plan; no submission.
 bash sbatch/submit_part_ev_sparse_code_sporc.sh --mode plan --output "$SPORC_RUN"
@@ -81,7 +82,7 @@ chain. It is not part of the benchmark-only retry above. Do not run both initial
 modes against the same output:
 
 ```bash
-SPORC_PRODUCTION_RUN="$PWD/checkpoints/part_ev_sparse_code_sporc/sparse_s101_geometry_pipeline_v1"
+SPORC_PRODUCTION_RUN="$PWD/checkpoints/part_ev_sparse_code_sporc/sparse_s101_geometry_mass_pipeline_v1"
 bash sbatch/submit_part_ev_sparse_code_sporc.sh --mode pipeline --reviewed --output "$SPORC_PRODUCTION_RUN"
 ```
 

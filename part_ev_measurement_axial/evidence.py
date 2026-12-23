@@ -256,7 +256,10 @@ def validate_execution(row,spec,root,*,actual=True):
         require(all(int(v)==1 for n,v in bn['after_forward'].items() if n.endswith('num_batches_tracked')),'One actual BN update')
     precision(row['precision'],'torch.float16' if actual else 'torch.float32','candidate',spec,backward=True)
 
-def validate_failures(row,root):
+def validate_failures(row,root,*,mass_policy=None,mass_binding=None,mass_execution='cuda'):
+    if mass_policy is not None:
+        require(isinstance(mass_binding,dict) and row.get('mass_policy')==mass_policy
+            and row.get('binding')==mass_binding,'Bound approved structural mass policy required')
     from . import fixtures,oracle
     from .model import build_model
     from .restart import compare
@@ -269,7 +272,12 @@ def validate_failures(row,root):
         for name,v in cases.items():
             geo=raw[name]['geometry'];reference_geo=PairEncoder.geometry(v[2],v[3][:,0])
             compare(geo[1:],reference_geo[1:],exact=True)
-            Q.close(geo[0],reference_geo[0],rtol=2e-5,atol=2e-6)
+            if mass_policy is None:Q.close(geo[0],reference_geo[0],rtol=2e-5,atol=2e-6)
+            else:
+                Q.close(geo[0][:,:3],reference_geo[0][:,:3],rtol=2e-5,atol=2e-6)
+                from part_ev_native_mass.verifier import validate as validate_mass
+                validate_mass(v[2],v[3],geo,raw[name].get('mass_witness'),version=mass_policy,
+                    binding=dict(mass_binding,purpose='structural_mass',case=name),execution=mass_execution,packed=True)
             expected,_,_=oracle.full(*(t.double() for t in v[:3]),v[3][:,0],parameters,geo)
             Q.close(raw[name]['logits'].double(),expected,rtol=2e-5,atol=2e-6)
     for name in ('permuted','poisoned'):Q.close(raw[name]['logits'],raw['wrapped']['logits'],rtol=2e-5,atol=2e-6)

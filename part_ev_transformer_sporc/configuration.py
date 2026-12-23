@@ -39,6 +39,11 @@ def configure(method,namespace):
         from part_ev_native_geometry.policy import VERSION,POLICY_SHA256
         geometry_policy=VERSION
         policy['geometry_qualification']=dict(version=VERSION,policy_sha256=POLICY_SHA256)
+    mass_policy=None
+    if method in ('measurement_axial','sparse_code','mixed_orthogonal'):
+        from part_ev_native_mass.policy import VERSION as MASS_VERSION,POLICY_SHA256 as MASS_SHA256
+        mass_policy=MASS_VERSION
+        policy['mass_qualification']=dict(version=MASS_VERSION,policy_sha256=MASS_SHA256)
     science=dict(architecture=deepcopy(C.SCIENCE),execution='same_node_two_A100_DDP_v1',global_batch=512,local_batch=256,
         normalization='CUDA_native_SyncBatchNorm_preserving_each_architecture_population_CPU_emulation_separate',
         rank_streams='native_disjoint_file_shards_one_worker_each_rank',trimming='native_independent_rank_populations',
@@ -63,7 +68,7 @@ def configure(method,namespace):
         PLAN=plan,SCHEMA=package+'_v1',SCIENCE=science,COUNTS=deepcopy(C.COUNTS),TASK=task,PLATFORM=platform,
         POLICY=policy,PARITY=deepcopy(C.PARITY),MINUTES=minutes,GRADIENT_TENSORS=tensors,BN_MODULES=bns,
         AMP_GRADIENT_POLICY=amp_policy,RESTART_PROBE_POLICY=deepcopy(C.RESTART_PROBE_POLICY),
-        GEOMETRY_POLICY=geometry_policy,
+        GEOMETRY_POLICY=geometry_policy,MASS_POLICY=mass_policy,
         DATA_CONFIG_SHA256=C.DATA_CONFIG_SHA256,DATA_CONFIG_LF_SHA256=C.DATA_CONFIG_LF_SHA256,
         PROFILE_SCOPES=deepcopy(C.PROFILE_SCOPES),recipe=recipe,science_hash=science_hash,
         production_bytes=production_bytes,budget=budget,DEFAULT_ALLOCATION_HOURS=None)

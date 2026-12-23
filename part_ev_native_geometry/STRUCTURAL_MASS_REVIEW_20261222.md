@@ -1,4 +1,12 @@
-# Structural mass arithmetic: investigation, not adopted admission policy
+# Structural mass arithmetic: evidence and scoped adoption
+
+**Adopted after review:** on2026-12-22 the user replied “Approve this scoped
+mass-verifier change.” The reviewed finite-program rule is now implemented in
+[`part_ev_native_mass`](../part_ev_native_mass/README.md), only for fresh SPORC
+snapshots of these four setups. Its extra mass envelope, exact populations,
+source-bound evidence and independent summary/dispatch requirements are retained.
+No old campaign is admitted or edited and no jobs are submitted. The sections
+below preserve the proposal and observations as they stood before approval.
 
 The user's saved-proof CPU replay identifies a second numerical reference
 problem in all four SPORC setups. It does not establish a failed architecture.
@@ -95,3 +103,53 @@ CUDA_VISIBLE_DEVICES="" /home/ryreu/miniconda3/envs/part_ev_screen_sporc/bin/pyt
 This reports every case's pair count, legacy failures and unmatched finite-program
 outputs. A mismatch is retained as evidence; it must not enlarge the candidate
 arithmetic set automatically. A completed diagnostic is not production admission.
+
+## Actual saved-A100 review supplied by the user
+
+The successful final CPU command completed after an initial missing-script
+attempt and an interrupted reader. Those two attempts did not change campaigns
+or submit jobs. The completed result reports both ranks of every declared case:
+
+| Frozen benchmark | Case entries | Pair occurrences | Direct CPU comparison failures | Unmatched finite-program outputs |
+| --- | ---: | ---: | ---: | ---: |
+| Axial22244525 | 14 | 25,402 | 480 | 0 |
+| Reciprocal-v2 22245099 | 12 | 17,224 | 2 | 0 |
+| Sparse22245605 | 12 | 17,224 | 2 | 0 |
+| Mixed22245614 | 12 | 17,224 | 2 | 0 |
+| Total | 50 | 77,074 | 486 | 0 |
+
+These correlated occurrences are numerical qualification evidence, not
+independent classification trials. All four report `finite_program_matches=true`,
+`authorizes_training=false` and `changes_existing_admission=false`.
+Both native fingerprints match: `to_m2` SHA256
+`76eb202943b5a7f8069ce1385ee25e975de8c3efd4051f6b5bb99d7eaab3b309` and
+`pairwise_lv_fts` SHA256
+`1f43582f45b7393d95eaed753d80909e43138544b2264a67179d613614fa1b6f`.
+The reader authenticated the archived packet/source identities on SPORC; raw
+remote packets have not been copied into or rerun in this checkout.
+
+The reported frozen-source manifest identities are:
+
+- Axial: `6ba33587acb4f4ac6650640a914e552a00b6e0dc0125acafbb88e51a38bcf679`.
+- Reciprocal-v2: `8af32cfa7605f056d11bb51d18e1dc9f81fa14f3eb785d731b1503637be4d205`.
+- Sparse: `4552b9cca0b6fcc3898c0eac004b0bc1c4a58d6f270314c0e275af859706f76f`.
+- Mixed: `1f486ef4c876d21cf7c709ffd13c97a4274da115d82484d4626f312faee74997`.
+
+The concrete proposal for explicit review is now to adopt the finite-program
+mass rule **only for fresh SPORC snapshots of these four candidates**. Replace
+only the structural direct CPU-mass comparison with the union of exact rounded
+eager reduction outcomes and their fixed one-step log enclosures; retain the
+existing eight-epsilon mass envelope as an additional requirement. Keep all
+first-three-feature/coordinate checks, model-output/gradient bounds, numerical
+health and other substantive admission gates. Exact dense pair populations and
+axial valid-only packed populations remain unchanged. A separate immutable
+policy identity and the two native fingerprints must bind fresh raw evidence,
+source and independent summary/dispatch reconstruction; every fresh benchmark
+must qualify both ranks before production. No old failed run is retroactively
+admitted, and no job is submitted by adopting or implementing the policy.
+
+This accepts specific correctly rounded outcomes outside the old CPU reference
+while rejecting values between modes that a broad tolerance might admit. It is
+a changed numerical reference with a justified finite arithmetic set, not a
+claim that any small discrepancy is harmless. The current production code still
+uses the original direct check; this document records the proposal, not approval.

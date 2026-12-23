@@ -36,8 +36,13 @@ def independent(device,rank,world,R,*,output,spec,gpu,job_id):
     result['active_fp32']=dict(result['active_amp'],amp=False)
     result['execution']=R.all_call(lambda:V.execution(device,packet_root=root,shared_ref=result['active_amp']['shared_state']),world)
     result['active_amp']['shared_state']=result['execution']['packet'];result['active_fp32']['shared_state']=result['execution']['packet']
+    structural_options=dict(geometry_options)
+    if getattr(ctx.C,'MASS_POLICY',None) is not None:
+        from part_ev_native_geometry.policy import proof_binding
+        structural_options.update(mass_policy=ctx.C.MASS_POLICY,
+            identity=proof_binding(spec,job_id,rank,gpu,ctx.C.SOURCE_PACKAGE))
     for label,fn in (
-        ('failures',lambda:V.failures(device,packet_root=root,**geometry_options)),):
+        ('failures',lambda:V.failures(device,packet_root=root,**structural_options)),):
         result[label]=R.all_call(fn,world)
     def label_hardware(value):
         if isinstance(value,dict):

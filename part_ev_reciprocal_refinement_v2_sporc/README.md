@@ -1,11 +1,13 @@
 # Reciprocal refinement v2 on two SPORC A100s
 
-**2026-12-22 retry hold:** benchmark22245099 failed the legacy coordinate-based
+**2026-12-22 correction:** benchmark22245099 failed the legacy coordinate-based
 geometry comparison. Fresh v2 proofs now explicitly use the already qualified
 coordinate rule, with mandatory raw witnesses and the27-case bank on both ranks.
-Its separately failing direct structural mass comparison remains enforced.
-Resolve the [mass investigation](../part_ev_native_geometry/STRUCTURAL_MASS_REVIEW_20261222.md)
-before retrying; the commands below are usage examples, not clearance to queue.
+The user subsequently approved the separately investigated
+[finite-program mass rule](../part_ev_native_mass/README.md), replacing only the
+structural direct CPU-mass comparison while retaining its extra envelope and all
+other gates. Use the new output below; old failed runs remain failed and actual
+A100 admission is pending.
 
 This is an independent candidate port. V1, its frozen diagnostics and all existing
 campaigns stay unchanged. The candidate is the approved eta=.0625 initializer,
@@ -99,8 +101,9 @@ bit-identical to the previously qualified dense sparse/mixed fixtures. Gradient,
 forward and structural witnesses bind source/job/rank/purpose, and both ranks
 must independently pass the complete27-case geometry bank. Original v1 and
 default source-proof APIs retain their legacy policy. No old failed packet gains
-admission. The stricter direct structural mass comparison remains required and
-is a known separate blocker, not a classification result.
+admission. The approved mass rule is separately versioned into fresh v2
+authority and source/rank-bound structural witnesses. Original v1/default source
+calls retain the direct mass comparison. No classification result is inferred.
 
 ## Commands on sporcsubmit
 
@@ -110,7 +113,7 @@ Use a fresh output. All of these commands preserve existing campaigns:
 
 ```bash
 cd /home/ryreu/atlas/Fresh_check
-V2_RUN="$PWD/checkpoints/part_ev_reciprocal_refinement_v2_sporc/reciprocal_v2_s101_v1"
+V2_RUN="$PWD/checkpoints/part_ev_reciprocal_refinement_v2_sporc/reciprocal_v2_s101_geometry_mass_v1"
 
 # Read-only preview. No submission.
 bash sbatch/submit_part_ev_reciprocal_refinement_v2_sporc.sh --mode plan --output "$V2_RUN"
@@ -195,7 +198,8 @@ refusal of duplicate roots, incomplete/forged completion, changed checkpoint/
 prediction chunks, atomic validation/selection and bounded retention. Actual
 one/two-worker local retirement, isolated frozen-source execution with no live
 checkout imports, read-only plan and Bash syntax passed. The declared closure
-contains280 source files, about2MB of working-tree bytes; the actual archive is
+originally contained280 source files, about2MB of working-tree bytes. Fresh
+corrections add the qualified-coordinate and mass dependencies; the actual archive is
 authenticated at submission. Dropping a required new dynamic dependency from
 the proposed Git tree is rejected before an output or archive is created.
 

@@ -1,10 +1,12 @@
 # Particle–measurement axial transformer: independent SPORC port
 
-**2026-12-22 retry hold:** benchmark22244525 failed the direct structural mass
-comparison, including singleton, wrapped, permuted, poisoned and extreme cases
-on both ranks. Its mass envelope passes, but that does not satisfy the retained
-direct check. The [mass investigation](../part_ev_native_geometry/STRUCTURAL_MASS_REVIEW_20261222.md)
-must be resolved before another retry; the commands below are usage examples.
+**2026-12-22 correction:** benchmark22244525 failed the direct structural mass
+comparison on both ranks. The saved investigation matched every packed pair to
+the independently rounded finite programme. The user approved the separate
+[mass rule](../part_ev_native_mass/README.md), replacing only that mass reference
+for fresh source-bound proofs. Exact valid-only packing, the first three feature
+checks, the additional mass envelope and every other gate remain required.
+Use the new output below; old failures remain failed and actual A100 admission is pending.
 
 The eight-stage, four-family width-64 axial computation and final-only family fusion are unchanged. This imports the current bias-free factored pair projection (v2, factor 8), including its source precision correction. Twelve valid-pair BN modules become synchronized; 595 parameter tensors remain.
 
@@ -40,7 +42,7 @@ ambiguous. No independent test files are used.
 
 ```bash
 cd /home/ryreu/atlas/Fresh_check
-SPORC_RUN="$PWD/checkpoints/part_ev_measurement_axial_sporc/axial_s101_v3"
+SPORC_RUN="$PWD/checkpoints/part_ev_measurement_axial_sporc/axial_s101_mass_v1"
 
 # Read-only plan; no submission.
 bash sbatch/submit_part_ev_measurement_axial_sporc.sh --mode plan --output "$SPORC_RUN"
