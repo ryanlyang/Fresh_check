@@ -239,6 +239,16 @@ Expected trainable tensor count is **595**, with new QKV biases absent and retai
 
 **8. Mask, precision, numerical domain and checkpoint program**
 
+2026-12-23 diagnostic amendment, explicitly authorized by the user: the separate
+[SPORC execution diagnostic](../part_ev_axial_speed/README.md) may compare the
+unchanged nested checkpoint program below with stage-only and tile-only programs,
+and compare legacy finite-state checks with device-batched equivalent checks.
+This changes no architecture, recipe, precision, tolerance or existing campaign.
+It authorizes disposable diagnostic work only, not production adoption or jobs.
+Query-32 execution, RNG/BN/gradient/restart gates and the prohibition on a cached
+full FP32 normalized stem remain. Production keeps its frozen execution until a
+new descriptor and complete benchmark independently qualify an alternative.
+
 Every real particle has four valid family states; m is the only observational-validity mask. Invalid rows/pairs contribute no learned BN statistics, attention, pooling or gradients. Wrapped copies are not constituents. Test padding-value changes at fixed valid inputs and arbitrary holes at the core. Evaluation with frozen BN has no dependence on other jets. Training has the declared valid-pair BatchNorm dependence; do not claim batch independence there.
 
 Singletons retain family attention, diagonal physical/messages, FFNs and class readout. Particle Q/K gradients can correctly vanish for one valid key; nondegenerate cases establish activity. Two- and small-particle jets need no fallback. Duplicate constituents remain distinct and may change multiplicity/prediction; only permutation invariance, not clone/splitting invariance, is required. Physical soft tracks have no energy cut or weight suppression; the model can nevertheless learn to ignore them.

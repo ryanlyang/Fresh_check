@@ -1,5 +1,12 @@
 # Particle–measurement axial transformer: independent SPORC port
 
+2026-12-23: supplied benchmark 22252922 in `axial_s101_mass_v1` completed; summary
+22252923 rejected its 52,069-minute full-run request against a 28,800-minute live
+limit. The separate [checkpoint/health execution diagnostic](../part_ev_axial_speed/README.md)
+investigates implementation speed while preserving this source and every gate.
+It cannot authorize production; existing snapshots and this port's defaults are
+unchanged. Actual speedups remain unmeasured.
+
 **2026-12-22 correction:** benchmark22244525 failed the direct structural mass
 comparison on both ranks. The saved investigation matched every packed pair to
 the independently rounded finite programme. The user approved the separate
