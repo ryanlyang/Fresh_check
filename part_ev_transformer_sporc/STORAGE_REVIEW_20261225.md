@@ -80,3 +80,89 @@ dataset content reads, production/source preservation, hardlink accounting,
 fresh-report-only writes, and rejection of inventory reports as cleanup authority.
 CLI version checks passed. Actual SPORC queues, dependency references and the
 potential reclaim amount remain to be collected by the command above.
+
+## Supplied inventory and scoped retirement
+
+The subsequent remote inventory completed with no inspection errors. It lists
+817 probe payloads occupying 18.70205355 GiB of allocated blocks:
+
+| Superseded run | Files | Allocated GiB |
+| --- | ---: | ---: |
+| axial_s101_v1 | 181 | 4.34662962 |
+| axial_s101_v2 | 181 | 4.34662962 |
+| sparse_s101_v1 | 75 | 1.25820398 |
+| sparse_s101_v2 | 190 | 4.76415443 |
+| mixed_s101_v2 | 190 | 3.98643589 |
+
+No live job or production marker was detected for these five runs. The first
+three have no detected external references. Each of the last two has one parent
+reference from `diagnostics/shared_geometry_a100_20261221_v1/request.json`.
+This is still user-supplied inventory evidence, not a completed deletion.
+
+The geometry diagnostic was designed to copy selected inputs and frozen source
+into its own `inputs` and `bases`. Its worker's `original_geometry` reads those
+copies, not the parent probes. The retirement helper requires the actual original
+protocol reader to validate that archive before releasing the parent copies. It
+also authenticates the complete retained method readback references and bytes.
+This preservation check does not rerun or change numerical qualification.
+
+`scripts/retire_part_ev_superseded_probes.py` has a separate preview/application
+schema and exactly this five-run scope. It requires the original sealed inventory,
+fresh complete queue/dependency inspection, unchanged exact file identities,
+failed non-production launch/summary metadata and fully recorded benchmark-only
+submission journals. Unknown references or submissions, active jobs, production
+markers, changed/missing/new files, missing archive copies, changed readbacks or
+incomplete inspection block application. The only allowed external reference is
+the exact geometry request above, after archive authentication. No existing
+general-cleanup protection or scientific admission rule is relaxed.
+
+Only regular, singly linked tensor/array files listed under these five `probes`
+directories can be removed. Metadata, logs, directories and frozen source remain.
+Current admitted sparse proofs, selected/restart weights, axial parent benchmark,
+latest mixed failure, reciprocal-v2 failures, all diagnostics and datasets remain
+outside scope. Retirement permanently ends exact full replay of the five old
+failed benchmarks; their saved failure findings remain historical evidence.
+
+On SPORC, after transferring the reviewed helper:
+
+```bash
+cd /home/ryreu/atlas/Fresh_check
+python3 -B scripts/retire_part_ev_superseded_probes.py \
+  --inventory "$PWD/diagnostics/superseded_probe_inventory_20261225_v1.json" \
+  --preview "$PWD/diagnostics/superseded_probe_retirement_20261225_v1.json"
+```
+
+This writes a new exact-file preview only. The expected unmodified scope is 817
+files, about 18.70 GiB, with `ready_for_removal=true` and
+`geometry_archive_verified=true`. A failed gate reports its reason; it never
+silently drops an inconvenient run from the retirement scope. After reviewing
+that ready preview and accepting the loss of those old complete replays:
+
+```bash
+python3 -B scripts/retire_part_ev_superseded_probes.py \
+  --apply-preview "$PWD/diagnostics/superseded_probe_retirement_20261225_v1.json" \
+  --reviewed
+df -h "$HOME"
+```
+
+Application repeats the complete audit and archive authentication. It verifies all
+targets before deletion and rechecks each identity immediately before unlinking.
+The application journal durably records the exact intent and result per file.
+An existing or partial journal blocks blind retries; the helper never overwrites
+or automatically resumes one. A process lock prevents two retirement helpers
+operating concurrently. No Slurm submission/cancellation or RC environment
+change is performed. The final free-space reading, rather than 8.4+18.7 alone,
+determines current headroom because other runs may write concurrently.
+
+The 23 new retirement tests passed locally (21 in the main run, plus two added
+interruption/lock tests). Fixtures use byte files and synthetic scheduler rows;
+the real geometry archive protocol verifies complete copied input/source hashes
+before and after synthetic parent-probe deletion. Tests reject changed/missing
+copies or readbacks, wrong parents, unknown submissions, new jobs/dependencies,
+production markers, changed file lists, forged scope, missing controller evidence,
+old inventories and duplicate application. An injected failure on the second
+unlink leaves the first deletion and the second durable intent in a partial
+journal and blocks retry. Concurrent lock acquisition is rejected. Every
+non-target file is preserved and no original tensor/dataset content is opened.
+Python 3.10 syntax checks passed; execution used the existing local Python 3.14
+environment. No actual remote deletion or archive qualification is claimed.
