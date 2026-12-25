@@ -249,6 +249,18 @@ Query-32 execution, RNG/BN/gradient/restart gates and the prohibition on a cache
 full FP32 normalized stem remain. Production keeps its frozen execution until a
 new descriptor and complete benchmark independently qualify an alternative.
 
+2026-12-25 diagnostic amendment, authorized after review of job 22258542:
+the separate [memory/recomputation diagnostic](../part_ev_axial_memory/README.md)
+may compare fixed all/alternating/last-two/no tile-checkpoint schedules with
+outer checkpoints off, retaining query32 and original health checks. This is
+disposable execution research only. It caps new raw evidence at 1 GiB, measures
+all memory-eligible schedules and fully qualifies only the fixed timing-selected
+target. An OOM is recorded as an execution-capacity exclusion; unexplained errors
+and numerical failures are not converted into passes or automatic fallbacks.
+No production adoption, full normalized-stem cache, dtype/tolerance/recipe
+change, dataset copy, existing-checkpoint copy or job submission is authorized
+by the diagnostic implementation. Full production admission remains separate.
+
 Every real particle has four valid family states; m is the only observational-validity mask. Invalid rows/pairs contribute no learned BN statistics, attention, pooling or gradients. Wrapped copies are not constituents. Test padding-value changes at fixed valid inputs and arbitrary holes at the core. Evaluation with frozen BN has no dependence on other jets. Training has the declared valid-pair BatchNorm dependence; do not claim batch independence there.
 
 Singletons retain family attention, diagonal physical/messages, FFNs and class readout. Particle Q/K gradients can correctly vanish for one valid key; nondegenerate cases establish activity. Two- and small-particle jets need no fallback. Duplicate constituents remain distinct and may change multiplicity/prediction; only permutation invariance, not clone/splitting invariance, is required. Physical soft tracks have no energy cut or weight suppression; the model can nevertheless learn to ignore them.
