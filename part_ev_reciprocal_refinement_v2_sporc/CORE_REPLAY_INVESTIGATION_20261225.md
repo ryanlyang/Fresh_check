@@ -175,5 +175,45 @@ actual FP16 underflow observations without substitution, trace value/gradient
 parity, unchanged forwards/policy, explicit nonfinite failures and output guards.
 The actual local study function also completed all 80x7 controls and all six
 trace parity checks in about 113 seconds; its per-case JSON was about 1.67 MB.
-The original Torch2.5.1 execution and any A100 scale/accumulation investigation
-remain pending. No changed gate or successful production admission is claimed.
+At that handoff, original Torch2.5.1 execution and any A100 scale/accumulation
+investigation remained pending. No changed gate or production admission was claimed.
+
+## Original-environment scaling result and A100 follow-up
+
+The subsequently supplied CPU sidecar completed in 136.66 seconds under the
+original **Torch 2.5.1+cu118**, against the same frozen job 22252949. It found:
+
+| Scale power | Nonfinite cases | Comparison-failing cases |
+| ---: | ---: | ---: |
+| -20 | 0 | 0 |
+| -19 | 0 | 0 |
+| -18 | 0 | 0 |
+| -17 | 0 | 3: t_raw at N7/seed4291/zero; T at N65 and N97/seed4291/state scale1 |
+| -16 | 0 | 1: state and P at N7/seed2409/state scale1 |
+| -15 | 0 | 1: t_raw at N65/seed4291/zero |
+| -14 | 9 | 9 |
+
+These are CPU analytic/scalar comparisons, not successful cross-device replay.
+The counts differ from local Torch 2.12; the original installed environment
+therefore remains essential. Forward values remained unchanged across scales.
+All six traces preserved complete values/gradients and observed 16 outer FP16
+matrix products. The passing N7 control had 64,064 nonzero-wide-to-zero entries;
+the five failing larger cases had 28,968–34,344. Those counts do not isolate the
+cause. For the problematic N65/seed4291 case, CPU scalar t_raw was 0.24951171875
+versus 0.3243560791015625 on both saved GPU ranks. No new scale is adopted.
+
+[The standalone A100 diagnostic](../part_ev_reciprocal_core_precision/README.md)
+now defines the next bounded investigation: all 80 original cases at powers
+-20, -19 and -18 with native reduced-precision accumulation enabled/disabled,
+plus complete matrix traces for one passing and one failing case. It retains
+full raw forces, outputs and seven scaled gradients, reconstructs comparisons
+independently, and compares the native baseline to both original rank banks.
+
+The original runtime and precision checks explicitly require
+`allow_fp16_reduced_precision_reduction=True`. Disabled accumulation is therefore
+an **explicit diagnostic exception**, not an allowed production setting or an
+automatic verifier correction. Neither a passing alternative scale nor a passing
+disabled-accumulation arm qualifies the unchanged candidate. The original
+source, training recipe, numerical bounds and failed benchmark remain intact.
+No job was submitted; live environment/allocation checks and actual A100 results
+are still pending. The README records the fixed resources and operator commands.

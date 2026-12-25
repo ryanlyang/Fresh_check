@@ -1,5 +1,16 @@
 # Mixed orthogonal interaction attention: independent SPORC port
 
+**2026-12-25 admission and allocation update:** the supplied independent review
+of benchmark **22261858** (prepare 22261857, summary 22261859) in
+`mixed_s101_geometry_mass_v2` passed and authorizes training. Its full measured
+request is 26,206 minutes. The user approved a **nine-day first allocation** and
+manual recovery after January 5 maintenance. Use the separately frozen
+[allocation controller](../part_ev_mixed_orthogonal_sporc_allocation/README.md)
+for that admitted output. It retains the full recommendation and all admission
+requirements, adds a January 4 deadline to preserve a day before maintenance,
+and does not rerun its successful benchmark. The historical commands and
+pending-admission language below describe earlier retry stages.
+
 **2026-12-22 correction:** benchmark22245614 failed the source backward-precision
 observer. The observer now detects actual autograd work despite a fresh Python
 context and still requires backward/recomputation observations. After the saved
