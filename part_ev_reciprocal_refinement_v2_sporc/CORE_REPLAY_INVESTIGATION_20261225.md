@@ -85,5 +85,95 @@ both-rank coverage through the last case despite earlier failures, wrong-case
 rejection, reporting failure locations and refusal to overwrite a report. The
 160-record loop test uses lightweight synthetic arrays; it does not claim an
 actual full A100-bank result. Existing Torch JIT deprecation warnings appeared
-under local Python 3.14. No environment was modified. Actual saved-packet replay
-on the original SPORC environment remains pending.
+under local Python 3.14. No environment was modified. At that handoff, actual
+saved-packet replay on the original SPORC environment remained pending.
+
+## Completed SPORC replay and next investigation
+
+The user supplied the subsequent complete sidecar for job 22252949, frozen source
+`c662fcedd69c57e8c4cfbfbc3621ad57c2a189afc9f8462e6ede4dde456d2816`, using
+Torch **2.5.1+cu118**. Both ranks passed all 80 same-device comparisons. Each rank
+failed CPU reconstruction on these same five cases; every failure starts with
+exactly zero state:
+
+| N | Seed | Failing leaves | Anchor tolerance ratio |
+| ---: | ---: | --- | ---: |
+| 65 | 2409 | anchor | 1.28898 |
+| 128 | 2409 | anchor | 1.53747 |
+| 65 | 4291 | anchor, t_raw | 1.22598 |
+| 97 | 4291 | anchor | 1.08249 |
+| 128 | 4291 | anchor | 1.08009 |
+
+For N=65, seed4291, the t_raw error is 0.07484436, reference magnitude 0.24951172
+and allowed error 0.00349512: tolerance ratio **21.41398**. It must not be called a
+marginal miss. All force/output reconstructions pass. Same-device agreement and
+the rank symmetry do not establish that either backward program has sufficient
+cross-device numerical accuracy, or isolate the cause of the mismatch.
+
+The first interrupted attempt stopped during a cold SymPy/mpmath import; its
+KeyboardInterrupt is separate from the subsequently completed replay. New
+sidecars print an initial import/authentication message to stderr, preserving
+the final JSON on stdout.
+
+A disposable local CPU study evaluated all 80 cases at the seven preset scales
+2^-20 through 2^-14. No policy field was mutated. The analytic/scalar *outer leaf
+gradient* comparisons gave the following results on Torch2.12.1+cpu:
+
+| Scale power | Nonfinite cases | Comparison-failing cases |
+| ---: | ---: | ---: |
+| -20 | 0 | 0 |
+| -19 | 0 | 0 |
+| -18 | 0 | 0 |
+| -17 | 0 | 1 (T, N65/seed4291/state scale1) |
+| -16 | 0 | 1 (t_raw, N65/seed4291/zero state) |
+| -15 | 0 | 0 |
+| -14 | 9 | 9 |
+
+For N65/seed4291/zero state, the CPU scalar t_raw derivative after unscaling
+changes substantially across scales despite unchanged forward values. A separate
+outer-backward trace at the adopted scale observed nonzero wide-accumulation
+matrix-product entries rounding to FP16 zero and many subnormal inputs. These
+are actual local observations of limited dynamic range, not proof of the exact
+A100 cause. The passing N7 zero-state control also has such rounded-to-zero
+entries; counts alone do not explain why the larger cases disagree. No
+successful scale is selected or substituted into qualification.
+Increasing a scale can introduce overflow or new disagreements. A CPU/A100
+comparison at a different scale is still unknown, even when two CPU programs
+agree. The original A100 and CPU programs remain required at their approved scale.
+
+`scripts/investigate_part_ev_reciprocal_v2_core_scaling.py` repeats this bounded
+study on the **original recorded interpreter/Torch version**, using the failed
+run's authenticated frozen source. It evaluates the full 80-case bank at all
+seven fixed scales, checks bitwise identical forwards across those controls,
+and reports original-bound comparisons and nonfinite leaves. A six-case outer
+FP16 matrix trace (five failures plus one passing zero-state control) compares
+each captured product with FP64 accumulation of its already-rounded operands,
+then FP16 rounding. This is an arithmetic observation, not a new admissibility
+bound. The trace must observe actual half matrix operations and leave all final
+values and gradients exactly unchanged. Saved A100 scalar t_raw values and
+default-scale CPU replays are included for the trace cases.
+
+The sidecar writes only a new, at-most-eight-MiB JSON file. No alternative-scale
+tensor bank is retained or accepted as admission evidence. It always reports
+`authorizes_training=false`, `changes_admission=false`, `adopts_alternative=false`.
+No optimizer, classifier, JetClass data, new GPU job or environment change is
+involved. The original probe scale, raw benchmark and production precision stay
+unchanged. After synchronizing the script:
+
+```bash
+cd /home/ryreu/atlas/Fresh_check
+CUDA_VISIBLE_DEVICES="" /home/ryreu/miniconda3/envs/part_ev_screen_sporc/bin/python -B \
+  scripts/investigate_part_ev_reciprocal_v2_core_scaling.py \
+  --run "$PWD/checkpoints/part_ev_reciprocal_refinement_v2_sporc/reciprocal_v2_s101_geometry_mass_v1" \
+  --output "$PWD/diagnostics/reciprocal_v2_core_scaling_20261225_v1.json"
+```
+
+It uses two CPU threads and prints progress every ten cases. The 22 sidecar tests
+passed locally, including eight new scaling/trace checks and the fourteen replay
+checks. They verify exact agreement with the frozen role at the adopted scale,
+actual FP16 underflow observations without substitution, trace value/gradient
+parity, unchanged forwards/policy, explicit nonfinite failures and output guards.
+The actual local study function also completed all 80x7 controls and all six
+trace parity checks in about 113 seconds; its per-case JSON was about 1.67 MB.
+The original Torch2.5.1 execution and any A100 scale/accumulation investigation
+remain pending. No changed gate or successful production admission is claimed.

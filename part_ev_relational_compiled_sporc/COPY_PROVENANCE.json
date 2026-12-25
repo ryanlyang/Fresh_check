@@ -1,0 +1,119 @@
+{
+  "purpose": "Independent compiled two-A100 continuation workflow; original packages and campaigns unchanged",
+  "sources": {
+    "__init__.py": {
+      "source": "part_ev_relational_template_gh200/__init__.py",
+      "sha256": "0703a14a53984d88cf259de7ea76f392a4016f677675f11105b8d3285116d5d4"
+    },
+    "context.py": {
+      "source": "part_ev_relational_template_gh200/context.py",
+      "sha256": "c5a351676132fabf2b32e1c5cf88f229149aecaa515c7bf5ad849a78edd5dc1f"
+    },
+    "model.py": {
+      "source": "part_ev_relational_template_gh200/model.py",
+      "sha256": "4686c33beeb57f6420db58fe2ce1c6fcd3d6d5afd6c355689e8d0c5f48648680"
+    },
+    "precision.py": {
+      "source": "part_ev_relational_template_gh200/precision.py",
+      "sha256": "9fd7582af16ef2496a6521c955eb6125e9865d2c8655e9eab8b5cdbd4bccb7f3"
+    },
+    "shape_audit.py": {
+      "source": "part_ev_relational_template_gh200/shape_audit.py",
+      "sha256": "d9d254e36dd904dc5aeb3e613cc42ad30b162df6acaf667a74c2e4e761b77d9a"
+    },
+    "benchmark.py": {
+      "source": "part_ev_relational_template_gh200/benchmark.py",
+      "sha256": "9d5999cdc33dd1261d047515b16c5b164a45a782b39ff214197575587121cda1"
+    },
+    "verification.py": {
+      "source": "part_ev_relational_template_gh200/verification.py",
+      "sha256": "23de1a13f6839e03f5a82311244728acae53078c3feb03477231420a8a8b3fb6"
+    },
+    "evidence.py": {
+      "source": "part_ev_relational_template_gh200/evidence.py",
+      "sha256": "becf379e10de3dc8103c6b58d78240e0cb19f637a0370788d4ac7c2593162cfd",
+      "adaptation": "Compiled checks with same-node A100 authority and original SPORC joint host-memory bound"
+    },
+    "execution.py": {
+      "source": "part_ev_relational_template_gh200/execution.py",
+      "sha256": "af544e45c7b0b5252302998328e46c91a8559f57f3e8cc563033c6ac30345625"
+    },
+    "restart_policy.py": {
+      "source": "part_ev_relational_template_gh200/restart_policy.py",
+      "sha256": "4147117957667cc3b81d69d49e00aead9c8c093afe8da6763fa449f7f152e6e0"
+    },
+    "restart_packets.py": {
+      "source": "part_ev_relational_template_gh200/restart_packets.py",
+      "sha256": "f35b4cb3719bb42e3dde3473edb65e07aba44a61aaf9a54353b7432f20e11a70"
+    },
+    "restart_probe.py": {
+      "source": "part_ev_relational_template_gh200/restart_probe.py",
+      "sha256": "4f4dfa48da80e42271d2a84b6a3cab81e430c59873d0db07f388bbc61e4d200f"
+    },
+    "restart_evidence.py": {
+      "source": "part_ev_relational_template_gh200/restart_evidence.py",
+      "sha256": "c5985539782a155afc4b5ddf10b2c40428bea7d9a8ff3497f243067dcc13a59b"
+    },
+    "protocol.py": {
+      "sources": [
+        {
+          "source": "part_ev_relational_template_sporc/protocol.py",
+          "sha256": "6c8580f1a16edc90cf4dd5e310930c82ccf48b8c29fd0db69abf77bef7f4de1b"
+        },
+        {
+          "source": "part_ev_relational_template_gh200/protocol.py",
+          "sha256": "6cccda5eb916931d9c61ae1a049d993cb913d4bb13d7295f608322392eaadf58"
+        }
+      ],
+      "adaptation": "SPORC protocol with compiled runtime environment, source closure and persistent-cache storage checks; bounded continuation launch authority"
+    },
+    "runtime.py": {
+      "source": "part_ev_relational_template_gh200/runtime.py",
+      "sha256": "b06c18594e7127e9e5df81bcf7e71b959591f0a3f73d7450335fba88495d4b06"
+    },
+    "engine.py": {
+      "source": "part_ev_relational_template_sporc/engine.py",
+      "sha256": "cfd09cab321fb7344eedd46b96256c8a755192fb3fde66603919768838268426"
+    },
+    "submission.py": {
+      "source": "part_ev_relational_template_sporc/submission.py",
+      "sha256": "776c4fefd1f50f5df241beb88da7b1bf43a2160832a6dd40489e8aa345c2d2ab"
+    },
+    "restart.py": {
+      "source": "part_ev_relational_template_sporc/restart.py",
+      "sha256": "6570bb056432cd54c770e43b10ecccefc579351e3ff65c7679d57e9d50fed9cb"
+    },
+    "retention.py": {
+      "source": "part_ev_relational_template_sporc/retention.py",
+      "sha256": "19397f113d59e8e2939a725727482847de676b1bd173bbe3af857c3934d6ef07"
+    },
+    "population.py": {
+      "source": "part_ev_relational_template_sporc/population.py",
+      "sha256": "23feecf5f46d2e104c71c8fc48a2ee5a53d37c6a76ebdc9b91892c406ac2e5a3"
+    },
+    "memory_evidence.py": {
+      "source": "part_ev_relational_template_sporc/memory_evidence.py",
+      "sha256": "7e16ef3cc0c1fcbfc23cfe7b7d5c8c20a2874c930afe3ab32da2304f0dfe919a"
+    },
+    "status.py": {
+      "source": "part_ev_relational_template_sporc/status.py",
+      "sha256": "7b27e33d163d99126e2c99b9f760948524765f9f63846651ffd66e6e1c46de59"
+    },
+    "continuation.py": {
+      "source": "part_ev_relational_template_sporc/continuation.py",
+      "sha256": "462c694b2cec6189c3dfa0238ddf20303f91756db0cdafd8f21fc7e1372e2b6a"
+    }
+  },
+  "authored": [
+    "config.py",
+    "recovery.py",
+    "README.md"
+  ],
+  "adaptations": [
+    "Isolated family/schema/output/job/environment names",
+    "Pinned existing x86 compiler and same-node two-A100 execution",
+    "SPORC two-visible-generator rank-private checkpoint structure",
+    "Original numerical bounds and scientific computation preserved",
+    "960-hour actual-plus-reserved training cost cap and immutable shorter recovery receipts"
+  ]
+}

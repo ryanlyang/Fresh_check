@@ -126,6 +126,7 @@ def main(argv=None):
     out.relative_to(run.parents[2]/'diagnostics')
     if out.exists():raise FileExistsError('Use a new sidecar report; no report or campaign is overwritten')
     os.environ['CUDA_VISIBLE_DEVICES']=''
+    print('[core replay] Importing/authenticating frozen source; cold imports may take time.',file=sys.stderr,flush=True)
     torch,context,core,launch,spec,b,proofs,before=bind(run);torch.set_num_threads(2)
     banks=[p['checks']['active_amp']['force_bank'] for p in proofs]
     rows=analyze(core,banks,lambda rank,ref:context.source('packets').load(run/proofs[rank]['root'],ref),
