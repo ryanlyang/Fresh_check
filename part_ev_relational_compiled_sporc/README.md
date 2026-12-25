@@ -139,3 +139,9 @@ retain the original numerical tolerances, joint host-memory checks, full-capacit
 GPU memory, numerical-health checks, actual loaders/I/O and measured full-schedule
 projection. No existing queued job is submitted, cancelled or changed by the
 local implementation work.
+
+Recorded local verification (2026-12-25): **124 distinct tests passed** across
+the source/restart and updated controller/wrapper runs, using the existing
+Python 3.14.3 / PyTorch 2.12.1+cpu / Weaver-core 0.4.17 environment. This includes
+CPU FP16 emulation and AOT execution, not CUDA hardware admission. Reproduce with
+the five `tests/test_part_ev_relational_compiled_sporc*.py` test files.
