@@ -11,7 +11,8 @@ from pathlib import Path
 
 FAMILIES={'part_ev_scalar_vector_sporc':'Scalar/vector',
           'part_ev_particle_field_sporc':'Particle-field',
-          'part_ev_latent_forest_sporc':'Latent-forest'}
+          'part_ev_latent_forest_sporc':'Latent-forest',
+          'part_ev_sparse_code_sporc':'Sparse-code'}
 REFERENCE='part_ev_layerwise_ddp/layerwise_2g_20261029T162243Z'
 RECIPE={'global_batch_size':512,'total_steps':1000000,'steps_per_epoch':20000,
         'validation_events_per_epoch':1280000}

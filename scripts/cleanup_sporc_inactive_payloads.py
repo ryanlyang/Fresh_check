@@ -17,7 +17,7 @@ import shutil
 import stat
 import subprocess
 
-SCHEMA='sporc_inactive_payload_cleanup_v3'
+SCHEMA='sporc_inactive_payload_cleanup_v4'
 REPO=Path('/home/ryreu/atlas/Fresh_check')
 # Whole families deliberately remain protected, including the failed fixtures
 # required by diagnostics and all prospective sibling run names.
@@ -31,6 +31,9 @@ REQUIRED={
     'part_ev_sparse_code','part_ev_sparse_code_sporc',
     'part_ev_mixed_orthogonal','part_ev_mixed_orthogonal_sporc',
     'part_ev_reciprocal_refinement','part_ev_reciprocal_refinement_sporc',
+    # The v2 failures are still under investigation, even with no live job.
+    # Their raw core packets must not be retired by the older family sweep.
+    'part_ev_reciprocal_refinement_v2','part_ev_reciprocal_refinement_v2_sporc',
     'part_ev_layerwise_ddp','part_ev_rejection_eval',
 }
 PAYLOADS={'.pt','.pth','.npz','.npy','.ckpt','.safetensors','.onnx','.pkl','.pickle'}

@@ -46,6 +46,7 @@ def test_preview_reads_no_payloads_and_metadata_source_survive_apply(tmp_path,mo
 @pytest.mark.parametrize('family',[
     'part_ev_measurement_axial_sporc','part_ev_sparse_code_sporc',
     'part_ev_mixed_orthogonal_sporc','part_ev_reciprocal_refinement_sporc',
+    'part_ev_reciprocal_refinement_v2','part_ev_reciprocal_refinement_v2_sporc',
     'part_ev_layerwise_ddp','part_ev_rejection_eval','part_ev_relational_template_gh200'])
 def test_planned_and_reference_families_protected_even_without_live_jobs(tmp_path,family):
     repo,queue,files=fixture(tmp_path);queue['rows']=[]
@@ -250,7 +251,8 @@ def test_dependency_limit_aborts_once_without_reading_rest(tmp_path,monkeypatch)
     assert not any(p.endswith('zz_more.json') for p in plan['dependency_files'])
     assert all(p.exists() for p in files)
 
-@pytest.mark.parametrize('schema',['sporc_inactive_payload_cleanup_v1','sporc_inactive_payload_cleanup_v2'])
+@pytest.mark.parametrize('schema',['sporc_inactive_payload_cleanup_v1','sporc_inactive_payload_cleanup_v2',
+    'sporc_inactive_payload_cleanup_v3'])
 def test_older_preview_cannot_be_applied_by_corrected_helper(tmp_path,schema):
     repo,queue,files=fixture(tmp_path);current=C.preview(repo,queue);old=deepcopy(current)
     old['schema']=schema
@@ -351,4 +353,4 @@ def test_version_check_does_not_query_queues_or_require_remote_host(monkeypatch,
     def forbidden():raise AssertionError('Version must be read-only and not inspect remote state')
     monkeypatch.setattr(C,'cli_repo',forbidden)
     with pytest.raises(SystemExit) as result:C.main(['--version'])
-    assert result.value.code==0 and capsys.readouterr().out.strip()=='sporc_inactive_payload_cleanup_v3'
+    assert result.value.code==0 and capsys.readouterr().out.strip()=='sporc_inactive_payload_cleanup_v4'

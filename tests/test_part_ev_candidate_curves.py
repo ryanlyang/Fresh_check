@@ -21,7 +21,12 @@ def data(tmp_path):
     run=reference/'runs'/task['run_id']/'seed_101'
     for i,a in enumerate((.80,.81,.82),1):write(run/f'validation/check_{i:02d}.json',dict(check=i,step=20000*i,events=1280000,accuracy=a),seal=False)
     candidates=[]
-    for (family,label),job,values in zip(V.FAMILIES.items(),('22231778','22231987','22232013'),((.801,.812),(.795,),(.803,.811))):
+    for family,job,values in (
+        ('part_ev_scalar_vector_sporc','22231778',(.801,.812)),
+        ('part_ev_particle_field_sporc','22231987',(.795,)),
+        ('part_ev_latent_forest_sporc','22232013',(.803,.811)),
+        ('part_ev_sparse_code_sporc','22257027',(.802,)),
+    ):
         campaign=base/family/('fixture_'+job)
         write(campaign/'production_submissions.json',[dict(phase='train',status='recorded',job=job)],seal=False)
         task=dict(architecture='candidate',run_id='RUN_'+job,seed=101,recipe='ranger_full_v1')
@@ -48,6 +53,8 @@ def test_same_check_deltas_common_cutoff_and_read_only_json_only(data,monkeypatc
         patch.setattr(Path,'read_bytes',metadata_only)
         report=V.report(base,[r[0] for r in candidates],reference)
     assert '+0.1000' in report and '-0.5000' in report
+    assert 'Sparse-code: job 22257027, 1/50 committed checks' in report
+    assert 'Sparse-code: 80.2000% (+0.2000 pp)' in report
     assert 'common completed check 1' in report and 'Scalar/vector: 80.1000%' in report
     assert '\n    3 ' not in report and 'not a full dataset epoch' in report
     assert files=={p:p.read_bytes() for p in base.rglob('*') if p.is_file()}
