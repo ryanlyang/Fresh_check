@@ -7,6 +7,10 @@ SyncBatchNorm adaptation. It does not alter the queued four-A100 diagnostic
 correctness, memory and runtime admission remain pending until its own benchmark
 passes. Earlier GH200 measurements are not A100 admission evidence.
 
+For the early timeout of job 22261944, see the separate
+[non-admitting prefix diagnostic](PREFIX_DIAGNOSTIC.md). It observes the original
+archived pre-compiler checks without modifying or admitting the failed campaign.
+
 ## Frozen experiment and cost authority
 
 The full State-EV addition remains 2,358,233 parameters / 309 parameter tensors,
