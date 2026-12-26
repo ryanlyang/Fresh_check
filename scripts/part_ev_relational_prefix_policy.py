@@ -25,15 +25,31 @@ DECLARATION=dict(schema=SCHEMA,authorizes_training=False,production_submission=F
 
 
 def declaration(stage='prefix'):
-    require(stage in ('prefix','compiler'),'Unknown diagnostic stage')
+    require(stage in ('prefix','compiler','partitioner'),'Unknown diagnostic stage')
     if stage=='prefix':return dict(DECLARATION)
-    return dict(DECLARATION,schema='relational_compiled_sporc_compiler_diagnostic_v1',
+    row=dict(DECLARATION,schema='relational_compiled_sporc_compiler_diagnostic_v1',
         scope='startup_exact_prefix_compiler_qualification_and_full_capacity_profile',
         diagnostic_bytes=2**30,compiler_cache_bytes=512*2**20,
         compiler='original_archived_backend_and_options_with_per_case_observation',
         compiler_cases='original_sweeps_full_model_FP32_AMP_and_DDP_all_309_gradients',
         full_capacity='original_global512_local256_length128_ten_warmup_one_profile_attempt',
         evidence='diagnostic_stage_location_and_correctness_only_no_admission_or_runtime_projection')
+    if stage=='partitioner':
+        row.update(schema='relational_compiled_sporc_partitioner_diagnostic_v1',
+            compiler='archived_inductor_with_scoped_upstream_duplicate_heap_guard',
+            partitioner=partitioner_policy().POLICY)
+    return row
+
+
+def files(stage='prefix'):
+    require(stage in ('prefix','compiler','partitioner'),'Unknown diagnostic stage')
+    return FILES+(('part_ev_relational_partitioner_fix.py',) if stage=='partitioner' else ())
+
+
+def partitioner_policy():
+    import importlib.util
+    spec=importlib.util.spec_from_file_location('_rel_partitioner_fix',Path(__file__).with_name('part_ev_relational_partitioner_fix.py'))
+    module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module);return module
 
 
 def require(value,message):
@@ -133,10 +149,11 @@ def validate_bundle(output,identity):
     require(row['schema']==decl['schema'] and row['declaration']==decl
         and row['authority']==identity['authority'] and row['output']==str(output)
         and row['authorizes_training'] is False and row['production_submission'] is False,'Diagnostic request changed')
-    for name in (*FILES,'worker.sh'):
+    names=files(row.get('diagnostic_stage','prefix'))
+    for name in (*names,'worker.sh'):
         path=output/name
         require(not path.is_symlink() and sha(path)==row['sources_sha256'][name],'Diagnostic source changed: '+name)
-    require(set(row['sources_sha256'])==set(FILES)|{'worker.sh'},'Diagnostic source closure changed')
+    require(set(row['sources_sha256'])==set(names)|{'worker.sh'},'Diagnostic source closure changed')
     return row
 
 
@@ -247,8 +264,11 @@ def observe_backend(trace,session):
     def backend(graph,inputs):
         index=len(session.execution.graphs)+1
         with trace.stage('compiler.backend_build.'+str(index)):
-            trace.record('graph','compiler.backend_build.'+str(index),
-                nodes=len(list(graph.graph.nodes)),code_sha256=hashlib.sha256(graph.code.encode()).hexdigest())
+            identity=dict(nodes=len(list(graph.graph.nodes)),code_sha256=hashlib.sha256(graph.code.encode()).hexdigest())
+            trace.record('graph','compiler.backend_build.'+str(index),**identity)
+            if index==1 and 'partitioner' in trace.decl:
+                require(identity==trace.decl['partitioner']['first_backend_graph'],
+                    'First backend graph differs from the original failed diagnostic')
             return original(graph,inputs)
     session.execution.audited_backend=backend
     try:yield

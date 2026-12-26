@@ -154,7 +154,7 @@ def test_compiler_mode_plan_remains_read_only_and_help_is_stdlib(tmp_path,monkey
     assert S.main(['--mode','plan','--stage','compiler','--campaign',str(root),'--output',str(output)])==0
     assert not output.exists() and 'evrel_compile_diag' in capsys.readouterr().out
     r=subprocess.run([sys.executable,'-B','-S',str(ROOT/'scripts/submit_part_ev_relational_prefix.py'),'--help'],capture_output=True,text=True)
-    assert r.returncode==0 and '--stage {prefix,compiler}' in r.stdout
+    assert r.returncode==0 and '--stage {prefix,compiler,partitioner}' in r.stdout
 
 
 @pytest.mark.parametrize('error',[FileNotFoundError,PermissionError])

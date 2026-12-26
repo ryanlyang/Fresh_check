@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Plan/submit one non-admitting 30-minute two-A100 prefix/compiler diagnostic."""
+"""Plan/submit one non-admitting 30-minute two-A100 diagnostic."""
 import argparse
 import importlib.util
 import json
@@ -25,7 +25,8 @@ P=policy()
 
 def request(output,launch,stage='prefix'):
     P.declaration(stage)
-    return ['sbatch','--parsable','--job-name='+('evrel_prefix_diag' if stage=='prefix' else 'evrel_compile_diag'),'--partition=tier3',
+    names=dict(prefix='evrel_prefix_diag',compiler='evrel_compile_diag',partitioner='evrel_partition_diag')
+    return ['sbatch','--parsable','--job-name='+names[stage],'--partition=tier3',
         '--account='+launch['account'],'--nodes=1','--ntasks=1','--gres=gpu:a100:2',
         '--cpus-per-task=8','--mem=128G','--time=30','--signal=B:TERM@60','--no-requeue','--export=ALL',
         '--output='+str(output/'prefix_%j.out'),'--error='+str(output/'prefix_%j.err'),str(output/'worker.sh')]
@@ -64,13 +65,14 @@ def worker_text(output,identity):
 def freeze(output,identity,stage='prefix'):
     decl=P.declaration(stage)
     output.mkdir(parents=True,exist_ok=False)
-    for name in P.FILES:shutil.copyfile(ROOT/'scripts'/name,output/name)
+    names=P.files(stage)
+    for name in names:shutil.copyfile(ROOT/'scripts'/name,output/name)
     (output/'worker.sh').write_text(worker_text(output,identity),encoding='utf-8',newline='\n')
     row=P.hashed(dict(schema=decl['schema'],diagnostic_stage=stage,declaration=decl,output=str(output),
         authority=identity['authority'],authorizes_training=False,production_submission=False,
-        sources_sha256={n:P.sha(output/n) for n in (*P.FILES,'worker.sh')},request=request(output,identity['launch'],stage)))
+        sources_sha256={n:P.sha(output/n) for n in (*names,'worker.sh')},request=request(output,identity['launch'],stage)))
     P.write(output/'request.json',row)
-    (output/'diagnostic.sha256').write_text(''.join(P.sha(output/n)+'  '+n+'\n' for n in (*P.FILES,'worker.sh','request.json')),encoding='utf-8',newline='\n')
+    (output/'diagnostic.sha256').write_text(''.join(P.sha(output/n)+'  '+n+'\n' for n in (*names,'worker.sh','request.json')),encoding='utf-8',newline='\n')
     P.validate_bundle(output,identity);return row
 
 
@@ -91,7 +93,7 @@ def submit(output,identity,env,stage='prefix'):
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--mode',choices=('plan','submit'),default='plan')
-    parser.add_argument('--stage',choices=('prefix','compiler'),default='prefix')
+    parser.add_argument('--stage',choices=('prefix','compiler','partitioner'),default='prefix')
     parser.add_argument('--campaign',required=True,type=Path);parser.add_argument('--output',required=True,type=Path)
     args=parser.parse_args(argv);decl=P.declaration(args.stage);identity=P.authenticate(args.campaign);output=P.canonical(args.output,exists=False)
     P.require(output.is_relative_to((ROOT/'diagnostics').resolve()) and output!=ROOT/'diagnostics','Owned fresh diagnostic output required')
@@ -105,7 +107,7 @@ def main(argv=None):
     P.require(shutil.disk_usage(ROOT).free>=decl['reserve_bytes']+decl['diagnostic_bytes'],'Diagnostic storage/reserve insufficient')
     # Relevant new helpers must be committed before freezing; old archived code
     # remains byte-identical and is neither copied nor rewritten.
-    for name in P.FILES:
+    for name in P.files(args.stage):
         subprocess.check_output(['git','-C',str(ROOT),'ls-files','--error-unmatch','--','scripts/'+name],text=True)
         status=subprocess.check_output(['git','-C',str(ROOT),'status','--porcelain','--untracked-files=all','--','scripts/'+name],text=True)
         P.require(not status.strip(),'Commit/push/pull diagnostic helper before submission: '+name)
@@ -116,8 +118,14 @@ sys.path.insert(0,sys.argv[1])
 from part_ev_relational_compiled_sporc import protocol as P
 P.load(Path(sys.argv[2]),worker=True)
 print("Archived source/environment/preparation metadata verified; no event payloads read")
+if sys.argv[3]=='partitioner':
+    import importlib.util,json
+    spec=importlib.util.spec_from_file_location('_rel_partition_preflight',sys.argv[4])
+    module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+    print(json.dumps(module.attest(),sort_keys=True))
 '''
-    print(subprocess.check_output([identity['launch']['python'],'-B','-c',probe,identity['source'],identity['campaign']],env=env,text=True,timeout=300),flush=True)
+    print(subprocess.check_output([identity['launch']['python'],'-B','-c',probe,identity['source'],identity['campaign'],
+        args.stage,str(ROOT/'scripts/part_ev_relational_partitioner_fix.py')],env=env,text=True,timeout=300),flush=True)
     # The old submission preflight checks partition/account/QoS and test-only
     # feasibility of this exact fresh diagnostic request. Freeze precedes it so
     # the submitted script and manifest already exist for scheduler validation.

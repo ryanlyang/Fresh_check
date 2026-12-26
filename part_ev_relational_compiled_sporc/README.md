@@ -12,6 +12,9 @@ For the early timeout of job 22261944, see the separate
 archived pre-compiler checks without modifying or admitting the failed campaign.
 After prefix job 22262957 passed on both ranks, the next probe is the
 [compiler qualification diagnostic](COMPILER_DIAGNOSTIC.md).
+After compiler job 22265790 stalled in the partitioner and crashed, the separate
+[duplicate-heap diagnostic](PARTITIONER_DIAGNOSTIC.md) tests the narrowly scoped
+upstream guard without changing installed environments or admitting production.
 
 ## Frozen experiment and cost authority
 

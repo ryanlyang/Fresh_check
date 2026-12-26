@@ -212,7 +212,8 @@ def test_plan_is_read_only_and_never_requires_existing_benchmark_json(tmp_path,m
 
 
 @pytest.mark.parametrize('stage,fault',[('prefix',v) for v in (None,'load','prefix')]+[
-    ('compiler',v) for v in (None,'load','prefix','compiler','profile')])
+    (s,v) for s in ('compiler','partitioner') for v in (None,'load','prefix','compiler','profile')]+[
+    ('partitioner','guard')])
 def test_worker_records_startup_and_local_failures_without_running_later_benchmark(tmp_path,monkeypatch,stage,fault):
     from part_ev_relational_compiled_sporc import context,protocol,execution,benchmark
     from part_ev_relational_template import diagnostics
@@ -261,11 +262,20 @@ def test_worker_records_startup_and_local_failures_without_running_later_benchma
         if fault=='profile':raise ValueError('labelled profile failure')
         return dict(passed=True,fixture='CPU controller scaffolding')
     monkeypatch.setattr(P,'compiler',compiler);monkeypatch.setattr(P,'full_profile',profile)
+    guard_record=dict(restored=False,installed_source_unchanged=True,fixture='CPU controller scaffolding')
+    @contextmanager
+    def guard():
+        seen.append('guard_enter')
+        if fault=='guard':raise ValueError('labelled partitioner preflight failure')
+        try:yield guard_record
+        finally:guard_record['restored']=True;seen.append('guard_exit')
+    guard_policy=P.partitioner_policy().POLICY
+    monkeypatch.setattr(P,'partitioner_policy',lambda:SimpleNamespace(overlay=guard,POLICY=guard_policy))
     argv=['--campaign',str(root),'--output',str(output)]
     if fault:
         with pytest.raises(ValueError,match='labelled'):worker.main(argv)
         row=P.checked(output/'rank_0_failure.json')
-        assert row['diagnostic_prefix_complete'] is (fault in ('compiler','profile'))
+        assert row['diagnostic_prefix_complete'] is (fault in ('guard','compiler','profile'))
         assert row['authorizes_training'] is False
         if fault=='profile':
             assert row['compiler_qualification_complete'] and not row['compiled_profile_complete']
@@ -276,8 +286,14 @@ def test_worker_records_startup_and_local_failures_without_running_later_benchma
         assert row['diagnostic_prefix_complete'] and row['authorizes_training'] is row['production_submission'] is False
         assert seen.index('archived_load')<seen.index('cuda_setup_fixture')<seen.index('exact_prefix')
         assert 'original_sampler' in seen and 'sampler_stop' in seen
-        assert ('compiler' in seen)==(stage=='compiler') and ('profile' in seen)==(stage=='compiler')
-        assert row['diagnostic_compiler_complete'] is (True if stage=='compiler' else None)
+        assert ('compiler' in seen)==(stage!='prefix') and ('profile' in seen)==(stage!='prefix')
+        assert row['diagnostic_compiler_complete'] is (True if stage!='prefix' else None)
+    if stage=='partitioner' and fault not in ('load','prefix','guard'):
+        overlay=P.checked(output/'rank_0_partitioner_overlay.json')
+        assert overlay['proof']['restored'] and overlay['proof']['installed_source_unchanged']
+        assert overlay['authorizes_training'] is overlay['production_submission'] is False
+        assert seen.index('exact_prefix')<seen.index('guard_enter')<seen.index('compiler')<seen.index('guard_exit')
+        assert seen.index('guard_exit')<seen.index('sampler_stop')
     assert seen[0]=='watchdog'
     assert not (root/'benchmark.json').exists() and not (output/'benchmark.json').exists()
     assert archive_before=={p.relative_to(root).as_posix():P.sha(p) for p in root.rglob('*') if p.is_file()}
