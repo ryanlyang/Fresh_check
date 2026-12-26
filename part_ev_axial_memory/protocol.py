@@ -12,7 +12,7 @@ from . import policy as K
 
 PACKAGE='part_ev_axial_memory'
 FILES={PACKAGE+'/'+n for n in ('__init__.py','policy.py','model.py','runtime.py',
-    'protocol.py','proofs.py','precision.py','measure.py','worker.py','coordinator.py','evidence.py','cli.py','README.md')}
+    'protocol.py','proofs.py','precision.py','measure.py','oom.py','worker.py','coordinator.py','evidence.py','cli.py','README.md')}
 FILES|={'scripts/submit_part_ev_axial_memory.py','scripts/run_part_ev_axial_memory.py',
     'sbatch/submit_part_ev_axial_memory.sh','sbatch/run_part_ev_axial_memory.sh'}
 

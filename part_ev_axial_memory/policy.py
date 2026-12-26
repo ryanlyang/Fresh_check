@@ -2,12 +2,13 @@
 import hashlib
 import json
 
-SCHEMA='axial_memory_recomputation_diagnostic_v1'
+SCHEMA='axial_memory_recomputation_diagnostic_v2'
+OOM_EVIDENCE_POLICY='typed_local_cuda_oom_before_collective_conversion_v1'
 MODES={'tile_all':(True,)*8,'half':(True,False)*4,
        'last_two':(False,)*6+(True,)*2,'eager':(False,)*8}
 REFERENCE='nested'
 RESOURCES=dict(gpus=2,cpus=8,memory_gib=128,threads=2,minutes=120,partition='tier3')
-POLICY=dict(schema=SCHEMA,authorizes_training=False,full_trainings=0,resources=RESOURCES,
+POLICY=dict(schema=SCHEMA,oom_evidence_policy=OOM_EVIDENCE_POLICY,authorizes_training=False,full_trainings=0,resources=RESOURCES,
     modes={k:list(v) for k,v in MODES.items()},health='legacy',outer_checkpoints=False,
     query_chunk=32,global_batch=512,local_batch=256,shapes=[128,64],
     warmup=10,steps=40,windows=[20,20],repeated_order='forward_then_reverse',

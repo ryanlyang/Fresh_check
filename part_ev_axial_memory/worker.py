@@ -4,7 +4,7 @@ import os
 import sys
 import time
 import torch
-from . import policy as K,protocol as P,measure as M,proofs as V
+from . import policy as K,protocol as P,measure as M,proofs as V,oom as O
 from .runtime import ExecutionContext
 
 def command(output,python,phase,mode,repeat=None):
@@ -35,6 +35,10 @@ def run(output,phase,mode,repeat=None):
     header=dict(schema=K.SCHEMA,phase=phase,phase_id=identifier,mode=mode,repeat=repeat,job=intent['job'],
         request_sha256=req['content_hash'],source_sha256=req['source_sha256'],rank=rank,world_size=2,gpu=gpu,peers=peers,backend=backend,authorizes_training=False)
     directory=output/'results/phases'/identifier
+    # Only this ExecutionContext's disposable runtime is guarded. Preserve the
+    # original successful all_call and do not patch shared production globals.
+    R.all_call=O.guarded_all_call(R.all_call,lambda error:O.terminate(error,
+        directory=directory,header=header,device=device,origin='before_distributed_error_conversion'))
     try:
         R.root_call(lambda:P.write(directory/'started.json',P.sealed(dict(header,status='phase_started'))),rank,world)
         if phase=='timing':
@@ -70,10 +74,7 @@ def run(output,phase,mode,repeat=None):
         R.root_call(lambda:P.write(directory/'result.json',P.sealed(result)),rank,world)
         raise SystemExit(42)
     except torch.cuda.OutOfMemoryError as error:
-        P.write(directory/f'error_rank{rank}.json',P.sealed(dict(header,status='cuda_oom',error=str(error)[:2000],peaks=M.peaks(device))))
-        # An OOM rank must exit promptly instead of entering collectives with
-        # a peer that may be blocked in SyncBN/backward. torchrun stops peers.
-        os._exit(42)
+        O.terminate(error,directory=directory,header=header,device=device,origin='direct_worker_exception')
     except BaseException as error:
         if not isinstance(error,SystemExit):P.write(directory/f'error_rank{rank}.json',P.sealed(dict(header,status='error',error_type=type(error).__name__,error=type(error).__name__+': '+str(error)[:2000])))
         raise

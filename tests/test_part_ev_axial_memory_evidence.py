@@ -31,7 +31,9 @@ def publish(root,mode,repeat,*,status='complete',rate=1.,ooms=1):
     if status=='complete':row['timings']=[[timing(r,mode,n,rate) for n in K.POLICY['shapes']] for r in (0,1)]
     elif status=='memory_limit':row['memory']=[dict(allocated=35*2**30,reserved=37*2**30,ooms=0)]*2
     else:
-        row['peaks']=dict(allocated=35*2**30,reserved=35*2**30,ooms=ooms)
+        row.update(peaks=dict(allocated=35*2**30,reserved=35*2**30,allocation_retries=1,ooms=ooms),
+            oom_evidence_policy=K.OOM_EVIDENCE_POLICY,error_type='torch.cuda.OutOfMemoryError',
+            origin='before_distributed_error_conversion',local_device_index=0)
         P.write(d/'error_rank0.json',P.sealed(row));return item
     P.write(d/'result.json',P.sealed(row));return item
 
@@ -122,7 +124,7 @@ def test_result_metadata_is_also_inside_the_total_persistent_cap(tmp_path,monkey
     with pytest.raises(ValueError,match='raw budget'):P.write(tmp_path/'results/large.json',P.sealed({'value':'x'*100}))
     assert not (tmp_path/'results/large.json').exists()
 
-@pytest.mark.parametrize('oom,qualification_passed',[(False,True),(True,True),(False,False)])
+@pytest.mark.parametrize('oom,qualification_passed',[(False,True),(True,True),('cuda_oom',True),('both_exclusions',True),(False,False)])
 def test_coordinator_only_qualifies_fixed_selected_target_and_never_falls_back(tmp_path,monkeypatch,oom,qualification_passed):
     import json
     import signal
@@ -146,7 +148,14 @@ def test_coordinator_only_qualifies_fixed_selected_target_and_never_falls_back(t
         P.write(d/'started.json',P.sealed(dict(common,status='phase_started')))
         result=dict(common,status='complete')
         if kind=='timing':
-            if oom and mode=='eager':result.update(status='memory_limit',memory=[dict(allocated=35*2**30,reserved=37*2**30,ooms=0)]*2)
+            if oom=='both_exclusions' and mode=='last_two' or oom is True and mode=='eager':
+                result.update(status='memory_limit',memory=[dict(allocated=35*2**30,reserved=37*2**30,ooms=0)]*2)
+            elif oom and mode=='eager':
+                result.update(status='cuda_oom',error_type='torch.cuda.OutOfMemoryError',
+                    oom_evidence_policy=K.OOM_EVIDENCE_POLICY,origin='before_distributed_error_conversion',local_device_index=0,
+                    peaks=dict(allocated=38*2**30,reserved=39*2**30,allocation_retries=2,ooms=1))
+                P.write(d/'error_rank0.json',P.sealed(result))
+                return dict(returncode=1,timeout=False,seconds=1.)
             else:result['timings']=[[timing(r,mode,n,2-.1*list(K.MODES).index(mode)) for n in K.POLICY['shapes']] for r in (0,1)]
         elif kind=='qualification':result['cases']=[[{'checks':{'passed':qualification_passed}}]]*2
         P.write(d/'result.json',P.sealed(result))
@@ -157,11 +166,14 @@ def test_coordinator_only_qualifies_fixed_selected_target_and_never_falls_back(t
     if qualification_passed:C.run_owned(tmp_path)
     else:
         with pytest.raises(ValueError,match='no fallback'):C.run_owned(tmp_path)
-    selected='last_two' if oom else 'eager'
+    selected='half' if oom=='both_exclusions' else 'last_two' if oom else 'eager'
     tail=[(kind,mode) for kind,mode,_ in calls if kind!='timing']
     assert tail==[(kind,selected) for kind in (('math','qualification','continuation') if qualification_passed else ('math','qualification'))]
     assert signal.getsignal(signal.SIGTERM)==handler
     if oom:assert len([row for row in calls if row[1]=='eager'])==1
+    if oom=='both_exclusions':
+        assert len([row for row in calls if row[1]=='last_two'])==1
+        assert [(r,m) for kind,m,r in calls if kind=='timing' and r==1]==[(1,'half'),(1,'tile_all')]
     if not qualification_passed:assert not (tmp_path/'results/report.json').exists()
 
 @pytest.mark.parametrize('error_type,error,allowed',[('DistBackendError','Connection closed by remote peer',True),('ValueError','invalid gradients',False)])

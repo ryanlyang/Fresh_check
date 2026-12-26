@@ -1,7 +1,7 @@
 """Reconstruct fixed coverage, memory exclusions, selection and raw proofs."""
 import math
 from pathlib import Path
-from . import policy as K,protocol as P
+from . import policy as K,protocol as P,oom as O
 
 def header(row,item,req,base,job):
     if (row.get('schema')!=K.SCHEMA or row.get('request_sha256')!=req['content_hash']
@@ -43,7 +43,12 @@ def phase_result(output,item,req,base,job):
             row=P.checked(path);header(row,item,req,base,job)
             if row['rank']!=rank:raise ValueError('Error rank mismatch')
             errors.append(row)
-    oom=[r for r in errors if r.get('status')=='cuda_oom' and r.get('peaks',{}).get('ooms',0)>0]
+    oom=[]
+    for row in errors:
+        if row.get('status')=='cuda_oom':
+            try:oom.append(O.validate_record(row))
+            except (ValueError,KeyError,TypeError) as error:
+                raise ValueError('Unexplained failed/incomplete child: '+identifier+' invalid OOM evidence: '+str(error)) from error
     def collateral(row):
         text=row.get('error','').lower()
         return row.get('error_type') in ('DistBackendError','RuntimeError') and any(s in text for s in ('connection closed by peer','connection closed by remote peer','ncclremoteerror','remote process exited','communicator was aborted'))

@@ -1,5 +1,38 @@
 # Axial GPU-memory versus recomputation diagnostic
 
+## Scoped v2 OOM correction, December 26
+
+Job **22263275**, frozen as `axial_recompute_memory_a100_20261225_v1`,
+completed the first `tile_all` and `half` timing passes. `last_two` was correctly
+excluded at 38.42 GiB reserved (97.2% of the actual 39.52-GiB device), above the
+unchanged 90% gate. `eager` genuinely ran out of memory on both A100s during
+forward warmup. The shared distributed `all_call` converted its typed CUDA OOM
+into `RuntimeError` text before the diagnostic's OOM handler could see it.
+Without typed raw evidence/allocator counters the verifier stopped correctly.
+Reverse-order repetitions and the selected numerical/restart proofs never ran.
+That v1 run remains failed; its partial timings do not qualify a winner.
+
+Version 2 adds a **diagnostic-local action guard** around the isolated runtime's
+original `all_call`. On a typed `torch.cuda.OutOfMemoryError`, it records local
+rank/device, unchanged source/job/phase identity, allocator peaks, retries and a
+positive allocator OOM counter, then exits that rank with code 42 before error
+conversion or another collective. `torchrun` retires its peers and the parent
+waits before launching another schedule. Direct OOMs outside `all_call` use the
+same recorder. The shared distributed/training source is not patched.
+
+CPU review requires this versioned typed provenance and valid raw counters;
+generic OOM text, host `MemoryError`, invalid/missing counters, failed writes,
+unrelated peer errors and timeouts without actual OOM evidence remain failures.
+An OOM during selected math/qualification/continuation is fatal; it does not
+select a fallback. Successful calls retain the original action and single
+gather, with no extra collective, RNG draw, optimizer step or objective.
+
+Use a **fresh v2 directory** in the commands below. All four schedules, shapes,
+order/repetitions, health/numerical/restart rules, memory threshold, source/raw
+storage caps and 120-minute two-A100 request remain unchanged. The extra small
+OOM JSON records remain inside the same metadata/raw budget. This change neither
+adopts an execution for production nor authorizes production or extra controls.
+
 Authorized on December 25, 2026 after review of diagnostic **22258542**. That
 review passed all checks: tile-only execution took about 1.873 s/attempt with
 original health checks, using 10.583 GiB allocated / 13.342 GiB reserved at full
@@ -102,7 +135,7 @@ After synchronizing committed files:
 ```bash
 cd /home/ryreu/atlas/Fresh_check
 AXIAL_BASE="$PWD/checkpoints/part_ev_measurement_axial_sporc/axial_s101_mass_v1"
-AXIAL_MEM="$PWD/diagnostics/axial_recompute_memory_a100_20261225_v1"
+AXIAL_MEM="$PWD/diagnostics/axial_recompute_memory_a100_20261226_v2"
 
 bash sbatch/submit_part_ev_axial_memory.sh --mode plan --base-run "$AXIAL_BASE" --output "$AXIAL_MEM"
 bash sbatch/submit_part_ev_axial_memory.sh --mode prepare --reviewed --base-run "$AXIAL_BASE" --output "$AXIAL_MEM"
@@ -124,7 +157,7 @@ No job was submitted during implementation. Actual A100 eager/partial-checkpoint
 memory, throughput, OOM isolation and launch behavior remain remote-only checks.
 No expected numerical speedup or classification gain is invented.
 
-## Verification and storage evidence
+## Original v1 verification and storage evidence
 
 **47 distinct local tests passed** under Python 3.14.3 / Torch 2.12.1+cpu.
 The full initial suite passed 41 tests in 168.47 seconds. After adding workflow,
@@ -167,3 +200,40 @@ delete successful proof states after reporting. Actual A100 memory headroom,
 AMP comparisons, NCCL peer retirement after OOM, native long-loader recovery,
 live account/QoS/storage and full-run feasibility remain unmeasured here. The
 original candidate's data, recipe, numerical limits and campaigns are unchanged.
+
+## Actual v2 verification
+
+**79 distinct tests passed** locally on Python 3.14.3 / Torch 2.12.1+cpu. The
+complete five-file suite passed 78 tests in 190.38 seconds, with two warnings;
+one added actual axial/Ranger success-path comparison passed in 11.96 seconds.
+It compared the guarded and original step exactly, including loss/step results,
+all gradients/model buffers, optimizer/scaler and rank RNG state.
+
+```text
+.venv\Scripts\python.exe -B -m pytest tests/test_part_ev_axial_memory_oom.py tests/test_part_ev_axial_memory_evidence.py tests/test_part_ev_axial_memory_protocol.py tests/test_part_ev_axial_memory_model.py tests/test_part_ev_axial_memory_continuation.py -q --disable-warnings
+```
+
+The added regression coverage reproduces native exception-type erasure; proves
+the handler intercepts before conversion and persists counters before exit;
+rejects text-only OOM claims, host/ordinary failures, missing/invalid counters,
+device mismatches, failed writes and returning handlers; exercises one-rank and
+two-rank typed failure/peer retirement with actual CPU Gloo processes; and checks
+that another fresh child runs afterward. Counter/exception fixtures in those
+failure tests are synthetic, not measurements of GPU memory.
+
+Coordinator tests reproduce the observed two exclusions (`last_two` over the
+memory gate and `eager` with typed OOM), then require both surviving reverse-order
+passes and selected-only proofs. OOMs in selected math, numerical qualification
+or continuation remain fatal with no fallback. Existing numerical/gradient,
+complete Ranger/RNG/private-stream restore, cold additive archive/source closure,
+submission safety, bounded storage and Linux wrapper checks also pass. All 15
+allowlisted Python source files parse under the Python 3.10 grammar.
+
+An initial local standalone `torchrun` failure test could not rendezvous because
+this Windows CPU PyTorch build lacks its requested libuv TCP store. The actual
+two-rank tests use supported FileStore/Gloo instead; no installed environment or
+RC launcher was changed. Actual A100 allocator counter capture, standalone
+`torchrun`/NCCL peer retirement, timing/memory eligibility, AMP and selected proof
+results still require the fresh remote v2 run. No jobs were submitted locally,
+no previous snapshot/campaign/test events were changed or opened, and no
+production admission or speedup is claimed.
