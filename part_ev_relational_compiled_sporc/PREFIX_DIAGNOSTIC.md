@@ -1,5 +1,12 @@
 # Locate the early benchmark timeout
 
+**2026-12-26 update:** reported results from job **22262957** show all seven
+checks passing on both ranks, with the independent prefix taking approximately
+96.5 seconds. This does not localize the original timeout, but directs the next
+probe toward compiler qualification and full-capacity compilation. See the
+[separate compiler-stage diagnostic](COMPILER_DIAGNOSTIC.md); the completed
+prefix archive remains unchanged.
+
 Job **22261944** reached its 330-minute allocation limit on 2026-12-25. The
 subsequent summary correctly refused admission because `benchmark.json` was
 missing. The supplied log shows deprecation warnings and a Slurm termination;

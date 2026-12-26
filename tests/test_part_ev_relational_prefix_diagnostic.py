@@ -211,13 +211,14 @@ def test_plan_is_read_only_and_never_requires_existing_benchmark_json(tmp_path,m
     assert not output.exists() and '"authorizes_training": false' in capsys.readouterr().out
 
 
-@pytest.mark.parametrize('fault',[None,'load','prefix'])
-def test_worker_records_startup_and_local_failures_without_running_later_benchmark(tmp_path,monkeypatch,fault):
-    from part_ev_relational_compiled_sporc import context,protocol,execution
+@pytest.mark.parametrize('stage,fault',[('prefix',v) for v in (None,'load','prefix')]+[
+    ('compiler',v) for v in (None,'load','prefix','compiler','profile')])
+def test_worker_records_startup_and_local_failures_without_running_later_benchmark(tmp_path,monkeypatch,stage,fault):
+    from part_ev_relational_compiled_sporc import context,protocol,execution,benchmark
     from part_ev_relational_template import diagnostics
     import time
     worker=local('diagnose_part_ev_relational_prefix')
-    root,identity=fixture(tmp_path);output=tmp_path/'diagnostic';S.freeze(output,identity)
+    root,identity=fixture(tmp_path);output=tmp_path/'diagnostic';S.freeze(output,identity,stage)
     archive_before={p.relative_to(root).as_posix():P.sha(p) for p in root.rglob('*') if p.is_file()}
     seen=[]
     monkeypatch.setattr(worker,'policy',lambda:P)
@@ -251,17 +252,32 @@ def test_worker_records_startup_and_local_failures_without_running_later_benchma
         if fault=='prefix':raise ValueError('labelled prefix failure')
         return {'fixture':'no actual GPU checks in this controller test'}
     monkeypatch.setattr(P,'independent',prefix)
+    def compiler(*a,**kw):
+        seen.append('compiler')
+        if fault=='compiler':raise ValueError('labelled compiler failure')
+        return dict(passed=True,fixture='CPU controller scaffolding')
+    def profile(*a,**kw):
+        seen.append('profile')
+        if fault=='profile':raise ValueError('labelled profile failure')
+        return dict(passed=True,fixture='CPU controller scaffolding')
+    monkeypatch.setattr(P,'compiler',compiler);monkeypatch.setattr(P,'full_profile',profile)
     argv=['--campaign',str(root),'--output',str(output)]
     if fault:
         with pytest.raises(ValueError,match='labelled'):worker.main(argv)
         row=P.checked(output/'rank_0_failure.json')
-        assert row['diagnostic_prefix_complete'] is False and row['authorizes_training'] is False
+        assert row['diagnostic_prefix_complete'] is (fault in ('compiler','profile'))
+        assert row['authorizes_training'] is False
+        if fault=='profile':
+            assert row['compiler_qualification_complete'] and not row['compiled_profile_complete']
+            assert P.checked(output/'rank_0_compiler_checks.json')['authorizes_training'] is False
     else:
         assert worker.main(argv)==0
         row=P.checked(output/'rank_0_result.json')
         assert row['diagnostic_prefix_complete'] and row['authorizes_training'] is row['production_submission'] is False
         assert seen.index('archived_load')<seen.index('cuda_setup_fixture')<seen.index('exact_prefix')
         assert 'original_sampler' in seen and 'sampler_stop' in seen
+        assert ('compiler' in seen)==(stage=='compiler') and ('profile' in seen)==(stage=='compiler')
+        assert row['diagnostic_compiler_complete'] is (True if stage=='compiler' else None)
     assert seen[0]=='watchdog'
     assert not (root/'benchmark.json').exists() and not (output/'benchmark.json').exists()
     assert archive_before=={p.relative_to(root).as_posix():P.sha(p) for p in root.rglob('*') if p.is_file()}

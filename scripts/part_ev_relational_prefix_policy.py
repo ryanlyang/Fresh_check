@@ -24,6 +24,18 @@ DECLARATION=dict(schema=SCHEMA,authorizes_training=False,production_submission=F
     evidence='rank_local_progress_stacks_and_prefix_proofs_not_a_full_benchmark')
 
 
+def declaration(stage='prefix'):
+    require(stage in ('prefix','compiler'),'Unknown diagnostic stage')
+    if stage=='prefix':return dict(DECLARATION)
+    return dict(DECLARATION,schema='relational_compiled_sporc_compiler_diagnostic_v1',
+        scope='startup_exact_prefix_compiler_qualification_and_full_capacity_profile',
+        diagnostic_bytes=2**30,compiler_cache_bytes=512*2**20,
+        compiler='original_archived_backend_and_options_with_per_case_observation',
+        compiler_cases='original_sweeps_full_model_FP32_AMP_and_DDP_all_309_gradients',
+        full_capacity='original_global512_local256_length128_ten_warmup_one_profile_attempt',
+        evidence='diagnostic_stage_location_and_correctness_only_no_admission_or_runtime_projection')
+
+
 def require(value,message):
     if not value:raise ValueError(message)
 
@@ -68,12 +80,17 @@ def write(path,row):
 def hashed(row):return dict(row,content_hash=digest(row))
 
 
-def space(root):
+def space(root,decl=None):
     total=0
     for path in Path(root).rglob('*'):
         require(not path.is_symlink(),'Diagnostic output symlink forbidden')
-        if path.is_file():total+=path.stat().st_size
-    require(total<=DECLARATION['diagnostic_bytes'],'Diagnostic storage bound exceeded; preserve existing files')
+        try:
+            if path.is_file():total+=path.stat().st_size
+        except FileNotFoundError:
+            # Another rank or compiler may atomically rename a temporary file
+            # after discovery. Immutable source is checked separately.
+            pass
+    require(total<=(DECLARATION if decl is None else decl)['diagnostic_bytes'],'Diagnostic storage bound exceeded; preserve existing files')
     return total
 
 
@@ -112,7 +129,8 @@ def authenticate(campaign):
 
 def validate_bundle(output,identity):
     output=canonical(output);row=checked(output/'request.json')
-    require(row['schema']==SCHEMA and row['declaration']==DECLARATION
+    decl=declaration(row.get('diagnostic_stage','prefix'))
+    require(row['schema']==decl['schema'] and row['declaration']==decl
         and row['authority']==identity['authority'] and row['output']==str(output)
         and row['authorizes_training'] is False and row['production_submission'] is False,'Diagnostic request changed')
     for name in (*FILES,'worker.sh'):
@@ -124,19 +142,20 @@ def validate_bundle(output,identity):
 
 class Trace:
     """No collective, CUDA query, tensor access or random draw in progress I/O."""
-    def __init__(self,output,rank,job,authority,*,watchdog=True):
+    def __init__(self,output,rank,job,authority,*,watchdog=True,decl=None):
         require(type(rank) is int and rank in (0,1) and re.fullmatch(r'[1-9][0-9]*|local',job),'Invalid trace identity')
         self.root=Path(output);self.rank=rank;self.job=job;self.authority=authority
         self.watchdog=watchdog;self.start=time.monotonic();self.events=[];self.active=[];self.stack=None
+        self.decl=DECLARATION if decl is None else decl
         self.path=self.root/f'rank_{rank}_progress.json'
 
     def record(self,event,stage,**extra):
         require(len(self.events)<512,'Bounded diagnostic stage inventory exhausted')
-        space(self.root)
+        space(self.root,self.decl)
         row=dict(event=event,stage=stage,rank=self.rank,job_id=self.job,
             elapsed_seconds=time.monotonic()-self.start,wall_time_unix=time.time(),**extra)
         self.events.append(row)
-        write(self.path,hashed(dict(schema=SCHEMA,authorizes_training=False,production_submission=False,
+        write(self.path,hashed(dict(schema=self.decl['schema'],authorizes_training=False,production_submission=False,
             authority=self.authority,job_id=self.job,rank=self.rank,active=list(self.active),events=self.events)))
         print(json.dumps(row,sort_keys=True,allow_nan=False),flush=True)
 
@@ -145,7 +164,7 @@ class Trace:
         require(not self.path.exists(),'Existing rank progress must be preserved; choose a fresh diagnostic output')
         if self.watchdog:
             self.stack=(self.root/f'rank_{self.rank}_stacks.log').open('x',encoding='utf-8')
-            faulthandler.dump_traceback_later(DECLARATION['stack_interval_seconds'],repeat=True,file=self.stack,exit=False)
+            faulthandler.dump_traceback_later(self.decl['stack_interval_seconds'],repeat=True,file=self.stack,exit=False)
         self.record('begin','worker');return self
 
     @contextmanager
@@ -193,4 +212,89 @@ def independent(trace,verification,R,device,rank,world,**kwargs):
         result=verification.independent(device,rank,world,R,**kwargs)
     require(position==len(CHECKS),'Incomplete independent diagnostic prefix')
     require(list(result['checks'])==list(CHECKS),'Archived independent check order changed')
+    return result
+
+
+class CaseRows(list):
+    """Observe original mutable case records without replacing their contents."""
+    def __init__(self,mirror,trace,stage):
+        super().__init__();self.mirror=[] if mirror is None else mirror
+        require(isinstance(self.mirror,list) and not self.mirror,'Fresh original qualification records required')
+        self.trace=trace;self.name=stage;self.scope=None;self.previous=None
+
+    def close(self,error=None):
+        if self.scope is not None:
+            scope=self.scope;self.scope=None
+            self.trace.record('case_record',self.name,passed=self.previous.get('passed') is True)
+            if error is None and self.previous.get('passed') is not True:
+                error=ValueError('Qualification case did not pass')
+                scope.__exit__(type(error),error,None)
+                raise error
+            scope.__exit__(None if error is None else type(error),error,None)
+
+    def append(self,row):
+        self.close();self.previous=row
+        dtype=str(row.get('dtype','amp' if row.get('amp') else 'fp32'))
+        name=self.name+'.'+dtype+'.n'+str(row['n'])
+        self.scope=self.trace.stage(name);self.scope.__enter__()
+        self.mirror.append(row);super().append(row)
+
+
+@contextmanager
+def observe_backend(trace,session):
+    """Wrap the same backend callable; leave compiler flags and results intact."""
+    original=session.execution.audited_backend
+    def backend(graph,inputs):
+        index=len(session.execution.graphs)+1
+        with trace.stage('compiler.backend_build.'+str(index)):
+            trace.record('graph','compiler.backend_build.'+str(index),
+                nodes=len(list(graph.graph.nodes)),code_sha256=hashlib.sha256(graph.code.encode()).hexdigest())
+            return original(graph,inputs)
+    session.execution.audited_backend=backend
+    try:yield
+    finally:session.execution.audited_backend=original
+
+
+def compiler(trace,ctx,spec,device,rank,world,session):
+    """Run the unmodified archived compiler_checks with observable case lists."""
+    from scripts import diagnose_part_ev_relational_solver_efficiency as E
+    from scripts import diagnose_part_ev_relational_compiled_scaling as G
+    from unittest.mock import patch
+    def observing(name,fn,index,keyword):
+        @wraps(fn)
+        def wrapped(*args,**kwargs):
+            args=list(args);kwargs=dict(kwargs)
+            old=args[index] if len(args)>index else kwargs.get(keyword)
+            rows=CaseRows(old,trace,name)
+            if len(args)>index:args[index]=rows
+            else:kwargs[keyword]=rows
+            with trace.stage(name):
+                try:result=fn(*args,**kwargs)
+                except BaseException as error:rows.close(error);raise
+                else:
+                    rows.close()
+                    if result is rows:result=rows.mirror
+                    elif isinstance(result,dict) and result.get('cases') is rows:result['cases']=rows.mirror
+                    return result
+        return wrapped
+    with ExitStack() as stack:
+        for module,name,index,keyword in ((E,'sweep_qualification',2,'rows'),
+                (E,'full_model_qualification',3,'rows'),(G,'gradient_probe',5,'records')):
+            stack.enter_context(patch.object(module,name,observing('compiler.'+name,getattr(module,name),index,keyword)))
+        stack.enter_context(observe_backend(trace,session))
+        result=ctx.verification.compiler_checks(ctx,spec,device,rank,world,session)
+    require(result.get('passed') is True,'Compiler qualification did not complete')
+    return result
+
+
+def full_profile(trace,ctx,fn,device,rank,world,session):
+    """Observe the original eleven disposable full-capacity optimizer attempts."""
+    from unittest.mock import patch
+    original=ctx.runtime.step;seen=[]
+    def step(*args,**kwargs):
+        index=args[6] if len(args)>6 else kwargs['index'];seen.append(index)
+        with trace.stage('compiled_profile.attempt_'+str(index+1)):return original(*args,**kwargs)
+    with patch.object(ctx.runtime,'step',step),observe_backend(trace,session):
+        result=fn(ctx,device,rank,world)
+    require(seen==list(range(11)) and result.get('passed') is True,'Original full-capacity profile incomplete')
     return result

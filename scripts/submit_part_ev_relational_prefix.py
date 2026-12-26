@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Plan/submit one non-admitting 30-minute two-A100 prefix diagnostic."""
+"""Plan/submit one non-admitting 30-minute two-A100 prefix/compiler diagnostic."""
 import argparse
 import importlib.util
 import json
@@ -23,8 +23,9 @@ def policy():
 P=policy()
 
 
-def request(output,launch):
-    return ['sbatch','--parsable','--job-name=evrel_prefix_diag','--partition=tier3',
+def request(output,launch,stage='prefix'):
+    P.declaration(stage)
+    return ['sbatch','--parsable','--job-name='+('evrel_prefix_diag' if stage=='prefix' else 'evrel_compile_diag'),'--partition=tier3',
         '--account='+launch['account'],'--nodes=1','--ntasks=1','--gres=gpu:a100:2',
         '--cpus-per-task=8','--mem=128G','--time=30','--signal=B:TERM@60','--no-requeue','--export=ALL',
         '--output='+str(output/'prefix_%j.out'),'--error='+str(output/'prefix_%j.err'),str(output/'worker.sh')]
@@ -60,22 +61,27 @@ def worker_text(output,identity):
         '  kill -0 "$rel_prefix_child" 2>/dev/null || break','done','exit "$rel_prefix_code"',''])
 
 
-def freeze(output,identity):
+def freeze(output,identity,stage='prefix'):
+    decl=P.declaration(stage)
     output.mkdir(parents=True,exist_ok=False)
     for name in P.FILES:shutil.copyfile(ROOT/'scripts'/name,output/name)
     (output/'worker.sh').write_text(worker_text(output,identity),encoding='utf-8',newline='\n')
-    row=P.hashed(dict(schema=P.SCHEMA,declaration=P.DECLARATION,output=str(output),
+    row=P.hashed(dict(schema=decl['schema'],diagnostic_stage=stage,declaration=decl,output=str(output),
         authority=identity['authority'],authorizes_training=False,production_submission=False,
-        sources_sha256={n:P.sha(output/n) for n in (*P.FILES,'worker.sh')},request=request(output,identity['launch'])))
+        sources_sha256={n:P.sha(output/n) for n in (*P.FILES,'worker.sh')},request=request(output,identity['launch'],stage)))
     P.write(output/'request.json',row)
     (output/'diagnostic.sha256').write_text(''.join(P.sha(output/n)+'  '+n+'\n' for n in (*P.FILES,'worker.sh','request.json')),encoding='utf-8',newline='\n')
     P.validate_bundle(output,identity);return row
 
 
-def submit(output,identity,env):
+def submit(output,identity,env,stage='prefix'):
     path=output/'submission.json'
     P.require(not path.exists(),'Diagnostic intent already exists; do not retry an uncertain submission')
-    argv=request(output,identity['launch']);P.write(path,dict(status='unknown',request=argv,authorizes_training=False))
+    bound=P.validate_bundle(output,identity)
+    P.require(bound.get('diagnostic_stage','prefix')==stage,'Submitted diagnostic stage differs from frozen request')
+    argv=request(output,identity['launch'],stage)
+    P.require(bound['request']==argv,'Submitted request differs from frozen diagnostic request')
+    P.write(path,dict(status='unknown',request=argv,authorizes_training=False))
     answer=subprocess.check_output(argv,env=env,text=True).strip()
     P.require(re.fullmatch(r'[1-9][0-9]*(?:;[A-Za-z0-9_.-]+)?',answer) is not None,'Unknown sbatch acknowledgement; intent retained')
     row=dict(status='recorded',job_id=answer.split(';')[0],request=argv,authorizes_training=False)
@@ -85,17 +91,18 @@ def submit(output,identity,env):
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--mode',choices=('plan','submit'),default='plan')
+    parser.add_argument('--stage',choices=('prefix','compiler'),default='prefix')
     parser.add_argument('--campaign',required=True,type=Path);parser.add_argument('--output',required=True,type=Path)
-    args=parser.parse_args(argv);identity=P.authenticate(args.campaign);output=P.canonical(args.output,exists=False)
+    args=parser.parse_args(argv);decl=P.declaration(args.stage);identity=P.authenticate(args.campaign);output=P.canonical(args.output,exists=False)
     P.require(output.is_relative_to((ROOT/'diagnostics').resolve()) and output!=ROOT/'diagnostics','Owned fresh diagnostic output required')
     P.require(not output.is_relative_to(Path(identity['campaign'])),'Diagnostic cannot write inside the archived campaign')
     P.require(not output.exists(),'Fresh output required; preserve previous diagnostic evidence')
-    print(json.dumps(dict(declaration=P.DECLARATION,authority=identity['authority'],request=request(output,identity['launch']),
+    print(json.dumps(dict(declaration=decl,authority=identity['authority'],request=request(output,identity['launch'],args.stage),
         output=str(output),authorizes_training=False),indent=2),flush=True)
     if args.mode=='plan':return 0
     P.require(platform.system()=='Linux' and platform.machine()=='x86_64','Submit on sporcsubmit')
     P.require(Path(identity['launch']['python']).is_file(),'Recorded existing interpreter missing')
-    P.require(shutil.disk_usage(ROOT).free>=P.DECLARATION['reserve_bytes']+P.DECLARATION['diagnostic_bytes'],'Diagnostic storage/reserve insufficient')
+    P.require(shutil.disk_usage(ROOT).free>=decl['reserve_bytes']+decl['diagnostic_bytes'],'Diagnostic storage/reserve insufficient')
     # Relevant new helpers must be committed before freezing; old archived code
     # remains byte-identical and is neither copied nor rewritten.
     for name in P.FILES:
@@ -114,11 +121,11 @@ print("Archived source/environment/preparation metadata verified; no event paylo
     # The old submission preflight checks partition/account/QoS and test-only
     # feasibility of this exact fresh diagnostic request. Freeze precedes it so
     # the submitted script and manifest already exist for scheduler validation.
-    freeze(output,identity)
+    freeze(output,identity,args.stage)
     sys.path.insert(0,identity['source'])
     from part_ev_relational_compiled_sporc import submission as S
-    S.preflight(output,identity['launch'],[request(output,identity['launch'])])
-    print(json.dumps(submit(output,identity,env),indent=2));return 0
+    S.preflight(output,identity['launch'],[request(output,identity['launch'],args.stage)])
+    print(json.dumps(submit(output,identity,env,args.stage),indent=2));return 0
 
 
 if __name__=='__main__':raise SystemExit(main())
