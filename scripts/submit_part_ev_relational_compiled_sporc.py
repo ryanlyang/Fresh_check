@@ -24,6 +24,8 @@ def parse(argv=None):
         help='Reviewed aggregate training cost ceiling; does not set each job walltime (default: 960 hours; maximum 40 days).')
     parser.add_argument('--allocation-hours',type=int,default=DEFAULT_ALLOCATION_HOURS,
         help='Maximum walltime per allocation; default 480 hours (20 days). Measured requests may be shorter; longer training uses bounded continuation.')
+    parser.add_argument('--first-allocation-hours',type=int,
+        help='Separate first-training request in hours; dispatch queues only that job, then waits for reviewed resume. Later jobs retain --allocation-hours.')
     parser.add_argument('--max-evaluate-hours',type=int,default=24)
     parser.add_argument('--reviewed',action='store_true')
     parser.add_argument('--use-previous',action='store_true')
@@ -37,6 +39,9 @@ def parse(argv=None):
     if args.use_previous and args.mode!='resume':parser.error('--use-previous only with reviewed resume')
     if args.resume_allocation_hours is not None and (args.mode!='resume' or not 1<=args.resume_allocation_hours<=480):
         parser.error('--resume-allocation-hours requires resume and must be within 1..480')
+    if args.first_allocation_hours is not None and (args.mode not in ('plan','benchmark','pipeline')
+            or not 1<=args.first_allocation_hours<=args.allocation_hours):
+        parser.error('--first-allocation-hours is a fresh-campaign choice within the per-job ceiling')
     if args.max_train_hours<1 or args.max_evaluate_hours<1 or (args.allocation_hours is not None and args.allocation_hours<1):parser.error('Positive reviewed cost/allocation ceilings required')
     if args.mode in ('review','dispatch','resume','status','reconcile','repair') and (args.platform or args.python):
         parser.error('Use frozen --output without replacement platform/interpreter')
@@ -63,6 +68,8 @@ def proposal(args,*,inspect_environment=True):
         data=str(args.data.resolve()),account=args.account,auto_production=args.mode=='pipeline',
         max_train_hours=args.max_train_hours,max_evaluate_hours=args.max_evaluate_hours,
         allocation_limit_hours=args.allocation_hours,
+        first_allocation_hours=args.first_allocation_hours,
+        pause_after_first_allocation=args.first_allocation_hours is not None,
         single_training_allocation=False,
         storage_policy='owned_remaining_plus_reserve_v1',reservation_bytes=budget())
 
@@ -84,6 +91,8 @@ def launch(args):
         currently_available_gib=S.shutil.disk_usage(ROOT).free/2**30,
         dirty_relevant_source=S.dirty_relevant(ROOT),environment_checked=intended['environment'] is not None,
         requested_allocation_limit_hours=intended['allocation_limit_hours'],
+        requested_first_allocation_hours=intended['first_allocation_hours'],
+        pause_after_first_allocation=intended['pause_after_first_allocation'],
         single_training_allocation=intended['single_training_allocation'],
         aggregate_train_cost_limit_hours=intended['max_train_hours'],
         note='Full batch-512 1M-attempt/50-check candidate; disposable native benchmark is not a full control.')
@@ -93,6 +102,8 @@ def launch(args):
     if intended['environment'] is None:raise ValueError('Queue on Linux x86_64 SPORC with its existing interpreter')
     phases=['prepare','benchmark','summary']+(['dispatch'] if args.mode=='pipeline' else [])
     intended['allocation_limit_hours']=S.allocation_limit(intended)
+    from part_ev_relational_compiled_sporc.continuation import initial_limit
+    initial_limit(intended)
     with P.file_lock(ROOT/'checkpoints/part_ev_relational_compiled_sporc/.submission.lock',blocking=False):
         P.check_storage(intended)
         # Validate live account/QoS/resources with the existing live wrapper,

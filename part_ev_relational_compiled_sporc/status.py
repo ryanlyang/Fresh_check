@@ -43,6 +43,7 @@ def display(output):
             '--noheader','--format=%i|%T|%j|%M|%l|%R'],text=True,stderr=subprocess.STDOUT,timeout=30).strip()
         except (OSError,subprocess.SubprocessError) as exc:scheduler='Unavailable: '+str(exc)
     return dict(phase=phase,checks=checks,progress=progress,last_log=latest,submissions=rows,scheduler=scheduler,
+        pause_after_first_allocation=P.checked(output/'launch.json').get('pause_after_first_allocation',False),
         recorded_summary=P.checked(output/'summary.json') if (output/'summary.json').exists() else None,
         current_admission=P.review(output),
         training_complete_marker=complete,evaluation_complete_marker=(run/'full_validation/metrics.json').exists(),

@@ -26,7 +26,8 @@ SOURCE_FILES = ('scripts/run_part_ev_relational_compiled_sporc.py','scripts/subm
 from scripts.part_ev_relational_compiled_scaling_policy import FILES as DIAGNOSTIC_HELPERS
 SOURCE_FILES+=tuple('scripts/'+name for name in DIAGNOSTIC_HELPERS)
 SOURCE_FILES+=('scripts/part_ev_relational_a100_compiler.py','scripts/part_ev_relational_a100_scaling_policy.py',
-    'part_ev_relational_compiled_sporc/COPY_PROVENANCE.json',)
+    'part_ev_relational_compiled_sporc/COPY_PROVENANCE.json',
+    'scripts/part_ev_relational_partitioner_fix.py','part_ev_relational_compiled_sporc/MAINTENANCE_CONTINUATION.md')
 
 def source_allowed(name):
     p=Path(name)
@@ -88,9 +89,14 @@ def runtime_environment():
     import torch
     row['cudnn_version']=torch.backends.cudnn.version()
     row['distributed_capabilities']=dict(available=torch.distributed.is_available(),nccl=torch.distributed.is_nccl_available())
-    from .execution import K,POLICY as execution_policy
+    from .execution import K,H,POLICY as execution_policy
     from . import submission
     row['compiled_execution']=execution_policy
+    guard=H.attest()
+    # Portable source/AST identity; loaded-code checks happen in attest/overlay.
+    # Do not require process-specific code-serialization identities to match.
+    row['partitioner_guard']={k:guard[k] for k in
+        ('policy','path','original_function_ast_sha256','fixed_function_ast_sha256')}
     compiler=K.probe(submission.environment(str(Path(sys.executable))))
     row['host_compiler']=dict(policy=compiler['policy'],compilers=compiler['compilers'])
     roots=sorted({sysconfig.get_path(n) for n in ('purelib','platlib')})
@@ -140,6 +146,8 @@ def load_launch(output,*,worker=False):
             or not 1<=row['max_train_hours']<=POLICY['max_train_hours']
             or row.get('single_training_allocation') is not False):
         raise ValueError('Bounded continuation authority required: at most 20 days per allocation and 40 days total')
+    from .continuation import initial_limit
+    initial_limit(row)
     if worker:
         verify_host(row)
         if Path(__file__).resolve().parents[1]!=output/'source':

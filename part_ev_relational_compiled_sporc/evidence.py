@@ -20,6 +20,21 @@ def numeric(row,rtol,atol):
     M.witness(row);require((row['rtol'],row['atol'])==(rtol,atol),'Frozen numerical tolerance')
 
 
+def partitioner_guard(record,spec):
+    from .execution import H
+    reference=spec['environment']['partitioner_guard']
+    require(record is not None and record['active'] is True and record['cpu_test'] is False
+        and record['restored'] is False and record['installed_source_unchanged'] is True,
+        'Actual active process-local partitioner guard required')
+    require(record['policy']==reference['policy']==H.CORE_POLICY and record['path']==reference['path'],
+        'Frozen partitioner runtime/source policy differs')
+    for key in ('original_function_ast_sha256','fixed_function_ast_sha256'):
+        require(M.hash_string(reference[key]) and record[key]==reference[key],'Authenticated partitioner AST differs')
+    require(record['original_function_ast_sha256']!=record['fixed_function_ast_sha256']
+        and M.hash_string(record['original_code_sha256']) and M.hash_string(record['fixed_code_sha256'])
+        and record['original_code_sha256']!=record['fixed_code_sha256'],'Missing executable duplicate-heap guard')
+
+
 def compiler_checks(records,spec):
     from .execution import POLICY as execution_policy
     ranks(records);names={p['name'] for p in spec['model_inventories']['candidate']}
@@ -28,6 +43,7 @@ def compiler_checks(records,spec):
         require(p['passed'] is True and p['world_size']==2 and p['policy']==execution_policy
             and positive(p['seconds']) and p['optimizer_updates']==0,'Actual compiled numerical qualification required')
         e=p['execution'];c=e['compiler']
+        partitioner_guard(e.get('partitioner'),spec)
         require(e['policy']==execution_policy and e['backend_calls']>0 and c['backend']=='inductor'
             and c['cpu_test'] is False and c['graphs'] and c['compiled_blocks']>0
             and c['profile']==execution_policy['solver'],'Actual Inductor compiler execution required')
@@ -212,6 +228,7 @@ def validate(row,spec,launch,*,packet_root=None):
     from .execution import POLICY as execution_policy
     require(len(row['compiled_execution'])==2,'Both final compiler evidence records required')
     for proof in row['compiled_execution']:
+        partitioner_guard(proof.get('partitioner'),spec)
         require(proof['policy']==execution_policy and proof['backend_calls']>0 and proof['compiled_outer_calls']>0
             and proof['audited_eager_outer_calls']>0 and proof['cache_bytes']<=execution_policy['cache_bytes'],
             'Actual declared compiled and eager-audit paths required')

@@ -20,7 +20,7 @@ POLICY=dict(BASE_POLICY,world_size=2,local_batch=256,benchmark_bytes=4*2**30,
     restart_probe=RESTART_PROBE_POLICY,max_allocation_hours=480,max_train_hours=960,
     recovery='explicit_terminal_jobs_complete_state_up_to_eight_recoveries',
     cost='authenticated_actual_training_elapsed_plus_new_reserved_requests_never_exceed_total')
-SCIENCE=dict(architecture=deepcopy(MODEL_SCIENCE),execution='same_node_two_A100_compiled_solver_DDP_v1',
+SCIENCE=dict(architecture=deepcopy(MODEL_SCIENCE),execution='same_node_two_A100_compiled_solver_DDP_partitioner_guard_v2',
     global_batch=512,local_batch=256,rank_streams='native_disjoint_file_shards_one_worker_per_rank',
     trimming='native_independent_rank_populations',validation='root_only_continuous_global512',
     cuda_rng_visibility='two_visible_generators_in_each_of_two_private_rank_states',

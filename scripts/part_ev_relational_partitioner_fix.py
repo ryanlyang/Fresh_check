@@ -1,10 +1,12 @@
-"""Diagnostic-only, process-local backport of PyTorch's duplicate-heap guard.
+"""Process-local backport of PyTorch's duplicate-heap guard.
 
 Algorithm attribution: PyTorch PR #145082, BSD-3-Clause licensed PyTorch.
 https://github.com/pytorch/pytorch/pull/145082
 Only find_first_unfusible's successor insertion changes. Neither the min-cut
 heuristic nor its returned cut, solver tensor program or compiler flags change.
-No installed file is written, and this module is never a production dependency.
+No installed file is written. Callers freeze their scope and admission policy;
+this helper never independently authorizes training. The diagnostic copy that
+passed on both A100 ranks in job 22265951 remains immutable in its own output.
 """
 import ast
 from contextlib import contextmanager
@@ -28,6 +30,9 @@ POLICY=dict(version='relational_partitioner_duplicate_heap_guard_diagnostic_v1',
     production_submission=False,
     first_backend_graph=dict(nodes=123,
         code_sha256='e56a519b5f946b9d4a9617366dae65305a3eeed8a7a8b32e0981d21a5a7cf411'))
+
+CORE_POLICY={k:v for k,v in POLICY.items() if k not in ('first_backend_graph','scope')}
+CORE_POLICY.update(version='torch251_min_cut_duplicate_heap_guard_v1',scope='caller_owned_worker_lifetime')
 
 # The user's installed helper, structurally checked before changing one call.
 # Whitespace/line-number differences do not authorize a different algorithm.
@@ -152,19 +157,19 @@ def installed():
     """Fail closed on every unreviewed installed-runtime/source identity."""
     import torch
     from torch._functorch import partitioners
-    require('.'.join(map(str,sys.version_info[:3]))==POLICY['python'],'Unreviewed partitioner Python runtime')
-    require(torch.__version__==POLICY['torch'] and importlib.metadata.version('triton')==POLICY['triton'],
+    require('.'.join(map(str,sys.version_info[:3]))==CORE_POLICY['python'],'Unreviewed partitioner Python runtime')
+    require(torch.__version__==CORE_POLICY['torch'] and importlib.metadata.version('triton')==CORE_POLICY['triton'],
         'Unreviewed partitioner Torch/Triton runtime')
     path=Path(partitioners.__file__).resolve(strict=True)
     require(path.is_relative_to(Path(sys.prefix).resolve()) and path.as_posix().endswith('/torch/_functorch/partitioners.py'),
         'Unexpected installed partitioner path')
     raw=path.read_bytes()
-    require(sha(raw)==POLICY['installed_source_sha256'],'Installed partitioner source hash changed')
+    require(sha(raw)==CORE_POLICY['installed_source_sha256'],'Installed partitioner source hash changed')
     original=partitioners.solve_min_cut
     require(original.__globals__ is partitioners.__dict__ and original.__module__==partitioners.__name__
         and Path(original.__code__.co_filename).resolve()==path,'Unexpected loaded partitioner function')
     fixed,proof=replacement(original,raw.decode())
-    return partitioners,path,original,fixed,dict(policy=dict(POLICY),path=str(path),**proof)
+    return partitioners,path,original,fixed,dict(policy=dict(CORE_POLICY),path=str(path),**proof)
 
 
 def attest():
@@ -182,6 +187,6 @@ def overlay():
         intact=module.solve_min_cut is fixed
         module.solve_min_cut=original
         proof['restored']=module.solve_min_cut is original
-        proof['installed_source_unchanged']=sha(path.read_bytes())==POLICY['installed_source_sha256']
+        proof['installed_source_unchanged']=sha(path.read_bytes())==CORE_POLICY['installed_source_sha256']
         require(intact and proof['restored'] and proof['installed_source_unchanged'],
             'Partitioner overlay or installed source changed during diagnostic')

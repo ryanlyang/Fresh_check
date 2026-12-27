@@ -11,7 +11,7 @@ import tarfile
 from . import protocol as P
 from .config import MINUTES,POLICY,PLATFORM,SCHEMA,TASK,science_hash,budget
 
-from .continuation import production_order
+from .continuation import production_order,dispatch_order
 
 JOB_ID=r'[1-9][0-9]*'
 TERMINAL={'COMPLETED','FAILED','CANCELLED','TIMEOUT','OUT_OF_MEMORY','NODE_FAIL','PREEMPTED','BOOT_FAIL','DEADLINE','REVOKED'}
@@ -249,6 +249,8 @@ def journal(output,prefix):
     return rows
 
 def submit_one(output,launch,phase,*,prefix,dependency=None,plan=None,allocation_minutes=None):
+    if prefix=='production' and phase not in dispatch_order(plan,launch):
+        raise ValueError('Deferred maintenance tail requires reviewed resume; dispatch cannot queue it')
     rows=journal(output,prefix)
     if any(r['phase']==phase for r in rows):raise ValueError('Phase already submitted')
     allocation_path=Path(output)/(prefix+'_allocation.json');allocation=None
@@ -302,7 +304,7 @@ def dispatch(output,*,reviewed=False):
     with P.file_lock(output/'.dispatch.lock',blocking=False):
         if not reviewed:authenticate_dispatch(output,launch)
         plan=P.production_spec(output);rows=journal(output,'production')
-        order=production_order(plan);recorded=[r['phase'] for r in rows]
+        order=dispatch_order(plan,launch);recorded=[r['phase'] for r in rows]
         if rows:
             if recorded!=order[:len(rows)] or P.checked(output/'production.json')!=plan:
                 raise ValueError('Partial production authority/order changed')
@@ -323,7 +325,7 @@ def dispatch(output,*,reviewed=False):
             # Recovery uses separate terminal-job actual-elapsed accounting.
             cost=P.hashed(dict(production_sha256=plan['content_hash'],
                 reserved=check_budget(launch,dict(elapsed_seconds=0),
-                    [request(output,launch,p,plan=plan) for p in order])))
+                    [request(output,launch,p,plan=plan) for p in production_order(plan)])))
             path=output/'production_allocation_budget.json'
             if path.exists() and P.checked(path)!=cost:raise ValueError('Initial allocation cost authority changed')
             if rows and not path.exists():raise ValueError('Missing initial full-chain cost reservation')
@@ -340,7 +342,9 @@ def dispatch(output,*,reviewed=False):
             previous=submit_one(output,launch,phase,prefix='production',plan=plan,
                                 dependency=None if previous is None else ('afterany:' if phase=='complete' or phase.startswith('train_') else 'afterok:')+previous)
             jobs[phase]=previous
-        return dict(status='submitted',jobs=jobs,production=str(output/'production'))
+        return dict(status='submitted',jobs=jobs,production=str(output/'production'),
+            pause_after_first_allocation=launch.get('pause_after_first_allocation',False),
+            deferred_phases=[p for p in production_order(plan) if p not in order])
 
 
 def verify_log_paths(output,name,job,argv,stdout,stderr):
