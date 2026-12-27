@@ -176,7 +176,87 @@ complete reference comparisons. Every report explicitly sets
 `authorizes_training`, `changes_admission`, `adopts_alternative`,
 `full_80_case_admission` and `reference_is_mixed_precision_program` to false.
 
-Next, review the recorded-environment results. Any proposed reference or
-production precision correction would need a separately justified scope and
-adoption, followed by fresh complete benchmark admission. This investigation
-does not implement such a correction or turn an old failed run into a pass.
+Any proposed reference or production precision correction would need a
+separately justified scope and adoption, followed by fresh complete benchmark
+admission. This investigation does not implement such a correction or turn an
+old failed run into a pass.
+
+## Recorded-environment summary supplied by the user
+
+The user ran the investigation on SPORC and then read its 561-KiB sidecar with
+`I.A.checked`, checking its schema, `analysis_complete=True` and original job
+22263279. The pasted summary retains all five false authority/scope flags. The
+sidecar remains on SPORC; the pasted summary does not include every other leaf's
+finite-difference sweep or FP32-versus-FP64 comparison.
+
+| Case | Scalar FP32 t_raw | Scalar FP64 t_raw | Analytic FP64 t_raw |
+| --- | ---: | ---: | ---: |
+| N=7 | 0.1279754638671875 | 0.12795957497054644 | 0.12795957497053223 |
+| N=65 | 0.4958343505859375 | 0.49573092489177384 | 0.4957309248917454 |
+
+Maximum FP64 analytic-versus-scalar relative L2 errors over force, output and
+all seven gradients were 1.11e-13 and 5.73e-14, with finite comparisons. At the
+fixed finite-difference step 2^-12, absolute t_raw derivative errors were
+8.05e-10 and 1.52e-9. The sweep shows decreasing truncation error at moderate
+steps and increasing cancellation error at the smallest steps; no smallest-step
+or best-step rule was used. All selected historical CPU AMP reproductions were
+bitwise identical.
+
+The original reduction=True saved scalar-potential gradients show:
+
+| Case | FP64 reference | A100 AMP, 2^-20 | A100 AMP, 2^-19 | A100 AMP, 2^-18 |
+| --- | ---: | ---: | ---: | ---: |
+| N=7 | 0.127959575 | 3.568817139 | 1.064025879 | -1.292884827 |
+| N=65 | 0.495730925 | 0.324356079 | 0.563339233 | 0.173416138 |
+
+N=7 was a passing control for the existing CPU/GPU and same-device agreement
+checks. At 2^-20 its GPU scalar derivative is about 27.89 times the smooth FP64
+reference, while its CPU and analytic AMP derivatives agree almost exactly
+with that GPU result. Increasing the probe scale changes the unscaled result
+substantially and eventually flips its sign. Agreement among AMP
+implementations therefore does not establish accuracy relative to this
+high-precision reference, even in the passing control.
+
+At N=65 and 2^-20 the GPU scalar derivative is 34.57% below the FP64 reference,
+and the CPU scalar derivative is 49.67% below it. FP32 scalar t_raw derivatives
+are only 0.0124% and 0.0209% above FP64 in the two cases. Disabling reduced
+precision reduction does not eliminate the N=7 discrepancies and does not
+resolve the N=65 behavior across scales.
+
+These are synthetic core-probe results at very small fixed objective scales.
+The frozen diagnostic separately established unchanged forward values across
+probe scales. This scale sensitivity implicates backward numerical execution,
+but does not isolate one causal operator or prove that every AMP-to-FP64
+difference is backward-only: the reference also changes forward arithmetic.
+Neither the literal quantized AMP program nor the complete classifier's
+cross-entropy/GradScaler trajectory is represented by the FP64 objective.
+No claim of a measured production-training failure follows from this probe.
+
+Next inspect the already saved FP32-versus-FP64 force/output/all-seven-gradient
+comparisons, original-arm AMP force/output differences and directional sweeps.
+If the FP32 core remains close across those quantities, a separately scoped
+diagnostic of FP32 refinement steps, retaining AMP elsewhere, is a justified
+next experiment. It would need all 80 cases, same-device and independent
+references, actual A100 gradients, memory and timing before any adoption.
+No new job, precision policy, reference exemption or relaxed tolerance is
+authorized by this summary.
+
+## Authorized follow-up implementation
+
+The user subsequently authorized preparing and testing the diagnostic described
+above. The separate [FP32-core diagnostic](../part_ev_reciprocal_fp32_core/README.md)
+now implements the full 80-case bank at objective powers 0/-20, independent
+CPU FP32/FP64 reconstruction, three full-model gradient fixtures, checkpoint
+precision, disposable CE/Ranger learning and original-AMP/FP32-core memory and
+timing controls. Only fresh experimental macro instances disable autocast;
+no original factory, source snapshot, active campaign or adoption gate is changed.
+
+Submission first requires a cold CPU reconstruction of the complete original
+diagnostic and this two-case report, including the other seven-leaf comparisons
+and fixed directional checks absent from the pasted short summary. The local
+CPU preflight passed all 160 core packets, the full-model gradient/checkpoint
+checks and disposable learning. Actual A100 results remain outstanding. The
+new allocation is one 40-GB A100/four CPUs/16 GiB/90 minutes maximum; new raw
+storage is capped at 768 MiB and no original tensor banks or data are copied.
+The implementation has 172 distinct passing local tests; see its README for
+the run split, source-isolation limits and exact prepare/submit/review commands.
