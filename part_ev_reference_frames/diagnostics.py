@@ -7,7 +7,7 @@ from . import runtime as R
 from .config import PROFILE_SCOPES as REQUIRED_SCOPES
 
 def memory():
-    records=[];pending=[os.getpid()];seen=set()
+    owner=os.getpid();records=[];pending=[owner];seen=set()
     while pending:
         pid=pending.pop()
         if pid in seen:continue
@@ -22,6 +22,10 @@ def memory():
             row['cpu_seconds']=(int(stat[11])+int(stat[12]))/os.sysconf('SC_CLK_TCK')
             records.append(row)
             pending.extend(int(x) for x in (root/'task'/str(pid)/'children').read_text().split())
+        except ProcessLookupError:
+            # /proc may return ESRCH after a discovered child exits. Keep any
+            # completed reads, but never hide a failure to read our own PID.
+            if pid==owner:raise
         except (FileNotFoundError,PermissionError):pass
     result=dict(processes=records,process_tree_rss=sum(r.get('VmRSS',0) for r in records),
         process_tree_hwm_sum=sum(r.get('VmHWM',0) for r in records),

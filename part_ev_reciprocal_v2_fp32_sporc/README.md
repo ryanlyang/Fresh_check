@@ -40,7 +40,7 @@ Commit/push locally, then pull on SPORC before using this fresh output:
 ```bash
 cd /home/ryreu/atlas/Fresh_check
 git pull --ff-only
-RECIP_FP32="$PWD/checkpoints/part_ev_reciprocal_v2_fp32_sporc/reciprocal_v2_fp32_s101_v1"
+RECIP_FP32="$PWD/checkpoints/part_ev_reciprocal_v2_fp32_sporc/reciprocal_v2_fp32_s101_v2"
 bash sbatch/submit_part_ev_reciprocal_v2_fp32_sporc.sh \
   --mode plan --output "$RECIP_FP32"
 bash sbatch/submit_part_ev_reciprocal_v2_fp32_sporc.sh \
@@ -58,6 +58,50 @@ CUDA_VISIBLE_DEVICES="" bash sbatch/submit_part_ev_reciprocal_v2_fp32_sporc.sh \
 Acknowledged submissions are idempotent. Unknown acknowledgements and partial
 chains retain durable intent and block blind retries; inspect the existing
 owned-job reconcile/repair paths. No jobs are submitted by local testing.
+
+## Profiling retry after job 22267106
+
+The user-provided v1 output records incomplete benchmark **22267106**, stopped
+at `profile` after the independent, gradients, normalization, failures,
+learning, restart, stream replay and actual-model continuation stages. No
+timing arm finished. Its generic error did not retain the missing label names.
+Rank zero also reported `ProcessLookupError` reading an exited child in `/proc`.
+Summary **22267107** correctly rejected the incomplete benchmark. The old
+snapshot and failure remain unchanged; no production is admitted.
+
+The fresh source uses a parameter-free subclass of the reviewed FP32 macro.
+It detects actual autograd execution at Python entry and sets/restores the
+native phase across the entire pure call, so the original
+`refinement.recompute` annotation also opens when a CUDA worker does not
+inherit ContextVars. This is the locally reproduced explanation for the
+missing scope; the failed GPU job did not identify its exact missing set.
+The force, FP32 autocast scope, checkpoint settings and all numerical bounds
+are unchanged. Local regression reproduces the old missing label using an
+empty context during real checkpoint backward and checks exact output,
+all parameter/input gradients, RNG and phase restoration against the reviewed
+class. Actual two-rank CPU profiling retains all thirteen required scopes.
+
+Both process-accounting layers now tolerate only `ProcessLookupError` for a
+discovered child or non-owner task. Completed reads and cgroup peaks/events
+remain; owner/cgroup `ProcessLookupError` and unrelated I/O errors still fail.
+Prior sampled peaks, thread-created children, OOM rejection and the 90% host
+limit are tested. This change adds no persistent payloads or dataset copies.
+
+For this route the identical mandatory profile now runs **first**, before the
+lengthy numerical bank. Both ranks' required, observed and missing scope sets
+are retained in `benchmark.json` on a scope rejection, including a failure on
+only one rank. The check is not duplicated and no later gate is skipped.
+Use the fresh **v2** path above after pushing locally and pulling on SPORC.
+Actual CUDA/NCCL qualification still requires this complete fresh benchmark.
+
+Retry validation on local Python 3.14 / CPU PyTorch 2.12.1: 215 tests passed,
+one CUDA-only test skipped; four focused follow-up checks passed for exception
+phase restoration and owner lookup errors after the native memory snapshot.
+The suite includes both-rank profile rejection, full numerical/precision
+proofs, populated disk state, overflow/restart/engine recovery, cold committed
+source imports, the unchanged diagnostic and host-memory admission. Changed
+Python sources also pass Python 3.10 grammar checking. Local CPU execution
+does not establish CUDA/NCCL or SPORC PyTorch 2.5.1 runtime qualification.
 
 ## Local validation
 

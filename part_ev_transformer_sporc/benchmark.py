@@ -199,11 +199,17 @@ def create(ctx):
             from .config import PROFILE_SCOPES
             scopes=PROFILE_SCOPES
             rows={r.key:dict(calls=r.count,cpu_us=r.cpu_time_total,device_us=getattr(r,'device_time_total',0.)) for r in prof.key_averages() if r.key in scopes}
-            if set(rows)!=scopes:raise ValueError('Missing actual-DDP profile scopes')
-            return dict(passed=True,rank=rank,world_size=world,stages=rows,backward=True,
+            missing=sorted(scopes-set(rows))
+            result=dict(passed=not missing,rank=rank,world_size=world,stages=rows,backward=True,
+                required_scopes=sorted(scopes),missing_scopes=missing,
                 visible_forward_backward_flops=sum(r.flops or 0 for r in prof.key_averages()),
                 excluded_operations=sorted(r.key for r in prof.key_averages() if r.key.startswith('aten::') and not r.flops),
                 note='Partial operator counts, not total model FLOPs; native source profiles separately cover mechanism-specific scopes.')
+            if missing:
+                error=ValueError('Missing actual-DDP profile scopes: '+str(missing)+'; observed: '+str(sorted(rows)))
+                error.profile_evidence=result
+                raise error
+            return result
         finally:ctx.model.close(base)
 
     def run_arm(output,spec,arm,device,rank,world):
@@ -514,7 +520,20 @@ def run(output,spec,launch,device,rank,world,gpu):
         R.root_call(lambda:P.write(Path(output)/'benchmark_progress.json',P.hashed(row)),rank,world)
         if rank==0:R.log('benchmark_stage',method=ctx.C.METHOD,phase=name,seconds=row['seconds'],
             finished_checks=row['finished_checks'],finished_arms=row['finished_arms'])
+    def profile_check():
+        stage('profile')
+        def collect():
+            try:return B.profile(device,rank,world)
+            except ValueError as error:
+                if not hasattr(error,'profile_evidence'):raise
+                return error.profile_evidence
+        # Retain both ranks' observed/missing scope sets before rejecting. A
+        # one-rank missing label must not strand its peer in a gather.
+        rows=raw['checks']['profile']=R.gather(R.all_call(collect,world),world)
+        missing={str(r['rank']):r['missing_scopes'] for r in rows if not r['passed']}
+        if missing:raise ValueError('Missing actual-DDP profile scopes by rank: '+str(missing))
     try:
+        if getattr(ctx.C,'PROFILE_BEFORE_INDEPENDENT',False):profile_check()
         stage('independent')
         checks=raw['checks'];checks['independent']=R.gather(V.independent(device,rank,world,R,
             output=output,spec=spec,gpu=gpu,job_id=raw['job_id']),world)
@@ -541,8 +560,7 @@ def run(output,spec,launch,device,rank,world,gpu):
         checks['stream_replay']=R.gather(B.stream_replay(spec,device,rank,world),world)
         stage('actual_model_continuation')
         checks['actual_model_continuation']=R.gather(real_boundary(ctx,spec,output,device,rank,world),world)
-        stage('profile')
-        checks['profile']=R.gather(B.profile(device,rank,world),world)
+        if not getattr(ctx.C,'PROFILE_BEFORE_INDEPENDENT',False):profile_check()
         stage('software')
         checks['software']=R.root_call(lambda:software_probe(ctx,output),rank,world)
         proof=dict(allocated=torch.cuda.max_memory_allocated(device),reserved=torch.cuda.max_memory_reserved(device))

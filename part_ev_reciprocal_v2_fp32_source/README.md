@@ -4,6 +4,10 @@ See [the adoption record](ADOPTION_20261227.md) for the user's approval,
 actual diagnostic evidence and precise scope. This source view applies the
 reviewed subclass to fresh reciprocal-v2 candidate instances; the original
 full State-EV control and upstream module globals remain unchanged.
+A parameter-free profiling subclass sets and restores the native phase across
+the pure call using actual autograd execution, retaining its original
+recomputation label on workers without inherited Python contexts. It delegates
+all arithmetic and autocast behavior to the reviewed implementation.
 
 The precision audit requires all outside-core
 modules at the original activation dtype, all six contractions in each of four

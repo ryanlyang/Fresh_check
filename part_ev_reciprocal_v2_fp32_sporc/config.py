@@ -11,6 +11,9 @@ SOURCE_PACKAGE='part_ev_reciprocal_v2_fp32_source'
 SCHEMA=PACKAGE+'_v1'
 TITLE='Reciprocal v2, adopted FP32 macros with AMP elsewhere'
 JOB_STEM='evrecipv2fp32_sporc'
+# Run the identical mandatory disposable profile before the lengthy bank.
+# This changes check order only; no evidence, timing arm or gate is omitted.
+PROFILE_BEFORE_INDEPENDENT=True
 SCIENCE=dict(deepcopy(original.SCIENCE),architecture=deepcopy(source.SCIENCE))
 TASK=dict(source.TASK,run_id=source.TASK['run_id']+'_SPORC')
 AMP_GRADIENT_POLICY=deepcopy(source.AMP_GRADIENT_POLICY)
