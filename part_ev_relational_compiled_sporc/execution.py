@@ -1,6 +1,6 @@
 """Declared compiled solver with explicit exact-eager dispatch-audit calls.
 
-Only process-local matching functions change, for the lifetime of a worker.
+Matching and partitioner functions change only inside each worker's session.
 Compilation errors and unexpected compiler bypass are fatal. Scientific state
 contains neither compiler objects nor cached code.
 """

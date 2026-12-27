@@ -33,6 +33,7 @@ POLICY=dict(version='relational_partitioner_duplicate_heap_guard_diagnostic_v1',
 
 CORE_POLICY={k:v for k,v in POLICY.items() if k not in ('first_backend_graph','scope')}
 CORE_POLICY.update(version='torch251_min_cut_duplicate_heap_guard_v1',scope='caller_owned_worker_lifetime')
+_ACTIVE=None
 
 # The user's installed helper, structurally checked before changing one call.
 # Whitespace/line-number differences do not authorize a different algorithm.
@@ -165,10 +166,17 @@ def installed():
         'Unexpected installed partitioner path')
     raw=path.read_bytes()
     require(sha(raw)==CORE_POLICY['installed_source_sha256'],'Installed partitioner source hash changed')
-    original=partitioners.solve_min_cut
+    if _ACTIVE is None:original=partitioners.solve_min_cut
+    else:
+        module,original,active=_ACTIVE
+        require(module is partitioners and partitioners.solve_min_cut is active,
+            'Active partitioner guard changed during environment attestation')
     require(original.__globals__ is partitioners.__dict__ and original.__module__==partitioners.__name__
         and Path(original.__code__.co_filename).resolve()==path,'Unexpected loaded partitioner function')
     fixed,proof=replacement(original,raw.decode())
+    if _ACTIVE is not None:
+        require(code_structure(active.__code__)==code_structure(fixed.__code__),
+            'Active partitioner code differs from the authenticated guard')
     return partitioners,path,original,fixed,dict(policy=dict(CORE_POLICY),path=str(path),**proof)
 
 
@@ -179,13 +187,15 @@ def attest():
 
 @contextmanager
 def overlay():
+    global _ACTIVE
+    require(_ACTIVE is None,'Nested partitioner overlay forbidden')
     module,path,original,fixed,proof=installed()
     proof.update(installed_source_unchanged=True,restored=False)
-    module.solve_min_cut=fixed
+    module.solve_min_cut=fixed;_ACTIVE=(module,original,fixed)
     try:yield proof
     finally:
         intact=module.solve_min_cut is fixed
-        module.solve_min_cut=original
+        module.solve_min_cut=original;_ACTIVE=None
         proof['restored']=module.solve_min_cut is original
         proof['installed_source_unchanged']=sha(path.read_bytes())==CORE_POLICY['installed_source_sha256']
         require(intact and proof['restored'] and proof['installed_source_unchanged'],

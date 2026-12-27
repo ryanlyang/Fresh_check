@@ -6,7 +6,7 @@ from .config import POLICY
 def initial_limit(launch):
     first=launch.get('first_allocation_hours');pause=launch.get('pause_after_first_allocation',False)
     if first is None and pause is False:return None
-    if (type(first) is not int or not 1<=first<=launch.get('allocation_limit_hours',0)
+    if (type(first) is not int or not 1<=first<=min(launch.get('allocation_limit_hours',0),launch.get('max_train_hours',480))
             or pause is not True):
         raise ValueError('First allocation requires a separate bounded ceiling and an explicit reviewed-resume pause')
     return first

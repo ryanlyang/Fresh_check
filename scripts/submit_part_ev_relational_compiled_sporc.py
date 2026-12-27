@@ -40,7 +40,7 @@ def parse(argv=None):
     if args.resume_allocation_hours is not None and (args.mode!='resume' or not 1<=args.resume_allocation_hours<=480):
         parser.error('--resume-allocation-hours requires resume and must be within 1..480')
     if args.first_allocation_hours is not None and (args.mode not in ('plan','benchmark','pipeline')
-            or not 1<=args.first_allocation_hours<=args.allocation_hours):
+            or not 1<=args.first_allocation_hours<=min(args.allocation_hours,args.max_train_hours)):
         parser.error('--first-allocation-hours is a fresh-campaign choice within the per-job ceiling')
     if args.max_train_hours<1 or args.max_evaluate_hours<1 or (args.allocation_hours is not None and args.allocation_hours<1):parser.error('Positive reviewed cost/allocation ceilings required')
     if args.mode in ('review','dispatch','resume','status','reconcile','repair') and (args.platform or args.python):
@@ -101,7 +101,10 @@ def launch(args):
         print('Read-only. No files/jobs changed. Run reviewed pipeline on SPORC.');return
     if intended['environment'] is None:raise ValueError('Queue on Linux x86_64 SPORC with its existing interpreter')
     phases=['prepare','benchmark','summary']+(['dispatch'] if args.mode=='pipeline' else [])
-    intended['allocation_limit_hours']=S.allocation_limit(intended)
+    actual_limit=S.allocation_limit(intended)
+    if intended['first_allocation_hours'] is not None and actual_limit!=intended['allocation_limit_hours']:
+        raise ValueError('Live partition cannot preserve the reviewed later-allocation ceiling; do not silently freeze a shorter maintenance profile')
+    intended['allocation_limit_hours']=actual_limit
     from part_ev_relational_compiled_sporc.continuation import initial_limit
     initial_limit(intended)
     with P.file_lock(ROOT/'checkpoints/part_ev_relational_compiled_sporc/.submission.lock',blocking=False):

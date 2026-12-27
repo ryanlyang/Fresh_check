@@ -1,5 +1,11 @@
 # Compiled relational matching on two SPORC A100s
 
+The fresh guarded execution profile and the requested **7.5-day first job,
+20-day later ceiling and 40-day total budget** are documented in
+[maintenance continuation](MAINTENANCE_CONTINUATION.md). That profile queues only
+the first training allocation after admission, then waits for reviewed resume.
+Older frozen source/output remains unchanged.
+
 This is a fresh, isolated candidate workflow. It uses the existing relational
 matching model and compiled solver, with the same-node two-A100 stream and
 SyncBatchNorm adaptation. It does not alter the queued four-A100 diagnostic

@@ -269,6 +269,8 @@ def test_bad_or_active_resume_never_reaches_sbatch(tmp_path,monkeypatch,fault):
 def test_constructor_and_execution_source_closure_resolve_locally_with_mocked_remote_compiler(monkeypatch):
     from part_ev_relational_compiled_sporc import execution as X
     monkeypatch.setattr(X.K,'probe',lambda env:dict(policy=X.K.POLICY,compilers={'fixture':'local CPU only'}))
+    monkeypatch.setattr(X.H,'attest',lambda:dict(policy=X.H.CORE_POLICY,path='CPU fixture only',
+        original_function_ast_sha256='a'*64,fixed_function_ast_sha256='b'*64))
     row=P.runtime_environment()
     assert row['packages']['weaver-core']=='0.4.17'
     assert row['compiled_execution']==X.POLICY

@@ -4,6 +4,7 @@ import heapq
 import itertools
 from pathlib import Path
 import random
+import sys
 from types import SimpleNamespace
 from typing import List,Tuple
 import textwrap
@@ -104,7 +105,7 @@ def test_unreviewed_source_or_loaded_code_cannot_receive_guard(fault):
 def test_scope_restores_function_even_on_backend_failure_and_never_writes_install(tmp_path,monkeypatch,failure):
     raw=b'labelled installed source fixture';path=tmp_path/'partitioners.py';path.write_bytes(raw)
     original,fixed,_,proof=functions();module=SimpleNamespace(solve_min_cut=original)
-    monkeypatch.setitem(H.POLICY,'installed_source_sha256',H.sha(raw))
+    monkeypatch.setitem(H.CORE_POLICY,'installed_source_sha256',H.sha(raw))
     monkeypatch.setattr(H,'installed',lambda:(module,path,original,fixed,dict(proof)))
     before=path.read_bytes()
     if failure:
@@ -121,7 +122,7 @@ def test_scope_restores_function_even_on_backend_failure_and_never_writes_instal
 def test_overlay_detects_unexpected_replacement_but_restores_original(tmp_path,monkeypatch):
     path=tmp_path/'partitioners.py';path.write_bytes(b'fixture');original,fixed,_,proof=functions()
     module=SimpleNamespace(solve_min_cut=original)
-    monkeypatch.setitem(H.POLICY,'installed_source_sha256',H.sha(path.read_bytes()))
+    monkeypatch.setitem(H.CORE_POLICY,'installed_source_sha256',H.sha(path.read_bytes()))
     monkeypatch.setattr(H,'installed',lambda:(module,path,original,fixed,dict(proof)))
     with pytest.raises(ValueError,match='overlay'):
         with H.overlay():module.solve_min_cut=lambda:None
@@ -197,3 +198,32 @@ def test_reconstruction_preserves_defaults_annotations_and_does_not_reevaluate_t
     assert len(calls)==count
     assert fixed.__defaults__ is original.__defaults__ and fixed.__kwdefaults__ is original.__kwdefaults__
     assert fixed.__annotations__==annotations
+
+
+def test_prepared_environment_can_be_reauthenticated_inside_active_scope(tmp_path,monkeypatch):
+    # A labelled installed-module fixture exercises the real identity/code path
+    # without pretending local Torch/CPU is the frozen 2.5.1/CUDA runtime.
+    import torch
+    import torch._functorch as functorch
+    from types import ModuleType
+    module=ModuleType('torch._functorch.partitioners')
+    path=tmp_path/'torch/_functorch/partitioners.py';path.parent.mkdir(parents=True)
+    source=helper_source();path.write_text(source,encoding='utf-8');module.__file__=str(path)
+    module.__dict__.update(heapq=heapq,List=List,Tuple=Tuple,fx=SimpleNamespace(Node=Node))
+    exec(compile(source,str(path),'exec'),module.__dict__)
+    monkeypatch.setattr(functorch,'partitioners',module,raising=False)
+    monkeypatch.setattr(H.sys,'prefix',str(tmp_path))
+    monkeypatch.setattr(H.importlib.metadata,'version',lambda name:'CPU fixture')
+    for k,v in dict(python='.'.join(map(str,sys.version_info[:3])),torch=torch.__version__,
+            triton='CPU fixture',installed_source_sha256=H.sha(path.read_bytes())).items():
+        monkeypatch.setitem(H.CORE_POLICY,k,v)
+    original=module.solve_min_cut;before=H.attest()
+    with H.overlay() as proof:
+        fixed=module.solve_min_cut
+        after=H.attest()
+        assert module.solve_min_cut is fixed and fixed is not original
+        assert after['original_function_ast_sha256']==before['original_function_ast_sha256']
+        assert after['fixed_function_ast_sha256']==before['fixed_function_ast_sha256']
+        with pytest.raises(ValueError,match='Nested partitioner'):
+            with H.overlay():pytest.fail('Nested overlay entered')
+    assert module.solve_min_cut is original and proof['restored'] and H._ACTIVE is None
