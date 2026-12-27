@@ -102,6 +102,16 @@
     "continuation.py": {
       "source": "part_ev_relational_template_sporc/continuation.py",
       "sha256": "462c694b2cec6189c3dfa0238ddf20303f91756db0cdafd8f21fc7e1372e2b6a"
+    },
+    "loaders.py": {
+      "source": "part_ev_particle_field_sporc/loaders.py",
+      "sha256": "3f4165e96dfe4992cc6d78894adc27fe9b42d84cb02f8f5c159ccd6174be1c0d",
+      "adaptation": "Scoped relational policy/ownership names; native stream settings and cooperative retirement algorithm retained"
+    },
+    "loader_evidence.py": {
+      "source": "part_ev_particle_field_sporc/loader_evidence.py",
+      "sha256": "fd6afaeaacafcaacc6ebb24156a080cfe884c7fd583b69b0639265b65a329139",
+      "adaptation": "Scoped relational policy/ownership names; native stream settings and cooperative retirement algorithm retained"
     }
   },
   "authored": [
@@ -114,6 +124,7 @@
     "Pinned existing x86 compiler and same-node two-A100 execution",
     "SPORC two-visible-generator rank-private checkpoint structure",
     "Original numerical bounds and scientific computation preserved",
-    "960-hour actual-plus-reserved training cost cap and immutable shorter recovery receipts"
+    "960-hour actual-plus-reserved training cost cap and immutable shorter recovery receipts",
+    "Cooperative terminal loader retirement and required worker/pin-thread evidence after benchmark 22266074"
   ]
 }

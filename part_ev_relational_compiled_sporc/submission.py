@@ -19,6 +19,7 @@ REQUIRED_FILES={'part_ev_relational_compiled_sporc/'+name+'.py' for name in ('__
 from part_ev_relational_template.submission import REQUIRED_FILES as MODEL_FILES
 REQUIRED_FILES|=MODEL_FILES
 REQUIRED_FILES|={'part_ev_relational_compiled_sporc/'+name+'.py' for name in ('shape_audit','execution','restart_policy','restart_packets','restart_probe','restart_evidence','recovery')}
+REQUIRED_FILES|={'part_ev_relational_compiled_sporc/'+name+'.py' for name in ('loaders','loader_evidence')}
 
 
 def command(argv,**kwargs):
@@ -493,6 +494,7 @@ def resume(output,*,use_previous=False,allocation_hours=None):
             raise ValueError('All old chain jobs must be terminal before explicit resume')
         run=P.run_directory(output);store=CheckpointStore(run,plan['content_hash'])
         if (run/'health_failure.json').exists():raise ValueError('Recorded numerical health failure requires scientific review; no automatic recovery')
+        if (run/'loader_failure.json').exists():raise ValueError('Loader shutdown failure requires review; no automatic recovery')
         recovered_state=None
         if (run/'training_complete.json').exists():
             if use_previous:raise ValueError('Do not roll back an already complete training')

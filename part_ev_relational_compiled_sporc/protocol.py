@@ -27,7 +27,8 @@ from scripts.part_ev_relational_compiled_scaling_policy import FILES as DIAGNOST
 SOURCE_FILES+=tuple('scripts/'+name for name in DIAGNOSTIC_HELPERS)
 SOURCE_FILES+=('scripts/part_ev_relational_a100_compiler.py','scripts/part_ev_relational_a100_scaling_policy.py',
     'part_ev_relational_compiled_sporc/COPY_PROVENANCE.json',
-    'scripts/part_ev_relational_partitioner_fix.py','part_ev_relational_compiled_sporc/MAINTENANCE_CONTINUATION.md')
+    'scripts/part_ev_relational_partitioner_fix.py','part_ev_relational_compiled_sporc/MAINTENANCE_CONTINUATION.md',
+    'part_ev_relational_compiled_sporc/LOADER_RETIREMENT.md')
 
 def source_allowed(name):
     p=Path(name)

@@ -1,5 +1,10 @@
 # Compiled relational matching on two SPORC A100s
 
+Benchmark 22266074 reached candidate replay timing and then failed on a loader
+worker SIGABRT. The [cooperative loader repair](LOADER_RETIREMENT.md) preserves
+the native streams and adds required clean-shutdown evidence. It requires a
+fresh full benchmark in a new output; the failed campaign remains unchanged.
+
 The fresh guarded execution profile and the requested **7.5-day first job,
 20-day later ceiling and 40-day total budget** are documented in
 [maintenance continuation](MAINTENANCE_CONTINUATION.md). That profile queues only

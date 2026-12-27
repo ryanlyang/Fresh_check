@@ -1,5 +1,10 @@
 # Guarded relational matching: first 7.5 days, then reviewed continuation
 
+**Update after benchmark 22266074:** the initial campaign below failed during
+loader retirement. Use the new output and current submission command in
+[cooperative loader retirement](LOADER_RETIREMENT.md). The allocation policy in
+this document is unchanged; its original command remains historical context.
+
 Job **22265951** passed the independent prefix, compiler value/gradient
 qualification and full-capacity synthetic profile on both A100 ranks with the
 process-local duplicate-heap guard. Its supplied summaries also confirm
