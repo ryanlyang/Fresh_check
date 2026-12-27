@@ -296,12 +296,23 @@ def learning_checks(raw, *, expected_dtype):
                 initial_loss=before, final_loss=after)
 
 
+def allocator_delta(before, after):
+    result = {}
+    for name, key in (('allocation_retries', 'num_alloc_retries'), ('ooms', 'num_ooms')):
+        a, b = before.get(key, 0), after.get(key, 0)
+        if type(a) is not int or type(b) is not int or a < 0 or b < a:
+            raise ValueError('Monotone per-process allocator counters required')
+        result[name] = b - a
+    return result
+
+
 def timing_case(mode, n, device, *, alive=lambda: None):
     if mode not in K.TIMING['modes'] or n not in K.TIMING['lengths']:
         raise ValueError('Fixed full-capacity timing controls required')
     gc.collect()
     torch.cuda.empty_cache()
     torch.cuda.reset_peak_memory_stats(device)
+    counters_before = {k: torch.cuda.memory_stats(device).get(k, 0) for k in ('num_alloc_retries', 'num_ooms')}
     seed_everything(K.TIMING['seed'])
     factory = M.build_model if mode == 'fp32_core' else M.original.build_model
     model = factory(trim=False).to(device)
@@ -328,9 +339,10 @@ def timing_case(mode, n, device, *, alive=lambda: None):
         history.append({k: row[k] for k in ('attempt', 'loss', 'skipped', 'scale', 'lookahead', 'gradient_norm')})
     torch.cuda.synchronize(device)
     seconds = time.monotonic() - start
+    counters_after = {k: torch.cuda.memory_stats(device).get(k, 0) for k in counters_before}
     return dict(mode=mode, n=n, batch=b, warmup=K.TIMING['warmup'], measured=K.TIMING['measured'],
                 seconds=seconds, seconds_per_attempt=seconds / K.TIMING['measured'], history=history,
                 first_precision=first_precision,
                 allocated=torch.cuda.max_memory_allocated(device), reserved=torch.cuda.max_memory_reserved(device),
-                allocation_retries=torch.cuda.memory_stats(device).get('num_alloc_retries', 0),
-                ooms=torch.cuda.memory_stats(device).get('num_ooms', 0))
+                allocator_counters_before=counters_before, allocator_counters_after=counters_after,
+                **allocator_delta(counters_before, counters_after))

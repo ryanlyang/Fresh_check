@@ -72,7 +72,9 @@ The fixed stages are:
    twenty measured attempts, actual skip counts, first precision audit and
    allocated/reserved GPU memory. Keep the 90% memory envelope and 5% measured
    skip ceiling. OOM is a recorded infeasible mode, not an unexplained success
-   or a reason to change batch size automatically.
+   or a reason to change batch size automatically. Allocator retry/OOM counts
+   are deltas from each mode's recorded starting counters; a previous mode's
+   OOM cannot contaminate a later measurement.
 
 Gradient fixtures retain the original nonzero State-EV clone rule; both timing
 controls use that same existing clone operation with seed 618 to exercise the
@@ -137,16 +139,19 @@ matched, and disposable learning passed the original 16-success/147-active/
 loss-decrease checks. This is CPU preflight; the recorded SPORC environment and
 actual A100 memory/speed remain to be measured.
 
-**172 distinct tests passed** across the final runs: the combined new/original
+**177 distinct tests passed** across the final runs: the combined new/original
 core, derivative and trace suites passed 165 tests in 231.30 seconds; ten
 targeted follow-up checks passed in 6.47 seconds, including seven new checks for
-the worker's RUNNING identity matching the same completed allocation. Existing
-native Torch warnings remain. Every overlay Python file passed Python 3.10
-grammar checks, and the shell wrapper passed `bash -n`.
+the worker's RUNNING identity matching the same completed allocation; seven
+allocator/source checks passed in 9.65 seconds, including five new tests for
+independent per-mode counters after a prior OOM and rejection of hidden OOMs.
+Existing native Torch warnings remain. Every overlay Python file passed Python
+3.10 grammar checks, and the shell wrapper passed `bash -n`.
 
 ```text
 .venv\Scripts\python.exe -B -m pytest tests/test_reciprocal_fp32_core_diagnostic.py tests/test_reciprocal_core_precision.py tests/test_reciprocal_two_step_derivative_investigation.py tests/test_reciprocal_trace_operand_analysis.py -q --disable-warnings
 .venv\Scripts\python.exe -B -m pytest tests/test_reciprocal_fp32_core_diagnostic.py -k "review_binds or cold_prerequisite or additive_snapshot or source_files" -q --disable-warnings
+.venv\Scripts\python.exe -B -m pytest tests/test_reciprocal_fp32_core_diagnostic.py -k "allocator or prior_mode or source_files or additive_snapshot or timing_review" -q --disable-warnings
 ```
 
 Coverage includes fixed scales/reference math, preserved original factories and

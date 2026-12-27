@@ -375,6 +375,43 @@ def test_bounded_exclusive_packets_reserve_and_path_rules(tmp_path, monkeypatch)
     assert (tmp_path / 'results/tiny.pt').exists()
 
 
+def test_a_prior_mode_oom_does_not_contaminate_the_next_modes_memory_counters():
+    before = {'num_ooms': 1, 'num_alloc_retries': 7}
+    assert C.allocator_delta(before, dict(before)) == dict(ooms=0, allocation_retries=0)
+    after = dict(num_ooms=2, num_alloc_retries=9)
+    assert C.allocator_delta(before, after) == dict(ooms=1, allocation_retries=2)
+
+
+@pytest.mark.parametrize('before,after', [({'num_ooms': 2}, {'num_ooms': 1}),
+                                        ({'num_alloc_retries': -1}, {}),
+                                        ({'num_ooms': True}, {'num_ooms': 1})])
+def test_invalid_allocator_counters_fail_closed(before, after):
+    with pytest.raises(ValueError, match='Monotone'):
+        C.allocator_delta(before, after)
+
+
+def test_timing_review_uses_each_modes_allocator_delta_and_rejects_hidden_oom(monkeypatch):
+    # Precision/scheduler authority is mocked here; this isolates numerical
+    # accounting of successive modes after an earlier failed allocation.
+    from part_ev_reciprocal_fp32_core import precision
+    from part_ev_reciprocal_refinement_v2 import precision as original_precision
+    monkeypatch.setattr(precision, 'validate', lambda *a, **k: None)
+    monkeypatch.setattr(original_precision, 'validate', lambda *a, **k: None)
+    records = []
+    for mode in K.TIMING['modes']:
+        for n in K.TIMING['lengths']:
+            history = [dict(attempt=i + 1, skipped=0, lookahead=(i + 1) % 6) for i in range(40)]
+            records.append(dict(mode=mode, n=n, batch=256, warmup=20, measured=20,
+                seconds=10., seconds_per_attempt=.5, history=history, first_precision={},
+                allocated=10 * 2**30, reserved=11 * 2**30, allocation_retries=0, ooms=0,
+                allocator_counters_before=dict(num_ooms=1, num_alloc_retries=7),
+                allocator_counters_after=dict(num_ooms=1, num_alloc_retries=7)))
+    assert cli.timing_checks(records, 40 * 2**30)['passed']
+    records[-1]['allocator_counters_after']['num_ooms'] += 1
+    with pytest.raises(ValueError, match='Per-mode'):
+        cli.timing_checks(records, 40 * 2**30)
+
+
 def test_result_metadata_cannot_overwrite_or_exceed_raw_budget(tmp_path, monkeypatch):
     (tmp_path / 'results').mkdir()
     P.result_metadata(tmp_path, 'report.json', {'complete': True, 'authorizes_training': False})

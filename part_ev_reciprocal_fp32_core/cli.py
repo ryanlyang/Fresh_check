@@ -112,6 +112,10 @@ def timing_checks(rows, total_memory):
             if value['attempt'] != i + 1 or value['skipped'] not in (0, 1) or value['lookahead'] != counter % 6:
                 raise ValueError('Timing history does not preserve attempted updates/Ranger calls')
         skips = sum(v['skipped'] for v in row['history'][row['warmup']:])
+        from .compute import allocator_delta
+        counters = allocator_delta(row['allocator_counters_before'], row['allocator_counters_after'])
+        if any(row[k] != v for k, v in counters.items()):
+            raise ValueError('Per-mode allocator counters changed')
         if (type(row['allocated']) is not int or type(row['reserved']) is not int
             or row['allocated'] <= 0 or row['reserved'] < row['allocated']
             or row['allocation_retries'] < 0 or row['ooms'] < 0):

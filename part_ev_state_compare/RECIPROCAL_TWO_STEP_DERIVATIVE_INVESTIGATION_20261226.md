@@ -258,5 +258,5 @@ CPU preflight passed all 160 core packets, the full-model gradient/checkpoint
 checks and disposable learning. Actual A100 results remain outstanding. The
 new allocation is one 40-GB A100/four CPUs/16 GiB/90 minutes maximum; new raw
 storage is capped at 768 MiB and no original tensor banks or data are copied.
-The implementation has 172 distinct passing local tests; see its README for
+The implementation has 177 distinct passing local tests; see its README for
 the run split, source-isolation limits and exact prepare/submit/review commands.
