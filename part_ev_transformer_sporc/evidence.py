@@ -18,9 +18,12 @@ def ranks(rows):require(isinstance(rows,list) and len(rows)==2 and [r['rank'] fo
 def validate_math(*args,**kwargs):return M.validate_math(*args,**kwargs)
 def process_peak(row):return M.process_peak(row)
 
-def precision(row,dtype,arm,spec,*,backward=False):
+def precision(row,dtype,arm,spec,*,backward=False,forwards=1):
     from .precision import validate
-    validate(row,dtype,candidate=arm=='candidate',inventory=spec['linear_inventories'][arm],backward=backward)
+    coverage=dict(forwards=forwards) if 'forward_calls' in row else {}
+    validate(row,dtype,candidate=arm=='candidate',inventory=spec['linear_inventories'][arm],backward=backward,**coverage)
+    if 'forward_calls' in row:
+        require(type(row['forward_calls']) is int and row['forward_calls']==forwards,'Complete measured forward precision coverage')
     if backward:require(sum(row.get('gradient_buckets',[]))==COUNTS[arm],'Full actual DDP bucket inventory')
 
 def health_inventory(row,spec):
@@ -305,7 +308,7 @@ def validate(row,spec,launch,*,packet_root=None):
         precision(v['precision'],'torch.float32',arm,spec)
         for key,batch,warm,steps in [('throughput',256,10,20),('latency',1,10,100),('full_validation',512,1,3)]:
             p=m['inference'][key];require((p['batch'],p['particles'],p['warmup'],p['steps'])==(batch,128,warm,steps) and positive(p['seconds']),'Complete FP32 inference timing')
-            precision(p['precision'],'torch.float32',arm,spec)
+            precision(p['precision'],'torch.float32',arm,spec,forwards=steps)
         ranks(m['memory']);host([r['host'] for r in m['memory']])
         for p in m['memory']:require(0<p['allocated']<=p['reserved']<.90*gpu['total_memory'],'Full-arm transient device peak')
         require(len(m['freed_live_bytes'])==2 and all(len(p)==4 and max(p)-min(p)<=64*2**20 for p in m['freed_live_bytes']),'Settled allocation lifetime')

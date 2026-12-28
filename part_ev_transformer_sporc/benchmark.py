@@ -205,10 +205,22 @@ def create(ctx):
                 visible_forward_backward_flops=sum(r.flops or 0 for r in prof.key_averages()),
                 excluded_operations=sorted(r.key for r in prof.key_averages() if r.key.startswith('aten::') and not r.flops),
                 note='Partial operator counts, not total model FLOPs; native source profiles separately cover mechanism-specific scopes.')
-            if missing:
+            # All peers must agree before entering the root-only precheck's
+            # collectives; one missing rank must not leave another in it.
+            if not R.agree(not missing,device,world):
                 error=ValueError('Missing actual-DDP profile scopes: '+str(missing)+'; observed: '+str(sorted(rows)))
                 error.profile_evidence=result
                 raise error
+            if getattr(ctx.C,'INFERENCE_PRECISION_PRECHECK',False):
+                def inference_precheck():
+                    base.eval()
+                    with torch.no_grad(),model_precision(base,device,training=False):
+                        with ctx.precision.audit_precision(base,expected_dtype=torch.float32) as precision:
+                            for _ in range(2):
+                                if not bool(base(*xs).isfinite().all()):raise ValueError('Nonfinite inference precision precheck')
+                    return dict(passed=True,scope='rank0_helper_thread',world_size=world,device_type=device.type,
+                        events=len(y),particles=xs[1].shape[-1],forwards=2,precision=precision)
+                result['inference_precision_precheck']=R.root_call(inference_precheck,rank,world)
             return result
         finally:ctx.model.close(base)
 

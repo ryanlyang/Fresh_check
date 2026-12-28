@@ -11,4 +11,4 @@ def audit_precision(model,*,expected_dtype=torch.float32,gradient_buckets=()):
     macros=getattr(getattr(model,'mod',None),'macros',())
     recomputed=bool(candidate(model) and model.training and macros
         and all(m.checkpointed for m in macros) and row['backward_boundary_thread'] is not None)
-    validate(row,str(expected_dtype),inventory=inventory(model),candidate=candidate(model),backward=recomputed)
+    validate(row,str(expected_dtype),inventory=inventory(model),candidate=candidate(model),backward=recomputed,forwards=row['forward_calls'])

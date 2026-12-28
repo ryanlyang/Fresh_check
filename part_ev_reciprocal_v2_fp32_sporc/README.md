@@ -40,7 +40,7 @@ Commit/push locally, then pull on SPORC before using this fresh output:
 ```bash
 cd /home/ryreu/atlas/Fresh_check
 git pull --ff-only
-RECIP_FP32="$PWD/checkpoints/part_ev_reciprocal_v2_fp32_sporc/reciprocal_v2_fp32_s101_v2"
+RECIP_FP32="$PWD/checkpoints/part_ev_reciprocal_v2_fp32_sporc/reciprocal_v2_fp32_s101_v3"
 bash sbatch/submit_part_ev_reciprocal_v2_fp32_sporc.sh \
   --mode plan --output "$RECIP_FP32"
 bash sbatch/submit_part_ev_reciprocal_v2_fp32_sporc.sh \
@@ -91,7 +91,7 @@ For this route the identical mandatory profile now runs **first**, before the
 lengthy numerical bank. Both ranks' required, observed and missing scope sets
 are retained in `benchmark.json` on a scope rejection, including a failure on
 only one rank. The check is not duplicated and no later gate is skipped.
-Use the fresh **v2** path above after pushing locally and pulling on SPORC.
+That correction used a fresh **v2** snapshot. The current retry uses **v3**.
 Actual CUDA/NCCL qualification still requires this complete fresh benchmark.
 
 Retry validation on local Python 3.14 / CPU PyTorch 2.12.1: 215 tests passed,
@@ -102,6 +102,60 @@ proofs, populated disk state, overflow/restart/engine recovery, cold committed
 source imports, the unchanged diagnostic and host-memory admission. Changed
 Python sources also pass Python 3.10 grammar checking. Local CPU execution
 does not establish CUDA/NCCL or SPORC PyTorch 2.5.1 runtime qualification.
+
+## Per-forward inference audit after job 22268459
+
+The supplied v2 output records both actual A100 profile rows passing, with no
+missing scopes. All ten prerequisite checks completed. Candidate logs show all
+4,200 measured training attempts and all forty attempts in each stress,
+near-collinear and mixed-multiplicity window. The run then stopped inside
+root-only inference with `All six FP32 macro contractions required:
+forward/projection`. The arm had not returned, so `models` remained empty and
+summary 22268460 rejected incomplete benchmark 22268459.
+
+The inference audit surrounds twenty throughput forwards (and subsequently
+100 latency or three full-validation forwards), while the adopted precision
+validator expected six contractions for the entire context. Six is the correct
+count for one forward. A local two-forward reproduction produced twelve in
+each learned scope and failed the old rule.
+
+Fresh source records an ordered, bounded ledger for every model forward,
+including its actual module observations and functional operation counts.
+Every individual candidate forward still requires exactly six FP32 contractions
+in each of the four learned scopes and FP32 statistics/updates. The ledger's
+forward macro operations must equal the aggregate observed operations. A missing
+call, wrong dtype, wrong population, or compensating five/seven-call pair fails.
+Training still requires one forward and the original six recomputed contractions
+per scope. Outside-core activations, masters, buckets and backend flags retain
+their checks. Readers default to one forward; larger windows must declare their
+expected population explicitly. The inference admission reader requires precisely
+twenty, 100 and three observed forwards for the existing windows. Control forwards retain their
+full module observations as well. The original diagnostic validator is unchanged.
+
+The first mandatory profile now also runs two actual FP32 no-grad forwards on
+rank zero through the same root helper-thread path. Both ranks retain identical
+precheck evidence and admission revalidates it. Scope agreement is coordinated
+before this root collective, including when only one rank lacks a scope. A
+precheck failure stops before the independent numerical bank. This tiny N17
+check does not replace full inference timing or any other benchmark gate.
+
+The original three inference populations, warmups, iteration counts, timing
+boundaries, ROOT streams, training schedule and all numerical bounds remain.
+The ledger retains counts/dtypes/module names only, with at most 100 forward
+records per audit and no tensor copies. Failed v1/v2 snapshots remain failed.
+Push locally and pull on SPORC, then use the fresh **v3** command above. The
+existing benchmark/source budget and four-GiB free-space reserve still apply.
+
+Local validation: 153 regression tests passed, with one CUDA allocator test
+skipped; forty focused per-forward/reader/DDP precision checks and five window/
+batch-one/N128 shape checks passed. These include real CPU two-rank root-helper
+failure handling, all three inference iteration counts on both arms, exact
+outputs/state/RNG preservation, forged-ledger rejection, single-forward training
+and recomputation, numerical proofs, cold frozen-source execution and four-port
+distributed gradient/learning/overflow/restart/engine recovery. Compact CPU
+fixtures do not measure full 256/512-event A100 throughput or establish CUDA/NCCL
+qualification. Python 3.10 grammar is checked; actual SPORC PyTorch 2.5.1 and
+full inference timing still require the fresh benchmark.
 
 ## Local validation
 

@@ -133,6 +133,23 @@ def _profile_worker(rank,uri,root):
     try:
         c=context();row=c.benchmark.profile(torch.device('cpu'),rank,2)
         (Path(root)/f'profile_rank{rank}.json').write_text(json.dumps(row))
+        # Exercise a real one-root precheck failure before the expensive bank.
+        from contextlib import contextmanager
+        original_audit=c.precision.audit_precision
+        @contextmanager
+        def broken_eval(model,**kwargs):
+            if not model.training:raise ValueError('injected inference precheck failure')
+            with original_audit(model,**kwargs) as value:yield value
+        c.runtime.DEADLINE=float('inf')
+        spec={k:'fixture' for k in ('content_hash','source_sha256','science_sha256','data_contents_sha256')};spec['environment']={}
+        class Sampler:
+            def start(self):return self
+            def stop(self):return {}
+        with patch.dict('os.environ',SLURM_JOB_ID='fixture'),patch.object(torch.cuda,'reset_peak_memory_stats'),patch(
+            'part_ev_transformer_sporc.diagnostics.HostSampler',Sampler),patch.object(c.precision,'audit_precision',broken_eval),patch.object(
+            c.verification,'independent',side_effect=AssertionError('Independent bank must not start')):
+            with pytest.raises(RuntimeError,match='injected inference precheck failure'):
+                c.port('benchmark').run(Path(root)/'precheck_failed',spec,dict(content_hash='fixture'),torch.device('cpu'),rank,2,{})
         # Only rank one misses a required label. Exercise the actual run's
         # collectives and error publication, rather than two independent calls.
         if rank==1:c.C.PROFILE_SCOPES=c.C.PROFILE_SCOPES|{'nonexistent.required.scope'}
@@ -157,6 +174,12 @@ def test_actual_two_rank_ddp_profile_keeps_all_thirteen_scopes(tmp_path):
     assert all(r['passed'] and r['world_size']==2 and not r['missing_scopes']
         and set(r['stages'])==context().C.PROFILE_SCOPES for r in rows)
     assert all(r['stages']['refinement.recompute']['calls']==3 for r in rows)
+    prechecks=[r['inference_precision_precheck'] for r in rows]
+    assert prechecks[0]==prechecks[1] and prechecks[0]['precision']['forward_calls']==2
+    assert prechecks[0]['scope']=='rank0_helper_thread' and prechecks[0]['world_size']==2
+    stopped=context().protocol.checked(tmp_path/'precheck_failed/benchmark.json')
+    assert not stopped['complete'] and stopped['models']=={} and not stopped['checks']
+    assert 'injected inference precheck failure' in stopped['error']
     assert all((tmp_path/f'rejected_rank{i}.json').exists() for i in (0,1))
     failed=context().protocol.checked(tmp_path/'failed/benchmark.json')
     assert not failed['complete'] and set(failed['checks'])=={'profile'}

@@ -13,6 +13,11 @@ The precision audit requires all outside-core
 modules at the original activation dtype, all six contractions in each of four
 macro scopes in FP32, FP32 statistics/updates, and every checkpoint recomputation.
 Master weights, inventories and backend flags retain their original rules.
+Repeated inference forwards have an ordered per-forward observation ledger:
+each forward independently requires all six contractions in every core scope,
+and the sum must match the observed functional totals. The benchmark reader
+binds the ledger length to the actual twenty/100/three-step timing window.
+Training keeps its single-forward/six-recomputation requirement.
 Raw execution evidence records the actual checkpoint/eager roles. Complete-state
 restart rejects a missing precision descriptor or a changed live macro class,
 step count or checkpoint setting before restoring all original state.
