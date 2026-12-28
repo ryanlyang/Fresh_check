@@ -27,6 +27,8 @@ def data(tmp_path):
         ('part_ev_latent_forest_sporc','22232013',(.803,.811)),
         ('part_ev_sparse_code_sporc','22257027',(.802,)),
         ('part_ev_mixed_orthogonal_sporc','22265799',(.804,)),
+        ('part_ev_measurement_axial_half_sporc','22267144',(.805,)),
+        ('part_ev_relational_compiled_sporc','22267877',(.806,)),
     ):
         campaign=base/family/('fixture_'+job)
         journal='production_submissions.json'
@@ -35,7 +37,8 @@ def data(tmp_path):
             # retry has a separate journal in the same campaign directory.
             write(campaign/journal,[dict(phase='train',status='recorded',job='22262951')],seal=False)
             journal='resume_001_submissions.json'
-        write(campaign/journal,[dict(phase='train',status='recorded',job=job)],seal=False)
+        phase='train_000' if family=='part_ev_relational_compiled_sporc' else 'train'
+        write(campaign/journal,[dict(phase=phase,status='recorded',job=job)],seal=False)
         task=dict(architecture='candidate',run_id='RUN_'+job,seed=101,recipe='ranger_full_v1')
         write(campaign/'production.json',dict(tasks=[task],recipes={'ranger_full_v1':V.RECIPE}))
         spec,_=V.read(campaign/'production.json');run=campaign/'production/runs'/task['run_id']/'seed_101';refs=[]
@@ -64,6 +67,8 @@ def test_same_check_deltas_common_cutoff_and_read_only_json_only(data,monkeypatc
     assert 'Sparse-code: 80.2000% (+0.2000 pp)' in report
     assert 'Mixed-ortho: job 22265799, 1/50 committed checks' in report
     assert 'Mixed-ortho: 80.4000% (+0.4000 pp)' in report
+    assert 'Axial-half: job 22267144, 1/50 committed checks' in report
+    assert 'Rel-compiled: job 22267877, 1/50 committed checks' in report
     assert 'common completed check 1' in report and 'Scalar/vector: 80.1000%' in report
     assert '\n    3 ' not in report and 'not a full dataset epoch' in report
     assert files=={p:p.read_bytes() for p in base.rglob('*') if p.is_file()}
