@@ -47,6 +47,7 @@ def test_preview_reads_no_payloads_and_metadata_source_survive_apply(tmp_path,mo
     'part_ev_measurement_axial_sporc','part_ev_sparse_code_sporc',
     'part_ev_mixed_orthogonal_sporc','part_ev_reciprocal_refinement_sporc',
     'part_ev_reciprocal_refinement_v2','part_ev_reciprocal_refinement_v2_sporc',
+    'part_ev_measurement_axial_half_sporc','part_ev_reciprocal_v2_fp32_sporc','part_ev_relational_compiled_sporc',
     'part_ev_layerwise_ddp','part_ev_rejection_eval','part_ev_relational_template_gh200'])
 def test_planned_and_reference_families_protected_even_without_live_jobs(tmp_path,family):
     repo,queue,files=fixture(tmp_path);queue['rows']=[]

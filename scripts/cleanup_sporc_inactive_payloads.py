@@ -34,6 +34,9 @@ REQUIRED={
     # The v2 failures are still under investigation, even with no live job.
     # Their raw core packets must not be retired by the older family sweep.
     'part_ev_reciprocal_refinement_v2','part_ev_reciprocal_refinement_v2_sporc',
+    # Fresh independent ports need the same protection before they are queued.
+    'part_ev_measurement_axial_half_sporc','part_ev_reciprocal_v2_fp32_sporc',
+    'part_ev_relational_compiled_sporc',
     'part_ev_layerwise_ddp','part_ev_rejection_eval',
 }
 PAYLOADS={'.pt','.pth','.npz','.npy','.ckpt','.safetensors','.onnx','.pkl','.pickle'}
