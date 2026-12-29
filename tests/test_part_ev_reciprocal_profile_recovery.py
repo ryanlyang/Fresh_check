@@ -113,6 +113,7 @@ def test_benchmark_profiles_first_and_retains_both_rank_failure_rows(tmp_path,mo
     def gather(row,*_):return [row,dict(row,rank=1)]
     monkeypatch.setattr(R,'gather',gather)
     monkeypatch.setattr(R,'log',lambda event,**row:stages.append(row['phase']))
+    monkeypatch.setattr(P,'check_storage',lambda _:dict(required_bytes=1,available_bytes=2))
     monkeypatch.setattr(c.benchmark,'profile',incomplete)
     monkeypatch.setattr(c.verification,'independent',lambda *a,**k:pytest.fail('Expensive bank started before profiling'))
     spec={k:'fixture' for k in ('content_hash','source_sha256','science_sha256','data_contents_sha256')};spec['environment']={}
@@ -120,7 +121,7 @@ def test_benchmark_profiles_first_and_retains_both_rank_failure_rows(tmp_path,mo
         with pytest.raises(ValueError,match='by rank'):
             B.run(tmp_path,spec,dict(content_hash='fixture'),torch.device('cpu'),0,2,{})
     row=P.checked(tmp_path/'benchmark.json')
-    assert row['complete'] is False and row['models']=={} and stages==['profile']
+    assert row['complete'] is False and row['models']=={} and stages==['storage_preflight','profile']
     assert [r['rank'] for r in row['checks']['profile']]==[0,1]
     assert all(r['missing_scopes']==['refinement.recompute'] for r in row['checks']['profile'])
 
@@ -145,7 +146,7 @@ def _profile_worker(rank,uri,root):
         class Sampler:
             def start(self):return self
             def stop(self):return {}
-        with patch.dict('os.environ',SLURM_JOB_ID='fixture'),patch.object(torch.cuda,'reset_peak_memory_stats'),patch(
+        with patch.dict('os.environ',SLURM_JOB_ID='fixture'),patch.object(c.protocol,'check_storage',return_value={}),patch.object(torch.cuda,'reset_peak_memory_stats'),patch(
             'part_ev_transformer_sporc.diagnostics.HostSampler',Sampler),patch.object(c.precision,'audit_precision',broken_eval),patch.object(
             c.verification,'independent',side_effect=AssertionError('Independent bank must not start')):
             with pytest.raises(RuntimeError,match='injected inference precheck failure'):
@@ -158,7 +159,7 @@ def _profile_worker(rank,uri,root):
         class Sampler:
             def start(self):return self
             def stop(self):return {}
-        with patch.dict('os.environ',SLURM_JOB_ID='fixture'),patch.object(torch.cuda,'reset_peak_memory_stats'),patch(
+        with patch.dict('os.environ',SLURM_JOB_ID='fixture'),patch.object(c.protocol,'check_storage',return_value={}),patch.object(torch.cuda,'reset_peak_memory_stats'),patch(
             'part_ev_transformer_sporc.diagnostics.HostSampler',Sampler),patch.object(c.verification,'independent',
             side_effect=AssertionError('Independent bank must not start')):
             with pytest.raises(ValueError,match='nonexistent.required.scope'):

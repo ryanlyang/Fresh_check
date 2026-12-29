@@ -22,7 +22,7 @@ settings. The strengthened v2 real-ROOT boundary retains three successful
 updates and two independent full restorations.
 
 Request: one tier3 node, **two A100s, eight CPUs, 128 GiB host memory, two Torch
-threads, 135-minute benchmark**, with the existing 900-second reserve. Both
+threads, 240-minute benchmark**, with the existing 900-second reserve. Both
 4,200-attempt real-stream arms, N128 stress/pathologies, learning/restart/overflow,
 normalization, actual ROOT replay/validation, profile/latency/inference,
 checkpoint I/O, finite-file/global metrics, owner/account/QoS/environment
@@ -40,7 +40,7 @@ Commit/push locally, then pull on SPORC before using this fresh output:
 ```bash
 cd /home/ryreu/atlas/Fresh_check
 git pull --ff-only
-RECIP_FP32="$PWD/checkpoints/part_ev_reciprocal_v2_fp32_sporc/reciprocal_v2_fp32_s101_v3"
+RECIP_FP32="$PWD/checkpoints/part_ev_reciprocal_v2_fp32_sporc/reciprocal_v2_fp32_s101_v4"
 bash sbatch/submit_part_ev_reciprocal_v2_fp32_sporc.sh \
   --mode plan --output "$RECIP_FP32"
 bash sbatch/submit_part_ev_reciprocal_v2_fp32_sporc.sh \
@@ -91,7 +91,7 @@ For this route the identical mandatory profile now runs **first**, before the
 lengthy numerical bank. Both ranks' required, observed and missing scope sets
 are retained in `benchmark.json` on a scope rejection, including a failure on
 only one rank. The check is not duplicated and no later gate is skipped.
-That correction used a fresh **v2** snapshot. The current retry uses **v3**.
+That correction used a fresh **v2** snapshot. The current retry uses **v4**.
 Actual CUDA/NCCL qualification still requires this complete fresh benchmark.
 
 Retry validation on local Python 3.14 / CPU PyTorch 2.12.1: 215 tests passed,
@@ -143,8 +143,9 @@ The original three inference populations, warmups, iteration counts, timing
 boundaries, ROOT streams, training schedule and all numerical bounds remain.
 The ledger retains counts/dtypes/module names only, with at most 100 forward
 records per audit and no tensor copies. Failed v1/v2 snapshots remain failed.
-Push locally and pull on SPORC, then use the fresh **v3** command above. The
-existing benchmark/source budget and four-GiB free-space reserve still apply.
+That inference correction used a fresh **v3** snapshot. The storage-accounting
+correction below uses **v4**. The existing benchmark/source budget and four-GiB
+free-space reserve still apply.
 
 Local validation: 153 regression tests passed, with one CUDA allocator test
 skipped; forty focused per-forward/reader/DDP precision checks and five window/
@@ -156,6 +157,54 @@ distributed gradient/learning/overflow/restart/engine recovery. Compact CPU
 fixtures do not measure full 256/512-event A100 throughput or establish CUDA/NCCL
 qualification. Python 3.10 grammar is checked; actual SPORC PyTorch 2.5.1 and
 full inference timing still require the fresh benchmark.
+
+## Benchmark-only storage after job 22270092
+
+The supplied v3 output records passing profile rows and the two-forward root
+inference precheck. All prerequisite stages completed, followed by all 4,200
+candidate training attempts. The run stopped at the checkpoint I/O probe before
+candidate validation and the control arm: the guard requested 17.739 GiB while
+17.352 GiB was available. No timing arm was committed and the summary correctly
+rejected incomplete benchmark 22270092.
+
+The disposable probe called `check_storage(..., production=True)`, even though
+this public route schedules only prepare/benchmark/summary. This reserved an
+additional 0.7575209439 GiB for future production outputs. With the declared
+benchmark-only mode, the requirement at that point would have been approximately
+16.981 GiB using the displayed rounded figures. The probe now lets the storage
+guard select the recorded launch mode. Automatic production pipelines retain
+their full reservation through `auto_production`; actual production publishing
+continues to request production storage explicitly. The sixteen-GiB proof cap,
+256-MiB source cap, authenticated written-file credit, per-write reserve and
+four-GiB safety reserve are unchanged.
+
+The worker also rechecks exact remaining headroom at `storage_preflight` before
+profiling and the long independent bank. This detects space consumed while a
+job waits in the queue. It writes the ordinary failure artifact if the guard
+rejects and does not delete files or waive the check.
+
+V3 used 75m44s before candidate validation and the complete control arm. V4
+prospectively requests **four hours**, including the unchanged fifteen-minute
+shutdown reserve: 225 useful minutes. Both full 4,200-attempt arms, all other
+probes, training recipe and numerical gates remain. The old 135-minute request
+and failed source snapshots remain historical evidence; no interrupted timing
+arm is adopted or spliced into v4.
+
+Push locally and pull on SPORC before using the fresh **v4** command above. A
+fresh benchmark initially requires 20.250 GiB headroom including reserve.
+Previous size measurements put the v1/v2 failed probes near 6.2 GiB together;
+that is an inventory lead, not deletion authority. Retain v3, all diagnostics
+and all production/restart/selected payloads while any narrower cleanup is
+reviewed. No quota or proof budget is reduced to make the retry fit.
+
+Local storage regression: 23 checks passed, including the displayed quota
+counterexample, all five original/current port reservation modes, rejection at
+one byte below the requirement, proof-cap rejection, three genuine complete
+CPU Ranger/model/scaler/RNG/private-stream write/load roundtrips, retained
+automatic-production rejection, startup rejection before costly probes, actual
+two-rank profile/precheck coordination and cold frozen-source execution. The
+four-hour scheduler request and Python/Bash entry points were checked. Actual
+SPORC execution, current exact free space and any cleanup remain remote checks.
 
 ## Local validation
 

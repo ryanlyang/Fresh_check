@@ -27,14 +27,17 @@ def threads():
 def test_fresh_authority_changes_only_precision_and_keeps_bounds_recipe_resources():
     c=context();old=import_module('part_ev_reciprocal_refinement_v2_sporc.config')
     assert c.C.SCHEMA!=old.SCHEMA and c.C.TASK!=old.TASK and c.C.science_hash()!=old.science_hash()
-    for name in ('COUNTS','PARITY','PLATFORM','MINUTES','RESTART_PROBE_POLICY','GEOMETRY_POLICY','MASS_POLICY'):
+    for name in ('COUNTS','PARITY','PLATFORM','RESTART_PROBE_POLICY','GEOMETRY_POLICY','MASS_POLICY'):
         assert getattr(c.C,name)==getattr(old,name)
     assert c.C.recipe()==old.recipe()
-    assert {k:v for k,v in c.C.POLICY.items() if k!='core_precision'}==old.POLICY
+    assert {k:v for k,v in c.C.POLICY.items() if k not in ('core_precision','max_seconds')}=={
+        k:v for k,v in old.POLICY.items() if k!='max_seconds'}
+    assert {k:v for k,v in c.C.MINUTES.items() if k!='benchmark'}=={k:v for k,v in old.MINUTES.items() if k!='benchmark'}
     actual=c.C.SCIENCE['architecture'];before=old.SCIENCE['architecture']
     assert {k:v for k,v in actual.items() if k not in ('precision','core_precision')}=={k:v for k,v in before.items() if k!='precision'}
     assert actual['core_precision']==K.CORE_PRECISION
-    assert c.C.MINUTES['benchmark']==135 and c.C.POLICY['max_seconds']==7200
+    assert c.C.MINUTES['benchmark']==240 and c.C.POLICY['max_seconds']==13500
+    assert c.C.POLICY['shutdown_margin']==900
     assert c.C.POLICY['measured']==4200 and c.C.POLICY['windows']==[1000,1000,1000,1000,200]
     assert c.C.POLICY['benchmark_bytes']==16*2**30 and c.C.POLICY['source_serial_proof_bytes']==2*2**30
     assert c.C.POLICY['memory_fraction']==.9 and c.C.POLICY['margin']==1.3
@@ -199,7 +202,7 @@ def test_three_job_chain_resources_dependencies_unknown_ack_and_duplicate_guard(
     monkeypatch.setattr(S,'command',command);monkeypatch.setattr(S,'preflight',lambda *a,**k:None)
     monkeypatch.setattr(P,'check_storage',lambda *a,**k:None)
     r=S.finish_pipeline(out,launch);assert list(r['jobs'])==['prepare','benchmark','summary']
-    assert '--time=135' in calls[1] and '--gres=gpu:a100:2' in calls[1]
+    assert '--time=240' in calls[1] and '--gres=gpu:a100:2' in calls[1]
     assert '--cpus-per-task=8' in calls[1] and '--mem=128G' in calls[1] and '--signal=B:TERM@900' in calls[1]
     assert '--dependency=afterok:12341' in calls[1] and '--dependency=afterany:12342' in calls[2]
     assert S.finish_pipeline(out,launch)['status']=='already_queued' and len(calls)==3
@@ -219,7 +222,7 @@ def test_read_only_plan_and_cold_torch_free_config_and_bash_syntax():
     r=subprocess.run([sys.executable,'-B','scripts/submit_'+PACKAGE+'.py','--mode','plan','--output',str(target)],cwd=ROOT,text=True,capture_output=True)
     assert r.returncode==0,r.stderr
     row=json.loads(r.stdout)
-    assert row['resources']['gpus']==2 and row['phase_minutes']['benchmark']==135 and row['automatic_production'] is False
+    assert row['resources']['gpus']==2 and row['phase_minutes']['benchmark']==240 and row['automatic_production'] is False
     assert row['architecture']['architecture']['core_precision']==K.CORE_PRECISION and not target.exists()
     r=subprocess.run([sys.executable,'-B','-c',"import sys;import "+PACKAGE+".config;assert 'torch' not in sys.modules"],cwd=ROOT,text=True,capture_output=True)
     assert r.returncode==0,r.stderr

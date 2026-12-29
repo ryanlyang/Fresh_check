@@ -140,7 +140,12 @@ def create(ctx):
             val=R.root_call(lambda:loaders['val'].generator.get_state(),rank,world)
             private=dict(train=loaders['train'].generator.get_state(),val=val)
             payload=S.snapshot(base,opt,scaler,state,auth,loader_generators=private,world=world,streams=streams)
-            def publish():P.check_storage(P.load_launch(output),production=True);return store.publish(payload)
+            def publish():
+                # This disposable state lives inside the benchmark's proof
+                # budget. check_storage already reserves production as well
+                # when the recorded launch actually schedules that pipeline.
+                P.check_storage(P.load_launch(output))
+                return store.publish(payload)
             entry=R.root_call(publish,rank,world);R.synchronize(device,world);writes.append(max(R.gather(time.perf_counter()-start,world)))
             start=time.perf_counter();loaded=R.all_call(store.load,world)
             with torch.no_grad():next(base.parameters()).add_(1)
@@ -545,6 +550,8 @@ def run(output,spec,launch,device,rank,world,gpu):
         missing={str(r['rank']):r['missing_scopes'] for r in rows if not r['passed']}
         if missing:raise ValueError('Missing actual-DDP profile scopes by rank: '+str(missing))
     try:
+        stage('storage_preflight')
+        raw['storage_preflight']=R.root_call(lambda:P.check_storage(launch),rank,world)
         if getattr(ctx.C,'PROFILE_BEFORE_INDEPENDENT',False):profile_check()
         stage('independent')
         checks=raw['checks'];checks['independent']=R.gather(V.independent(device,rank,world,R,

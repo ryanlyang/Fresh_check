@@ -15,6 +15,10 @@ JOB_STEM='evrecipv2fp32_sporc'
 # This changes check order only; no evidence, timing arm or gate is omitted.
 PROFILE_BEFORE_INDEPENDENT=True
 INFERENCE_PRECISION_PRECHECK=True
+# V3 used 75m44s before candidate validation and the full control arm.
+# Keep all work and the original shutdown reserve in a fresh four-hour request.
+MINUTES=dict(MINUTES,benchmark=240)
+POLICY=dict(POLICY,max_seconds=MINUTES['benchmark']*60-POLICY['shutdown_margin'])
 SCIENCE=dict(deepcopy(original.SCIENCE),architecture=deepcopy(source.SCIENCE))
 TASK=dict(source.TASK,run_id=source.TASK['run_id']+'_SPORC')
 AMP_GRADIENT_POLICY=deepcopy(source.AMP_GRADIENT_POLICY)
