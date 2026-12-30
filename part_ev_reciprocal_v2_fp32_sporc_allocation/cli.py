@@ -42,6 +42,8 @@ def control(argv=None):
     if here!=frozen:
         if not directory.exists():
             if a.mode!='start':raise ValueError('No frozen manual-allocation controller; use reviewed start first')
+            if (a.output/'production_submissions.json').exists():
+                raise ValueError('Existing production submissions require their original frozen allocation controller; inspect or reconcile before changing policy, never duplicate training')
             with P.file_lock(a.output/'.manual_allocation.lock',blocking=False):
                 source.freeze(P.load_launch(a.output)['repo'],a.output,P)
         source.verify(a.output)

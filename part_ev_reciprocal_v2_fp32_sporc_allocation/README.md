@@ -1,11 +1,11 @@
-# Reciprocal v2 FP32: five-day initial training allocation
+# Reciprocal v2 FP32: four-day eight-hour initial training allocation
 
 Authorized December 30, 2026 following the successful independent review of
 `reciprocal_v2_fp32_s101_v4`: prepare **22273043**, benchmark **22273044**,
 summary **22273045**. Reuse that admitted output and its frozen candidate;
 do not run another benchmark or create another candidate output.
 
-The first training allocation requests **7,200 minutes (`5-00:00:00`)**, on
+The revised first training allocation requests **6,240 minutes (`4-08:00:00`)**, on
 two A100s with eight CPUs and 128 GiB host memory. The full measured training
 recommendation remains **13,240 minutes**, including its original 1.30 margin.
 This adapter changes the initial allocation duration and its maintenance
@@ -18,9 +18,11 @@ The user-supplied reservation `jchits_118` starts **January 5, 2027 at 08:00**
 and ends **20:00**, America/New_York. The controller reads the live reservation
 in that timezone and requires its start/end to match before submitting.
 Its initial training request includes `--deadline=2027-01-04T08:00:00`,
-leaving one calendar day before maintenance. A five-day job must start by
-**December 30 at 08:00**. At December 30 midnight, this leaves eight hours
-for queueing; an immediate start would finish January 4 at midnight.
+leaving one calendar day before maintenance. The 104-hour job must start by
+**December 31 at 00:00**. At December 30 at 16:00, this leaves eight hours
+for queueing; an immediate start would finish January 4 at midnight, leaving
+32 hours before maintenance. The user authorized the reduction from the
+earlier five-day request after missing its start window.
 
 [Slurm's deadline option](https://slurm.schedmd.com/sbatch.html#OPT_deadline)
 can remove a pending job if its full requested runtime no longer fits. No
@@ -34,12 +36,17 @@ restart or relabeling a fresh run as continuation.
 
 ## Checkpoint and recovery behavior
 
-The separately committed controller is frozen under `manual_allocation` within
+The revised controller is frozen under `manual_allocation_104h` within
 the admitted v4 output. Its hashed authority binds both source snapshots, the
 original launch/benchmark and unchanged full recommendation. Every start/resume
 reconstructs the original raw admission; workers retain the independent raw
 review and exact Slurm job/owner/resource/request authentication. The public
 benchmark-only controller and the admitted source are unchanged.
+Any earlier five-day controller under `manual_allocation` is left untouched.
+An existing production submission journal blocks a new policy enrollment;
+inspect/reconcile its jobs using the original controller instead of creating
+a duplicate training root. The user's December 30 check reported no earlier
+controller and no production submission journal.
 
 The original engine saves complete state every 1,000 attempts, around committed
 validation and on coordinated deadline/stop. This includes model/buffers,
@@ -97,8 +104,12 @@ it does not establish classification improvement.
 
 ## Local verification
 
-**32 tests passed** on Python 3.14.3 / CPU Torch 2.12.1 in 62.18 seconds.
-They cover exact five-day/deadline/TERM requests, scoped New York timezone,
+The revised 104-hour controller passed **34 tests** on Python 3.14.3 / CPU
+Torch 2.12.1 in 59.53 seconds. The initial five-day version had passed 32 tests.
+The revised checks include the December 30 at 16:00 start/32-hour maintenance
+buffer calculation, rejection of prior production journals before bootstrap,
+and preservation of an earlier five-day source snapshot. They also cover exact
+104-hour/deadline/TERM requests, scoped New York timezone,
 live-maintenance mismatch and late-start rejection, post-maintenance resume,
 immutable full scientific plans, checkpoint-bound historical requests,
 unknown-acknowledgement and duplicate guards, missing-tail repair, original

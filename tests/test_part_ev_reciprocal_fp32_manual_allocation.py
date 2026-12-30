@@ -66,18 +66,18 @@ def setup(tmp_path,monkeypatch):
         requests=requests,states=states,preflights=preflights,clock=clock,environments=environments)
 
 
-def test_first_request_is_5d_but_scientific_plan_remains_full(setup):
+def test_first_request_is_104h_but_scientific_plan_remains_full(setup):
     f=setup;s=f.session;before=deepcopy(f.plan)
     with s.installed():
         result=s.start()
         assert list(result['jobs'])==['train','complete','evaluate','report']
-        assert '--time=7200' in f.requests[0] and '--gres=gpu:a100:2' in f.requests[0]
+        assert '--time=6240' in f.requests[0] and '--gres=gpu:a100:2' in f.requests[0]
         assert '--deadline=2027-01-04T08:00:00' in f.requests[0]
         assert all(env['TZ']==K.TIMEZONE for env in f.environments)
         assert not any(x.startswith('--time-min') for row in f.requests for x in row)
         assert not any(x.startswith('--deadline') for row in f.requests[1:] for x in row)
         assert '--signal=B:TERM@900' in f.requests[0]
-        assert Path(f.requests[0][-3]).as_posix().endswith('/manual_allocation/source/sbatch/run_part_ev_reciprocal_v2_fp32_sporc_allocation.sh')
+        assert Path(f.requests[0][-3]).as_posix().endswith('/manual_allocation_104h/source/sbatch/run_part_ev_reciprocal_v2_fp32_sporc_allocation.sh')
         assert '--dependency=afterany:901' in f.requests[1]
         assert '--dependency=afterok:902' in f.requests[2]
         assert '--time=213' in f.requests[2]
@@ -202,7 +202,7 @@ def test_historical_allocations_use_their_own_request_context(setup,monkeypatch)
         return {job:{'phase':phase} for job in jobs}
     s._allocation=allocation
     with s.installed():s.allocation_identity({'901':'train','905':'train'},f.launch,required_state='RUNNING',plan=f.plan)
-    assert seen==[('901','--time=7200'),('905','--time='+str(auth['training_minutes']))]
+    assert seen==[('901','--time=6240'),('905','--time='+str(auth['training_minutes']))]
 
 
 def test_worker_resume_origin_and_entry_must_match(setup,monkeypatch):
@@ -311,7 +311,7 @@ def test_worker_delegates_incomplete_completion_to_original_gate(setup,monkeypat
     f=setup;s=f.session
     with s.installed():s.start()
     monkeypatch.setattr(source,'original',lambda *a,**kw:f.c)
-    monkeypatch.setattr(cli,'__file__',str(f.out/'manual_allocation/source/part_ev_reciprocal_v2_fp32_sporc_allocation/cli.py'))
+    monkeypatch.setattr(cli,'__file__',str(f.out/'manual_allocation_104h/source/part_ev_reciprocal_v2_fp32_sporc_allocation/cli.py'))
     monkeypatch.setattr(f.P,'load_production',lambda *a,**kw:f.plan)
     monkeypatch.setattr(f.S,'authenticate_worker',lambda *a,**kw:None)
     monkeypatch.setenv('SLURM_JOB_ID','902');monkeypatch.setenv('CUDA_VISIBLE_DEVICES','')
@@ -323,13 +323,36 @@ def test_worker_delegates_incomplete_completion_to_original_gate(setup,monkeypat
 def test_cutoff_and_latest_start_leave_full_calendar_day():
     from datetime import datetime,timezone,timedelta
     eastern=timezone(timedelta(hours=-5))
-    assert K.FIRST_MINUTES==5*24*60
+    assert K.FIRST_MINUTES==(4*24+8)*60
+    assert K.FIRST_WALLTIME=='4-08:00:00'
     assert datetime.fromtimestamp(K.FIRST_DEADLINE_EPOCH,eastern).isoformat()=='2027-01-04T08:00:00-05:00'
-    assert datetime.fromtimestamp(K.LATEST_START_EPOCH,eastern).isoformat()=='2026-12-30T08:00:00-05:00'
+    assert datetime.fromtimestamp(K.LATEST_START_EPOCH,eastern).isoformat()=='2026-12-31T00:00:00-05:00'
     maintenance=datetime(2027,1,5,8,tzinfo=eastern).timestamp()
     assert maintenance-K.FIRST_DEADLINE_EPOCH==86400
     K.initial_window(K.LATEST_START_EPOCH)
     with pytest.raises(ValueError,match='must start by'):K.initial_window(K.LATEST_START_EPOCH+1)
+
+
+def test_december_30_4pm_start_finishes_january_4_midnight_with_queue_slack():
+    from datetime import datetime,timezone,timedelta
+    eastern=timezone(timedelta(hours=-5))
+    start=datetime(2026,12,30,16,tzinfo=eastern)
+    finish=start+timedelta(minutes=K.FIRST_MINUTES)
+    assert finish==datetime(2027,1,4,0,tzinfo=eastern)
+    assert datetime(2027,1,5,8,tzinfo=eastern)-finish==timedelta(hours=32)
+    assert K.LATEST_START_EPOCH-start.timestamp()==8*3600
+    K.initial_window(start.timestamp())
+
+
+def test_changed_policy_bootstrap_refuses_any_previous_production_journal(setup,monkeypatch):
+    from part_ev_reciprocal_v2_fp32_sporc_allocation import cli
+    f=setup
+    monkeypatch.setattr(source,'original',lambda *a,**kw:f.c)
+    monkeypatch.setattr(source,'freeze',lambda *a:pytest.fail('Cannot enroll another training root'))
+    f.P.write(f.out/'production_submissions.json',[])
+    with pytest.raises(ValueError,match='Existing production submissions'):
+        cli.control(['--mode','start','--reviewed','--output',str(f.out)])
+    assert not f.requests and not (f.out/K.DIRECTORY).exists()
 
 
 def test_late_initial_submission_blocks_but_historical_requests_remain_auditable(setup):

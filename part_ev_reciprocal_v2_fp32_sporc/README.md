@@ -36,7 +36,7 @@ A failed production budget remains a rejection under the existing live limit;
 no clamping, automatic splitting or walltime change is introduced.
 
 After v4 benchmark **22273044** passed independent review, the user authorized
-a **five-day initial production allocation and manual continuation after
+a **four-day eight-hour initial production allocation and manual continuation after
 January 5 maintenance**. Use the [separately frozen allocation controller](../part_ev_reciprocal_v2_fp32_sporc_allocation/README.md),
 which retains the admitted v4 snapshot and full 13,240-minute recommendation.
 The public benchmark-only route remains unchanged.
