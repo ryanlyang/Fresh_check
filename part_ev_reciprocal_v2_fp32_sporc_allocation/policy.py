@@ -5,29 +5,29 @@ import math
 from datetime import datetime,timezone
 import time
 
-VERSION='reciprocal_fp32_sporc_first_104h_20270104_deadline_manual_resume_v2'
-FIRST_MINUTES=6240
-FIRST_WALLTIME='4-08:00:00'
+VERSION='reciprocal_fp32_sporc_first_114h_20270104_deadline_manual_resume_v3'
+FIRST_MINUTES=6840
+FIRST_WALLTIME='4-18:00:00'
 TIMEZONE='America/New_York'
-FIRST_DEADLINE='2027-01-04T08:00:00'
-LATEST_FIRST_START='2026-12-31T00:00:00'
+FIRST_DEADLINE='2027-01-04T12:00:00'
+LATEST_FIRST_START='2026-12-30T18:00:00'
 MAINTENANCE_START='2027-01-05T08:00:00'
 MAINTENANCE_END='2027-01-05T20:00:00'
 RESERVATION='jchits_118'
 # January in New York is UTC-05:00. Fixed UTC epochs also make the worker's
 # safety stop independent of the node's local display or daylight-saving rules.
-FIRST_DEADLINE_EPOCH=int(datetime(2027,1,4,13,tzinfo=timezone.utc).timestamp())
+FIRST_DEADLINE_EPOCH=int(datetime(2027,1,4,17,tzinfo=timezone.utc).timestamp())
 LATEST_START_EPOCH=FIRST_DEADLINE_EPOCH-FIRST_MINUTES*60
 MAINTENANCE_END_EPOCH=int(datetime(2027,1,6,1,tzinfo=timezone.utc).timestamp())
 PACKAGE='part_ev_reciprocal_v2_fp32_sporc'
-DIRECTORY='manual_allocation_104h'
+DIRECTORY='manual_allocation_114h'
 POLICY=dict(version=VERSION,first_training_minutes=FIRST_MINUTES,
     first_training_deadline=FIRST_DEADLINE,timezone=TIMEZONE,
     first_training_deadline_epoch=FIRST_DEADLINE_EPOCH,
     first_latest_start_epoch=LATEST_START_EPOCH,
     maintenance_start=MAINTENANCE_START,maintenance_end=MAINTENANCE_END,
     reservation=RESERVATION,
-    pending_deadline='Slurm_cancel_if_full_104_hours_cannot_finish_before_cutoff_no_time_min',
+    pending_deadline='Slurm_cancel_if_full_114_hours_cannot_finish_before_cutoff_no_time_min',
     worker_deadline='minimum_of_actual_allocation_end_and_absolute_cutoff_minus_original_reserve',
     resumes='explicit_review_only_measured_remaining_work_plus_replay_and_margin',
     automatic_next_training=False,attempts=1000000,validation_checks=50,
@@ -60,7 +60,7 @@ def wall_time():return time.time()
 def initial_window(now=None):
     now=wall_time() if now is None else now
     if not math.isfinite(now) or now>LATEST_START_EPOCH:
-        raise ValueError('The full 104-hour first allocation must start by 2026-12-31 00:00 America/New_York; do not shorten or move the January 4 deadline silently')
+        raise ValueError('The full 114-hour first allocation must start by 2026-12-30 18:00 America/New_York; do not shorten or move the January 4 noon deadline silently')
 
 
 def resume_window(now=None):

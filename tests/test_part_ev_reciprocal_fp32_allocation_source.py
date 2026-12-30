@@ -28,26 +28,30 @@ def test_actual_git_freeze_preserves_admitted_files_and_rejects_missing_changed_
     old_controller=out/'manual_allocation/source/five_day_marker.txt'
     old_controller.parent.mkdir(parents=True)
     old_controller.write_bytes(b'previous five-day authority remains unchanged')
+    prior_104h=out/'manual_allocation_104h/source/previous_policy.txt'
+    prior_104h.parent.mkdir(parents=True)
+    prior_104h.write_bytes(b'previous 104-hour authority remains unchanged')
     original={p.name:p.read_bytes() for p in out.iterdir() if p.is_file()}
     p=SimpleNamespace(hashed=P.hashed,write=P.write,sync_directory=P.sync_directory,
         load_launch=lambda *a:{},check_storage=lambda *a,**kw:None)
     manifest=source.freeze(repo,out,p);assert source.verify(out)==manifest
-    assert source.DIRECTORY=='manual_allocation_104h'
+    assert source.DIRECTORY=='manual_allocation_114h'
     assert old_controller.read_bytes()==b'previous five-day authority remains unchanged'
+    assert prior_104h.read_bytes()==b'previous 104-hour authority remains unchanged'
     assert original=={name:(out/name).read_bytes() for name in original}
     assert source.freeze(repo,out,p)==manifest
-    file=out/'manual_allocation_104h/source'/next(iter(sorted(source.FILES)));saved=file.read_bytes();file.write_bytes(saved+b'\nchanged')
+    file=out/'manual_allocation_114h/source'/next(iter(sorted(source.FILES)));saved=file.read_bytes();file.write_bytes(saved+b'\nchanged')
     with pytest.raises(ValueError,match='Complete frozen'):source.verify(out)
     file.write_bytes(saved)
     # New freezing must refuse a dirty dependency before creating its namespace.
     owned=repo/'part_ev_reciprocal_v2_fp32_sporc_allocation/policy.py';owned.write_bytes(owned.read_bytes()+b'\n# changed')
     second=repo/'checkpoints/part_ev_reciprocal_v2_fp32_sporc/second';second.mkdir()
     with pytest.raises(ValueError,match='Commit/push/pull'):source.freeze(repo,second,p)
-    assert not (second/'manual_allocation_104h').exists()
+    assert not (second/'manual_allocation_114h').exists()
     git(repo,'checkout','--','part_ev_reciprocal_v2_fp32_sporc_allocation/policy.py')
     git(repo,'rm','part_ev_reciprocal_v2_fp32_sporc_allocation/README.md');git(repo,'commit','-m','synthetic missing dependency')
     with pytest.raises(ValueError,match='not committed'):source.freeze(repo,second,p)
-    assert not (second/'manual_allocation_104h').exists()
+    assert not (second/'manual_allocation_114h').exists()
 
 
 def test_complete_old_snapshot_plus_separate_new_snapshot_cold_read_only_plan(tmp_path):
@@ -64,7 +68,7 @@ def test_complete_old_snapshot_plus_separate_new_snapshot_cold_read_only_plan(tm
         auto_production=False,max_train_hours=None,max_evaluate_hours=None,allocation_limit_hours=None,
         account='fixture',qos='fixture',qos_preflight={'qos':'fixture','account':'fixture'},python=sys.executable))
     P.write(out/'launch.json',launch);P.write(out/'summary.json',P.hashed(dict(passed=True,recommendation={'train_allocations_minutes':[13240]})))
-    adapter=out/'manual_allocation_104h';files={}
+    adapter=out/'manual_allocation_114h';files={}
     for name in source.FILES:
         target=adapter/'source'/name;target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(ROOT/name,target);files[name]=source.sha(target)
     P.write(adapter/'snapshot.json',P.hashed(dict(commit='synthetic',files=files)))
@@ -73,7 +77,7 @@ def test_complete_old_snapshot_plus_separate_new_snapshot_cold_read_only_plan(tm
     env=dict(os.environ,PYTHONPATH=str(adapter/'source'),PYTHONDONTWRITEBYTECODE='1',CUDA_VISIBLE_DEVICES='')
     proc=subprocess.run([sys.executable,'-B',str(entry),'--mode','plan','--output',str(out)],cwd=tmp_path,env=env,text=True,capture_output=True)
     assert proc.returncode==0,proc.stdout+proc.stderr
-    row=json.loads(proc.stdout);assert row['first_training_minutes']==6240 and row['submits_jobs'] is False
+    row=json.loads(proc.stdout);assert row['first_training_minutes']==6840 and row['submits_jobs'] is False
     assert row['recorded_recommendation']['train_allocations_minutes']==[13240]
     assert before=={p.relative_to(out):source.sha(p) for p in out.rglob('*') if p.is_file()}
     broken=old/'part_ev_reciprocal_v2_fp32_source/config.py';broken.write_bytes(broken.read_bytes()+b'\n# corrupted')
