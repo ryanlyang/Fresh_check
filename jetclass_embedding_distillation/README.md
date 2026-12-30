@@ -1,0 +1,246 @@
+# JetClass embedding distillation on SPORC
+
+This package implements the [13-fit campaign](../part_ev_state_compare/JETCLASS_EMBEDDING_DISTILLATION_CAMPAIGN_PLAN.md). The primary estimate is **P1 minus P0 in accuracy percentage points on all 5M validation jets**. Report every student and every QCD operating point, including regressions. This is a one-seed development study. Keep the independent test set closed.
+
+**Start here.** `plan` is local. `ship` copies the frozen source and calls `check` on SPORC. Both paths stop before real submission. `qualify --reviewed` is the first command that submits work. It stops after the five qualification tasks. A separate `release --reviewed` enables the remaining 57 tasks, subject to their own benchmark decisions.
+
+## Transfer and check without submitting
+
+### Using an existing authenticated SPORC shell
+
+If you already have the `ryreu@sporcsubmit` Bash prompt open, the [clipboard helper](../scripts/jetclass_sporc_preflight.py) lets you check the release from that session. Choose one transfer method. An existing verified copy can simply run `check` again.
+
+```powershell
+Set-Location C:\Users\22rya\ComputerScience\CERN\Fresh_check
+.\.venv\Scripts\python.exe -B .\scripts\jetclass_sporc_preflight.py | Set-Clipboard
+```
+
+Paste once at the remote Bash prompt and press Enter. The clipboard includes approximately 380 KiB of base64 text containing the source archive. Allow time for the whole paste. If the last line beginning `JC_PREFLIGHT_` is missing and the shell is waiting for more input, press Ctrl+C and use the streaming transfer below. The receiver checks the host, user, byte count and SHA-256 before starting the same staging command as `ship`. It uses the standard library of the login node's Python 3 and performs the actual check with the existing campaign interpreter. The helper runs in a subprocess and leaves the original shell's directory and environment unchanged.
+
+### Streaming over a new SSH login
+
+Run in Windows PowerShell. The absolute working directory also works when starting inside the local lgatr checkout.
+
+```powershell
+Set-Location C:\Users\22rya\ComputerScience\CERN\Fresh_check
+.\.venv\Scripts\python.exe -B -m jetclass_embedding_distillation plan
+.\.venv\Scripts\python.exe -B -m jetclass_embedding_distillation ship
+```
+
+Use the terminal for RIT login and Duo. The transfer uses the verified host key for `ryreu@sporcsubmit.rc.rit.edu`. It streams a small gzip archive to a new private release under `/home/ryreu/atlas/Fresh_check/checkpoints/jetclass_embedding_distillation/jc-<release>`. A repeat transfer verifies the existing copy. It leaves previous runs, environments and the working tree alone. For a local archive use `bundle --output <new-file.tar.gz>` instead of `ship`.
+
+The 16-character release ID comes from the ordered paths and file hashes, including the native code, JetClass YAML, scheduler script and pinned wheels. The source archive excludes caches, documentation, credentials, existing checkpoints, datasets and unrelated experiments. Preserve the exact transfer bytes. Use `-B` to avoid extra files in the verified source tree.
+
+### Checking the staged release
+
+In the existing SPORC shell, set `JC` to the exact **output** printed by the local plan. The example below uses the verified local build. Use the actual release ID each time the code changes.
+
+```bash
+JC=/home/ryreu/atlas/Fresh_check/checkpoints/jetclass_embedding_distillation/jc-005c3d11c368f934
+jc_campaign() (
+  set -eu
+  umask 077
+  cd "$JC/source"
+  unset PYTHONHOME PYTHONPATH
+  export PYTHONNOUSERSITE=1 OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=2
+  envdir=/home/ryreu/miniconda3/envs/part_ev_screen_sporc
+  export PATH="$envdir/bin:$PATH" LD_LIBRARY_PATH="$envdir/lib:${LD_LIBRARY_PATH:-}"
+  "$envdir/bin/python" -B -m jetclass_embedding_distillation "$@" --output "$JC"
+)
+jc_campaign check --expected 005c3d11c368f934
+```
+
+Expect `SPORC preflight passed. No jobs submitted.` Inspect the reported output, scratch, package versions, account, QoS, wall limit and eligible nodes. Preflight verifies the SPORC interpreter, CUDA build and NCCL support, Weaver source, model construction, file membership and storage. It runs `sbatch --test-only` once per distinct allocation shape. The offline `plan --json` prints every task with test-only requests. Production duration in this display is illustrative. Dispatch uses fresh measurements and Slurm limits.
+
+If an association has multiple defaults, use the eligible `--qos NAME` for both `check` and `qualify`. The defaults are account `reu-aisocial`, partition `tier3` and data root `/home/ryreu/atlas/datasets/JetClass`. Supply a changed `--account` or `--data` on both commands. Use a fresh output directory if the same code already has a launch. Never edit a frozen release or move a running chain.
+
+### If the terminal cannot prompt for Duo while streaming
+
+Use this alternative only for a fresh destination. If a transfer already created `source`, use the existing directory and rerun the check above. The commands below are for the named release only. In local PowerShell check `plan` first, then send the archive through ordinary interactive SCP.
+
+```powershell
+$archive = "jetclass-005c3d11c368f934.tar.gz"
+.\.venv\Scripts\python.exe -B -m jetclass_embedding_distillation bundle --output $archive
+scp $archive ryreu@sporcsubmit.rc.rit.edu:~/
+```
+
+In the existing SPORC shell, set `JC` as above. Extract to a new private directory and verify the expected release. The guard prevents extracting over an existing source tree.
+
+```bash
+umask 077
+mkdir -p "$JC" && mkdir "$JC/source" &&
+  tar -xzf "$HOME/jetclass-005c3d11c368f934.tar.gz" -C "$JC/source" &&
+  cd "$JC/source" &&
+  PYTHONNOUSERSITE=1 OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 \
+  /home/ryreu/miniconda3/envs/part_ev_screen_sporc/bin/python -B \
+  -m jetclass_embedding_distillation check --output "$JC" --expected 005c3d11c368f934
+```
+
+## Fit registry
+
+| Fit | Backbone | TRAIN targets at peak | Seed |
+|---|---|---|---:|
+| G | T02 with JetClass C/A trees | CE only | 404 |
+| P | Native ParT | CE only | 404 |
+| S | Full layerwise LW State-EV | CE only | 404 |
+| P0 | Native ParT | CE only | 101 |
+| P1 | Native ParT | 10 G | 101 |
+| P2 | Native ParT | 10 P | 101 |
+| P3 | Native ParT | 10 S | 101 |
+| L0 | L-GATr-slim | CE only | 101 |
+| L1 | L-GATr-slim | 10 P | 101 |
+| L2 | L-GATr-slim | 10 G | 101 |
+| L3 | L-GATr-slim | 5 G + 5 P | 101 |
+| L4 | L-GATr-slim | 10 S | 101 |
+| L5 | L-GATr-slim | 5 G + 5 S | 101 |
+
+All fits start from scratch. [The specification](campaign_spec.json) and [independent checks](spec.py) bind classes, target sets, coefficients, seeds and clock. Each student predicts a standardized 128-vector per teacher via an independent linear → GELU → linear head. A deterministic seed derived from family, student seed and teacher initializes each head without changing the native RNG stream. ParT uses its 128-dimensional classifier input. Slim uses the 96 global scalars before the final projection. Teacher labels, targets and heads are absent from deployed students.
+
+- Loss is ten-class CE plus each head's mean FP32 Smooth L1 with beta 1, weighted by its peak times `min(1, attempt / 200000)`. The first attempt is 1. Baselines and teachers use only CE.
+- Each fit has 1,000,000 attempted global updates of 512 jets, two local batches of 256, the native Ranger schedule and 50 checks every 20,000 attempts. A synchronized AMP skip advances the schedule. Lookahead advances only on a successful update. The trimmer and RNG advance with actual forwards.
+- One persistent training worker per rank and two persistent rank-zero validation workers consume the pinned Weaver stream. Validation uses the unwrapped model with frozen statistics and 2,500 batches of 512 per check. The earliest maximum correct count wins. Each selected model is reloaded without training heads and evaluated on the complete finite validation split.
+- G uses FP32 and globally weighted BN on compact edge and node populations. The other fits use FP16 autocast with FP32 CE and regression. Validation and export are FP32. TF32 is disabled. Native BN uses SyncBatchNorm on both ranks.
+- The wheel overlay in [slim.py](slim.py) checks exact hashes for lgatr 1.4.4, einops 0.8.1 and opt_einsum 3.4.0. These are unmodified pure-Python wheels with their distribution metadata and licenses. The process imports them directly. No environment installation or second environment is needed for the default adapter.
+- The default Slim backend uses the pinned packed core with PyTorch SDPA on independent, masked per-jet attention segments. This avoids requiring a matching xFormers binary. The final two vector-only MLP weights and zero-width final vector projection remain in the native state and are excluded from optimization. Eager SDPA and the chosen backend are compared with the unmodified per-jet core. If qualifying xFormers or compilation, set `--backend xformers` and/or `--compile` consistently on `check` and `qualify` before launching. All six L rows share that choice. No automatic backend fallback is allowed.
+
+## Qualification and production
+
+The following commands **submit real jobs**. Use them only when the corresponding stage has been authorized. Do not run the batch script by hand.
+
+```bash
+jc_campaign qualify --reviewed --expected 005c3d11c368f934 && jc_campaign status
+```
+
+For known maintenance add one or more `--maintenance 'START/END'` options to `check` and `qualify` using offset-aware ISO timestamps. Include `--compare-stage` on both if the storage comparison should also time job-local XFS. The default measures packed scratch and RAM for each distilled row.
+
+| Qualification task | Allocation | Completion evidence |
+|---|---|---|
+| prepare | 8 CPUs, 96 GiB | Check headers, worker parity, independent row rereads, cursor replay and clean worker exits. Compare the compiled C/A kernel with the Python donor and sample 1,024 TRAIN jets per class. Hash all 1,000 TRAIN and 50 validation files, build disposable trees and estimate scratch by phase. |
+| mini | 2 A100s, 128 GiB | Real first 200 entries of two files per class per split. Compare serial and two-rank gradients, BN and updates. Train G, P0 and P1 first, then all other fits. Test one-rank overflow, P1 and L3 interrupted versus continuous controls, block corruption and byte-identical recovery. |
+| shapes | 2 A100s, 128 GiB | Exercise local 256 × 128 forward/backward and rank-zero 512 × 128 FP32 inference for the representative teacher, baseline, one- and two-head paths. Record AMP, timing, memory and process observations. |
+| replay | 1 A100, 96 GiB | Independent Slim reference, six-update zero-weight parity, active head gradients, all native deployments, finite validation and 25 miniature bootstrap replicates. |
+| review | 4 CPUs, 16 GiB | Verify all 13 results, initialization hashes, selected checkpoints, interruption proofs, memory margins and contrast evidence. Stop here. |
+
+The miniature runs 14 attempts with global batch 8 and two checks of three batches. Its training roots and weights are isolated on scratch. Its metrics have no scientific interpretation. The shortened runs preserve the production ramp formula. Full-budget arithmetic is tested separately.
+
+Review `$JC/state/review.json`, `$JC/campaign.json`, the logs and the account's temporary storage allowance and retention policy. The scratch estimate in the review is in GiB. Allow for unrelated users and jobs. Confirm the space is available throughout the campaign. After a separate production decision, set `JC_SCRATCH_GIB` to the confirmed integer capacity and run the release once.
+
+```bash
+jc_campaign release --reviewed --scratch-gib "${JC_SCRATCH_GIB:?set confirmed scratch GiB first}"
+jc_campaign status
+```
+
+The first production wave is tree preparation plus independent P0, P, S and L0 benchmarks. G follows the tree manifests. Each distilled row follows only the banks it needs. Each teacher trains once, with evaluation and export on separate branches. Eligible work proceeds independently within live scheduler and storage limits.
+
+1. **Benchmark** each row on two A100s with its real loader and actual bank set. Each storage mode gets a fresh optimizer, eight warmups, 2,100 timed updates including a 1% fetch transition, 128 validation batches, checkpoint write, readback, worker restart and next-row replay. Timing arms share the same source order.
+2. **Dispatch** reopens the raw evidence and both model and optimizer proofs on CPU. It checks worker shutdown, rank agreement, Ranger steps and cache, timing coverage, actual device capacity and 10% host and GPU headroom. GPU evidence contains allocator peaks and a process sample plus an estimate for overhead outside the allocator. Keep packed scratch when projected training is within 2% of RAM. Otherwise use the fastest measured mode. This is a projected comparison and can vary with contention.
+3. **Train** under one journal per fit. Benchmarks never supply starting weights. Budget the full clock, startup, validation, checkpoint and restart costs with a 30% planning margin and a shutdown reserve of at least 15 minutes. Use additional segments when necessary. No scientific result controls admission.
+4. **Evaluate** each selected checkpoint on one A100. An independent native model must reproduce the recorded selection batch and logits. **Report** follows all 13 verified evaluations. A missing row cannot be interpreted as a negative result.
+
+## Storage and maintenance
+
+Read the [SPORC pilot](STORAGE_PILOT.md) for measured CPU-only I/O. The filesystem snapshots are historical. Production uses a private campaign-specific `/scratch/jc-…` path in `launch.json`. The account's home and scratch must be different devices. The scratch symlink to `/.autofs/scratch` is expected.
+
+| Location | Contents and budget |
+|---|---|
+| Home | 8 GiB campaign ceiling for durable outputs. Check for 9 GiB free before launch. Bulk writes serialize under one lock and reserve 256 MiB for records and logs. Two restart generations plus winning native weights per fit, about 2.42 GiB total for FP32 validation logits, and compact manifests. Check actual free space if other campaigns are writing. |
+| Shared scratch | Miniature, benchmark proofs, temporary raw exports, normalized trees and three banks. One bank is 51.3 GB including labels. One raw export is 51.2 GB. No ROOT copy. Allow concurrent exports. Tree counts determine the dominant additional storage. |
+| Host RAM | Active and prefetched windows for each local teacher. About 1.91 GiB of target payload across two ranks for two teachers. Full RAM comparison loads the rank's own half only. Training requests 128, 192 or 256 GiB per node for zero, one or two banks. |
+| Compute-node /tmp | Temporary compilation and library caches. Staged mode also verifies a distinct XFS mount and copies the active rank's files here. The normal path skips staging. |
+
+TRAIN trees are built in strict masked constituent order using FP64 exclusive Cambridge/Aachen. Raw split records consume 44 bytes each and normalized records consume 24, plus offsets. The 16-CPU tree job reduces TRAIN moments in canonical file order and incrementally supersedes raw shards. Validation reuses those moments. Each teacher exports the chosen FP32 embedding once per original TRAIN jet and standardizes using that teacher's TRAIN population with a 0.001 scale floor. VAL has no targets.
+
+Each bank has 100 packed windows per rank. Windows follow the actual floating-point Weaver boundaries, including 999 and 1,001-entry cases. Key = canonical file offset + original entry. The same permutation travels with features and keys. The writer reverses the transpose and hashes every logical file before publication. Each read verifies bytes and labels, and each gather checks the owning rank. No first-order assumption about order within a class is needed.
+
+### Planned downtime
+
+Supply real timestamps with UTC offsets, including the appropriate daylight saving offset. This example uses shell variables to avoid scheduling against an invented maintenance date. The command **replaces** the full window list. Supply each window separately. Omitting all `--maintenance` options clears it.
+
+```bash
+jc_campaign windows --reviewed --maintenance "${JC_START:?ISO start}/${JC_END:?ISO end}"
+jc_campaign status
+```
+
+The planner leaves a five-minute gap around downtime and checks again when a queued allocation starts. Running allocations keep their previous deadlines. Set windows early. If a newly announced window affects a running job, inspect it with the operator before taking action. A batch USR1 warning is also wired to the supervisor's stop marker for segmented jobs. Do not cancel a job merely to create a segment.
+
+### Restart and recovery
+
+- Training commits every 5,000 attempts, before validation, after selection and on a coordinated stop. The checkpoint covers model and heads, BN buffers, trimmer, RAdam state and cache, Lookahead, AMP, attempted and successful counts, RNG states, stream cursors, worker generators, training summaries, parents and next-batch witnesses including targets. A stop during scoring replays the uncommitted check. An orderly continuation uses the same fit and submits the next segment. The previous verified generation is available if the newest restart payload is damaged.
+- Trees, exports and finite evaluation resume at verified files. A partially written packed transpose can replay from the retained raw export. Analysis resumes in 25-draw blocks. Interrupted or failed output cannot mark a task complete.
+- The dispatcher journals an intent before calling Slurm, records the ID, and prevents duplicate active tasks. `status` reads the ledger. Check Slurm separately for pending and terminal states. Use `resume` if ready work was left behind, for instance when a submission quota filled. It can submit new jobs within the existing authorization.
+- For an ambiguous acknowledgement, find the exact job using its full `jc-<token>` comment, name, user and time. `reconcile` binds a verified ID without resubmitting. If no matching job can be confirmed, stop for scheduler review. Do not delete the intent or guess an ID. For a terminal failed job, fix the issue and use `retry` with the recorded task and ID. It checks accounting and then resumes eligible work. It cannot retire a running job. Changes to the pinned source or environment require a fresh release.
+
+```bash
+jc_campaign status
+squeue --me -o '%i %j %T %M %R %k'
+sacct -X -j "$JOB" --format=JobIDRaw,User,JobName%80,Comment%100,State -P
+```
+
+Choose only the action matching the observed state.
+
+```bash
+jc_campaign reconcile --reviewed --task "$TASK" --job "$JOB"
+jc_campaign retry --reviewed --task "$TASK" --job "$JOB"
+jc_campaign resume --reviewed
+```
+
+For a missing **published** scratch shard use `jc_campaign repair --reviewed --task trees` in a fresh tier3 CPU allocation or `jc_campaign repair --reviewed --task bank-G` on one A100. The other bank names are `bank-P` and `bank-S`. Use the same working directory and environment inside that allocation. Restore trees first if G needs them. Repair requires the surviving private scratch namespace and home receipts. It regenerates missing payloads under the original moments and checkpoint, publishes only byte-identical files and verifies existing ones. It refuses incompatible or corrupt content. Investigate corruption, complete scratch loss or changed source data before any retry. Never substitute zeros or another teacher.
+
+## Where to inspect results
+
+All paths below are relative to `$JC` unless marked as scratch.
+
+| Path | Use |
+|---|---|
+| `launch.json`, `campaign.json` | Source and environment identities, paths, TRAIN and validation manifests, class order, initialization, graph probe, estimated CPU hours and scratch by phase |
+| `state/ledger.json`, `state/<task>.json`, `logs/` | Authorized stage, requests, IDs, windows, completed parents, continuations, evidence and Slurm logs |
+| `production/bench/<id>/` | Per-rank raw traces and CPU decision with choice of storage, host and GPU measurements, cost projections and restart reserve |
+| `production/trees/<split>/`, `production/banks/<teacher>/` | Provenance, statistics, coverage, hashes and replay. Large payloads live on scratch. |
+| `production/fits/<id>/` | Fit binding, two-generation index, native selection payload and full check history. Only `complete.json` with its matching committed index establishes completion. |
+| `production/evaluation/<id>/` | One ten-column FP32 logit array per validation file. File offset, row count, key digest, class, source hash and selected hash bind the implicit ordered keys and truth without repeating arrays. |
+| `production/reports/study.md`, `study.json` | All 13 selected results, streaming versus finite scores, class-wise rejection, thresholds, accepted counts, CE, OVO and OVR AUC, confusion counts, paired changes, 18 direct contrasts and three cross-contrasts |
+| `production/reports/resources.json` | Recorded successful segment wall times, shared-teacher cold and amortized estimates, GPU-hours and critical-path estimate. Check Slurm accounting separately for queue waits and failed allocations. |
+
+For the primary decision use the unrounded P1 minus P0 value, fixes and regressions on identical rows. Report positive changes with a 95% interval crossing zero as unresolved. A positive lower bound supports a candidate for seed confirmation. The 2,000 paired stratified PCG64 resamples recompute every threshold with ties, reuse each QCD sample across signals and suppress unstable or undefined ratio intervals. The intervals condition on selected checkpoints. Validation overlaps selection. Additional student seeds, new teacher seeds, shuffled controls and test access are outside this release.
+
+## Verification and release history
+
+### Release 005c3d11c368f934 · 29 December 2026
+
+**Recovery from job 22274068**. The previous release `7180c25a55a0f1a1` stopped while PyTorch joined the validation workers. Slurm reported `FAILED`, a worker received SIGABRT and the peak memory reading was 67,109,880 KiB against a 64 GiB request. The log does not identify the native cause or establish an out-of-memory kill. No campaign receipt, graph cache, model or target bank was committed. Leave the old journal and logs in place. Use the transfer and check above, rebind `JC` and `jc_campaign` to the new release, then run the qualification command once. Running `retry` on the failed job would reuse the old code.
+
+The preparation task now requests 96 GiB of host RAM. It runs native, keyed and resumed loader checks sequentially, with the same ranks, worker counts and seeds. At shutdown each persistent loader stops assigning new work, receives the outstanding batches and checks every worker's exit code. These discarded batches do not advance the recorded cursor. The implementation uses the private iterator state of the [PyTorch loader used on SPORC](https://github.com/pytorch/pytorch/blob/v2.5.1/torch/utils/data/dataloader.py#L1350-L1479). Recheck compatibility on any PyTorch upgrade.
+
+Watch for three `parity passed` log entries. For each of the native, keyed and resumed loaders expect two drained batches per training rank and four for validation. The C/A reference checks now precede bulk hashing. File identity, the shutdown evidence, all initializations and miniature tree checks are still required. To inspect the new job, set `JOB` to the numeric ID from `jc_campaign status` and run the following commands.
+
+```bash
+tail -n 120 "$JC"/logs/jc-prepare-*-"${JOB:?set the new prepare job ID}".log
+sacct -j "$JOB" -P --format=JobID,State,ExitCode,Elapsed,MaxRSS,ReqMem,NodeList
+```
+
+**Local evidence**. The 82-test regression run and two additional checks passed. A synthetic preparation run used the compiled Windows kernel, real spawned workers, 40 small ROOT files and the miniature inventory in place of the full dataset. All 12 processes exited with code zero, resume agreed, all ten graph probes ran, and the receipt verified all 13 initializations. Separate tests checked membership and hashes on 1,050 small payloads and rejected missing shutdown evidence. The isolated archive verified 47 files, five distinct native initializations, 62 test-only requests and 16 resource shapes. The existing-session transfer passed fresh and repeated local staging. These CPU checks used PyTorch 2.12.1. The SPORC environment uses PyTorch 2.5.1 with CUDA. Live qualification is required for this revision.
+
+### Release 7180c25a55a0f1a1 · 29 December 2026
+
+| Check | Observed locally |
+|---|---|
+| Isolated archive | 47 files verified after extraction. All 13 constructors ran from the extracted source with five distinct native initializations. The three teachers differ from the two matched student families. |
+| Dry run | 62 logical tasks and 16 distinct request shapes. All planning commands contain `--test-only`. The 57 production tasks cover 13 benchmarks, 13 dispatch reviews, 13 training chains, 13 finite evaluations, three exports, tree preparation and reporting. Actual job counts depend on segmentation. |
+| Regression suite | 70 passed with Python 3.14.3, PyTorch 2.12.1 CPU and Weaver 0.4.17. Warnings included deprecated upstream PyTorch interfaces and disabled pinning on a CPU-only host. Ruff checks passed. |
+| Existing-shell transfer | Five additional tests covered exact payload transfer and rejection of the wrong host, wrong user, a short paste and a changed byte. Fresh extraction and repeated staging both verified the 47 files in an isolated Bash simulation. |
+| Two-rank integration | The separate Gloo test passed in 11 min 26 s on this revision with 4,000 synthetic events per split. All 13 fits and both uninterrupted controls completed. P1 and L3 passed mid-ramp and validation recovery. Each of G, P and S reproduced a lost block byte for byte. The maximum selected-logit replay difference across all 13 models was zero. The report contained 18 direct comparisons and three cross-contrasts. |
+| Kernel and packaging | The Windows C kernel matched the Python fixtures. The same C source cross-compiled for x86-64 Linux. All 40 Python source files in the archive parsed with the Python 3.10 grammar. Bash syntax passed for the batch and transfer scripts. |
+| SPORC | Preflight passed. Preparation job 22274068 exited with code 1 after 12m 24s on skl-a-53 during validation worker shutdown. The qualification chain stopped there. |
+
+### Reproduce the checks
+
+From Windows PowerShell in `Fresh_check`, the first command runs regression tests with scheduler doubles. The optional second test spawns two CPU/Gloo ranks and creates synthetic ROOT files in a temporary directory. It can take several minutes. Set `JC_CLUSTER_LIBRARY` only to a locally compiled version of [cluster.c](cluster.c) to exercise that kernel. Otherwise the fixture uses the Python reference.
+
+```powershell
+.\.venv\Scripts\python.exe -B -m pytest -q -W default tests/test_jetclass_distillation.py tests/test_jetclass_dispatch.py tests/test_jetclass_storage_probe.py tests/test_jetclass_preflight.py tests/test_jetclass_loader_shutdown.py
+$env:JC_GLOO = "1"
+.\.venv\Scripts\python.exe -B -m pytest -q -W default tests/test_jetclass_end_to_end.py
+Remove-Item Env:JC_GLOO
+```
+
+The local fixture tests the real worker topology separately against the original Weaver loader. The CPU training loop uses in-process streams, Gloo and FP32. Cluster qualification repeats the ladder with the actual persistent workers, real ROOT ranges, CUDA, NCCL and AMP. A passing local run cannot establish production accuracy, throughput, A100 memory margins, scratch retention or availability of a live Slurm allocation.

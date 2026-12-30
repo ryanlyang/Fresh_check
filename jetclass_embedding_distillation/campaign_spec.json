@@ -1,0 +1,26 @@
+{
+  "schema": "jetclass-embedding-v1",
+  "classes": ["QCD", "Hbb", "Hcc", "Hgg", "H4q", "Hqql", "Zqq", "Wqq", "Tbqq", "Tbl"],
+  "events": {"train":100000000,"val":5000000},
+  "execution": {"world":2,"gpu":"a100","global_batch":512,"steps":1000000,"interval":20000,"validation_batches":2500,"fetch_step":0.01,"train_workers":1,"val_workers":2,"cpu_threads":2},
+  "loss": {"type":"CE+SmoothL1","beta":1,"ramp":200000,"coordinate_floor":0.001},
+  "optimizer": {"type":"Ranger","betas":[0.95,0.999],"eps":1e-5,"k":6,"alpha":0.5,"lr":0.001,"first_decay":700000,"last_decay":980000,"decays":15},
+  "precision": {"G":"fp32","others":"fp16_amp","validation":"fp32","export":"fp32","heads":"fp32","tf32":false},
+  "storage": {"home_gib":8,"primary":"packed","slots":2,"dtype":"float32","dimension":128},
+  "sources": {"lgatr":"c908990e1e0464382a7dda26d0a47e5a24c48252","wrapper":"4e413d4ebcbc083dfc9238926ca03debd0567135","t02":"7712c601ae424c11f8009f82ff481529ca6c8e61","weaver":"0.4.17"},
+  "fits": [
+    {"id":"G","family":"G","seed":404,"targets":{}},
+    {"id":"P","family":"P","seed":404,"targets":{}},
+    {"id":"S","family":"S","seed":404,"targets":{}},
+    {"id":"P0","family":"P","seed":101,"targets":{}},
+    {"id":"P1","family":"P","seed":101,"targets":{"G":10}},
+    {"id":"P2","family":"P","seed":101,"targets":{"P":10}},
+    {"id":"P3","family":"P","seed":101,"targets":{"S":10}},
+    {"id":"L0","family":"L","seed":101,"targets":{}},
+    {"id":"L1","family":"L","seed":101,"targets":{"P":10}},
+    {"id":"L2","family":"L","seed":101,"targets":{"G":10}},
+    {"id":"L3","family":"L","seed":101,"targets":{"G":5,"P":5}},
+    {"id":"L4","family":"L","seed":101,"targets":{"S":10}},
+    {"id":"L5","family":"L","seed":101,"targets":{"G":5,"S":5}}
+  ]
+}

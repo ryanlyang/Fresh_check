@@ -1,12 +1,14 @@
 # JetClass embedding distillation with ParT and L-GATr-slim
 
-**Implementation design for review · 29 December 2026 · No production release**
+**Campaign specification · 29 December 2026 · Implementation available · No production release**
+
+The [SPORC runbook](../jetclass_embedding_distillation/README.md) maps this design to the [fixed fit registry](../jetclass_embedding_distillation/campaign_spec.json), storage layout, acceptance tests and launch commands. It distinguishes the local CPU evidence from pending real-data, CUDA and resource checks.
 
 **Primary question.** On ordinary ten-class JetClass, does a fresh ParT classify more jets correctly if it learns to predict a frozen graph teacher's description of each jet? Compare **P1 against P0** on the same 5M validation jets. Then ask whether the gain transfers to L-GATr-slim and whether two different teachers help more than either alone.
 
 **Agreed scope.** Ten student configurations include two native baselines and eight distilled students. Three teacher fits supply reusable targets, giving **13 fits** from scratch. Each deployed student uses one ordinary forward.
 
-**Recommended design.** Match students within each family at seed 101. Use fixed teacher banks from seed 404, a total auxiliary weight of 10 ramped over 200k attempts, and two same-node A100s on SPORC if qualified. These are proposed settings to freeze before training. This document does not authorize installation, jobs or access to the independent test set.
+**Implemented design.** Match students within each family at seed 101. Use fixed teacher banks from seed 404, a total auxiliary weight of 10 ramped over 200k attempts, and two same-node A100s on SPORC if qualified. The implementation fixes these settings for the screen. This document does not authorize installation, jobs or access to the independent test set.
 
 [Comparisons](#1-what-would-constitute-a-fair-win) · [Run matrix](#2-exact-ten-row-screen) · [Data](#3-common-training-and-evaluation-inputs) · [Models](#4-models-and-targets) · [Loss](#5-one-additive-training-objective) · [Compute](#6-sporc-execution-and-full-cost) · [Implementation](#7-implementation-order-and-acceptance-evidence) · [Reporting](#8-scoring-and-what-the-results-can-establish) · [Freeze checklist](#9-decisions-to-settle-before-freezing)
 
@@ -169,7 +171,9 @@ For coordinate j, compute TRAIN-only FP64 population statistics with each **jet*
 
 Bind teacher architecture, code, selected weights, TRAIN manifest, row key ranges, labels, features, moments, dimension, dtype and checksums in each bank manifest. Publish completed shards atomically. Check coverage and sampled fresh exports before attaching a read-only bank. Reject missing, foreign, reordered, stale or corrupt targets. Resume only verified shards. Do not rebuild trees for each student.
 
-**Concrete storage contract.** One bank shard per original TRAIN file has a C-contiguous `targets[N,128]` FP32 array, aligned `labels[N]` uint8, and a manifest with the file hash, starting dense key, row count, ordered key digest, raw-output digest and payload hashes. Row i is original entry i. Fit one pair of FP64 length-128 moment arrays for the whole bank. On publication check finite coordinates, zero/floored counts, standardized means and SDs against the expected transformation. A floored SD can give a standardized SD below one. In the export loop compare input keys to destination keys before writing each row. Hashing a mislabeled permutation after the fact cannot detect a bad join.
+**Logical storage contract.** Each original TRAIN file defines a `targets[N,128]` FP32 array, aligned `labels[N]` uint8, and a manifest with the file hash, starting dense key, row count, ordered key digest, raw-output digest and payload hashes. Row i is original entry i. Fit one pair of FP64 length-128 moment arrays for the whole bank. On publication check finite coordinates, zero/floored counts, standardized means and SDs against the expected transformation. A floored SD can give a standardized SD below one. In the export loop compare input keys to destination keys before writing each row. Hashing a mislabeled permutation after the fact cannot detect a bad join.
+
+**Preferred SPORC layout for qualification.** Keep one immutable copy of each bank on shared scratch. Pack the canonical per-file slices into contiguous blocks by teacher, global rank and actual Weaver entry range. Record each file's identity, integer entry bounds and block offset. Reconstruct and check the logical arrays against the reference file layout before approval. Read and verify the next block in a background thread while using the current block. Use the actual source keys to gather shuffled targets. Never assume all fetches have exactly 1,000 rows per file. A cache miss at restart must trigger verified reconstruction from the selected teacher or stop that dependent job.
 
 Carry each teacher's own identity through every lookup. For L3 gather G and P by the same key vector into **separate** [B,128] targets. Never average the vectors themselves. The teachers' hidden coordinate systems are unrelated. A changed selected checkpoint or moment table invalidates all dependent targets and student resumes.
 
@@ -216,6 +220,10 @@ Save two distinct artifacts. The restart state includes heads and optimizer. The
 The [upstream launcher](../particle_transformer/train_JetClass.sh) divides the per-rank epoch sample budget by GPU count while specifying batch 512. Do not copy its distributed invocation blindly. Assert 20,000 global attempts per interval and 512 total jets per attempt. A single GH200 with local batch 512 is an alternate execution requiring a separate benchmark and a matched family baseline. Keep each paired comparison on one platform and never transfer a partial run between layouts.
 
 ### Storage and timing worksheet
+
+The [SPORC storage pilot](../jetclass_embedding_distillation/STORAGE_PILOT.md) records the 29 December account check and compares file-aligned reads, packed fetches, host RAM and job-local staging. The initial persistent budget is 8 GiB across the campaign. Keep reproducible bulk payloads off home. The pilot measures synthetic I/O. Validate any change to the section 4 bank layout against real file and entry keys before use.
+
+**Storage decision.** CPU jobs 22273082 and 22273164 verified two-teacher samples on two compute nodes. The slowest subsequent packed scratch window took 1.821 s including checksums. The two buffers need about 1.91 GiB of target payload across both ranks. Use this as the default for implementation. Keep job-local XFS staging as a contingency for contention. Benchmark against rank-partitioned RAM residency on the same two A100s, including segment startup and replay. Target less than 2% additional end-to-end time. Before bulk export check scratch usage limits and retention, size the graph phase separately, and prove recovery after loss of a shard.
 
 | Item | Arithmetic estimate, decimal units |
 |---|---:|
@@ -333,9 +341,9 @@ Keep every valid row in the study regardless of these results. Report full valid
 |---|---|---|
 | Scientific settings | Freeze the ten rows as written, teacher seed 404, student 101, peak 10 or 5 + 5 and the 200k ramp. Leave the earlier 1/3/10 sweep outside this budget. | Reviewed specification, exact seed derivation, independent row and schedule validation |
 | Slim baseline | Use the section 4 source revisions and the campaign's native features and label order. | Resolved package versions, verified backend and precision, CPU reference and CUDA parity on the chosen adapter |
-| Data and resources | Start with two A100s on SPORC and shard banks by source file. | Real row alignment, graph construction rate, working-set and scratch peaks, throughput including dual banks, restart and timing evidence |
-| Production readiness | Require the section 7 miniature, benchmark evidence, full dry run and separate launch authorization. | These steps remain outstanding. No fit has been launched by this document. |
+| Data and resources | Start with two A100s on SPORC, packed scratch banks and two host buffers per active teacher and rank. | Real row alignment, graph construction rate, working-set and scratch peaks, throughput including dual banks, restart and timing evidence |
+| Production readiness | Require the section 7 miniature, benchmark evidence, full dry run and separate launch authorization. | The local dry run covers the task graph. Cluster qualification, row-specific resource admission and explicit authorization remain necessary before full training. |
 
-**Checks performed while preparing this revision.** Synthetic CPU fixtures exercised the existing donor clustering, the three-jet graph packing example, a donor graph with its final layer replaced in memory for ten classes, and the native ParT and full LW State-EV readouts. On those inputs the tapped embeddings reproduced the returned logits. The two MLP parameter counts and numerical loss examples also passed. These checks used the existing source and a toy batch. The campaign adapter, real data joins, slim model, training gradients, GPU replay and throughputs remain unverified.
+**Checks performed while preparing this revision.** Synthetic CPU fixtures exercised the existing donor clustering, the three-jet graph packing example, a donor graph with its final layer replaced in memory for ten classes, and the native ParT and full LW State-EV readouts. On those inputs the tapped embeddings reproduced the returned logits. The two MLP parameter counts and numerical loss examples also passed. These checks used the existing source and a toy batch. These design-stage checks predate the new local integration tests. The [runbook](../jetclass_embedding_distillation/README.md) records the current evidence and remaining gates.
 
 **First implementation milestone.** Demonstrate a tiny G → P1 path alongside P0 with the correct original jet keys before and after a restart. Remove all teacher and head access and reproduce the selected native logits. Do this before committing to a 100M-jet tree cache.
