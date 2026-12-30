@@ -1,14 +1,16 @@
-# Reciprocal FP32: 104-hour retry ending at actual maintenance
+# Reciprocal FP32: five-day retry ending at actual maintenance
 
-The user authorized **four days eight hours (`4-08:00:00`, 6,240 minutes)**
+The user authorized **five days (`5-00:00:00`, 7,200 minutes)**
 and explicitly set the finish deadline to **actual maintenance start:
 January 5, 2027 at 08:00 America/New_York**. There is no January 4 or midnight
-buffer. A full 104-hour job must start by **January 1 at 00:00**. At December 30
+buffer. A full five-day job must start by **December 31 at 08:00**. At December 30
 18:19, approximately 133 hours 41 minutes remained to maintenance, including
-29 hours 41 minutes for queueing before the latest start. Slurm admission still
+13 hours 41 minutes for queueing before the latest start. Slurm admission still
 depends on available resources; submitting does not guarantee a start time.
 The worker keeps the existing at-least-900-second checkpoint/shutdown reserve
 within its allocation and the actual maintenance boundary.
+The user confirmed that the preceding 104-hour retry command was not run;
+this five-day revision supersedes that unsubmitted request.
 
 ## Exact never-started predecessor
 
@@ -20,7 +22,7 @@ failed on the absent training-complete marker; evaluate **22276768** and report
 `reciprocal_v2_fp32_s101_v4`. This retry reuses that exact candidate, original
 initialization, recipe and complete 13,240-minute measured recommendation.
 
-The separate controller freezes under `manual_allocation_retry104`, including
+The separate controller freezes under `manual_allocation_retry5d`, including
 byte-identical historical controller dependencies. The original source,
 `manual_allocation_114h`, production authority, journals and failed jobs remain
 unchanged. Before submission, live accounting must bind all four exact old jobs
@@ -61,15 +63,15 @@ review and subsequent resume; the historical 114-hour wrapper remains historical
 cd /home/ryreu/atlas/Fresh_check
 git pull --ff-only
 RECIP_FP32="$PWD/checkpoints/part_ev_reciprocal_v2_fp32_sporc/reciprocal_v2_fp32_s101_v4"
-bash sbatch/submit_part_ev_reciprocal_v2_fp32_sporc_retry104.sh \
+bash sbatch/submit_part_ev_reciprocal_v2_fp32_sporc_retry5d.sh \
   --mode plan --output "$RECIP_FP32"
-bash sbatch/submit_part_ev_reciprocal_v2_fp32_sporc_retry104.sh \
+bash sbatch/submit_part_ev_reciprocal_v2_fp32_sporc_retry5d.sh \
   --mode start --reviewed --output "$RECIP_FP32"
-bash sbatch/submit_part_ev_reciprocal_v2_fp32_sporc_retry104.sh \
+bash sbatch/submit_part_ev_reciprocal_v2_fp32_sporc_retry5d.sh \
   --mode status --output "$RECIP_FP32"
 
 # After maintenance and all old jobs terminal, if a real checkpoint is incomplete:
-bash sbatch/submit_part_ev_reciprocal_v2_fp32_sporc_retry104.sh \
+bash sbatch/submit_part_ev_reciprocal_v2_fp32_sporc_retry5d.sh \
   --mode resume --reviewed --output "$RECIP_FP32"
 ```
 
@@ -85,13 +87,19 @@ replay and eventual production completion remain remote checks.
 
 ## Local verification
 
-The combined retry/historical/source/engine suite passed **71 tests in 77.93
+The authorized five-day revision passed all **37 retry/source tests in 20.26
+seconds**, including exact five-day scheduler requests, latest-start arithmetic,
+original-history preservation, zero-progress guards, checkpoint-bound recovery,
+complete committed source freezing, cold planning and Bash syntax/LF checks.
+The engine/model and the historical 114-hour controller were not changed.
+
+The previous 104-hour retry/historical/source/engine suite passed **71 tests in 77.93
 seconds** on Python 3.14.3 / Torch 2.12.1+cpu. After explicitly scoping the
 archived `sacct` timestamps to Eastern time, all **37 retry/source checks passed
 again in 22.20 seconds**. No installed environment was modified.
 
-Checks cover exact 104-hour requests and the actual-maintenance deadline,
-the January 1 midnight latest start and December 30 queue-time arithmetic,
+Current checks cover exact five-day requests and the actual-maintenance deadline,
+the December 31 08:00 latest start and December 30 queue-time arithmetic,
 rejection of the old January 4 worker cutoff, shutdown reserve and bad-clock
 handling, all four exact predecessor jobs, substantive scheduler identity,
 nonterminal/missing/foreign accounting rejection, any zero-step or later

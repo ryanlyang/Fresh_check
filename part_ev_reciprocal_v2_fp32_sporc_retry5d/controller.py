@@ -34,7 +34,7 @@ class Session(Historical):
         if path.exists():
             if self.P.checked(path)!=row:raise ValueError('Eight-day retry authority changed')
         elif create:self.P.write(path,row)
-        else:raise ValueError('No reviewed 104-hour retry enrollment')
+        else:raise ValueError('No reviewed five-day retry enrollment')
         return row
 
     def no_progress(self,plan):
@@ -138,8 +138,8 @@ class Session(Historical):
             with self.historical.using(auth):return self.historical.request(output,launch,phase,dependency=dependency,plan=plan,script=script)
         if phase not in PHASES:return self._request(output,launch,phase,dependency=dependency,plan=plan,script=script)
         if auth is None or plan is None:raise ValueError('Production requires reviewed retry/resume authority')
-        runner=self.directory/'source/sbatch/run_part_ev_reciprocal_v2_fp32_sporc_retry104.sh'
-        if script is not None and Path(script)!=runner:raise ValueError('Frozen 104-hour controller required')
+        runner=self.directory/'source/sbatch/run_part_ev_reciprocal_v2_fp32_sporc_retry5d.sh'
+        if script is not None and Path(script)!=runner:raise ValueError('Frozen five-day controller required')
         minutes=auth['training_minutes'] if phase=='train' else None
         if phase=='train' and (type(minutes) is not int or minutes*60<=max(900,plan['recommendation']['shutdown_margin_seconds'])+60
             or launch.get('allocation_limit_hours') is not None and minutes>launch['allocation_limit_hours']*60):

@@ -41,13 +41,13 @@ def control(argv=None):
             automatic_next_training=False,submits_jobs=False),indent=2));return 0
     if here!=frozen:
         if not directory.exists():
-            if a.mode!='start':raise ValueError('No frozen 104-hour retry controller; use reviewed start first')
-            with P.file_lock(a.output/'.manual_allocation_retry104.lock',blocking=False):
+            if a.mode!='start':raise ValueError('No frozen five-day retry controller; use reviewed start first')
+            with P.file_lock(a.output/'.manual_allocation_retry5d.lock',blocking=False):
                 source.freeze(P.load_launch(a.output)['repo'],a.output,P)
         source.verify(a.output)
         launch=P.load_launch(a.output);env=S.environment(launch['python'],a.output/'source')
         env['PYTHONPATH']=str(frozen)+os.pathsep+str(a.output/'source')
-        command=[launch['python'],'-B',frozen/'scripts/submit_part_ev_reciprocal_v2_fp32_sporc_retry104.py',*(sys.argv[1:] if argv is None else argv)]
+        command=[launch['python'],'-B',frozen/'scripts/submit_part_ev_reciprocal_v2_fp32_sporc_retry5d.py',*(sys.argv[1:] if argv is None else argv)]
         return subprocess.run([str(x) for x in command],env=env,check=False).returncode
     source.verify(a.output);session=Session(a.output,ctx)
     if a.mode=='status':
@@ -56,7 +56,7 @@ def control(argv=None):
             first_training_deadline=K.FIRST_DEADLINE,timezone=K.TIMEZONE,
             automatic_next_training=False,requires_manual_resume_when_incomplete=not row['training_complete_marker'])
         print(json.dumps(row,indent=2));return 0
-    with P.file_lock(a.output/'.manual_allocation_retry104.lock',blocking=False),session.installed():
+    with P.file_lock(a.output/'.manual_allocation_retry5d.lock',blocking=False),session.installed():
         if a.mode=='start':row=session.start()
         elif a.mode=='resume':row=session.resume(use_previous=a.use_previous)
         elif a.mode=='repair':row=session.repair(a.journal)

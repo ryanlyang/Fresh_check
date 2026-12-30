@@ -7,7 +7,7 @@ import subprocess
 import sys
 from types import SimpleNamespace
 import pytest
-from part_ev_reciprocal_v2_fp32_sporc_retry104 import source
+from part_ev_reciprocal_v2_fp32_sporc_retry5d import source
 
 ROOT=Path(__file__).resolve().parents[1]
 
@@ -31,18 +31,18 @@ def test_actual_git_freeze_preserves_admitted_files_and_rejects_missing_changed_
     manifest=source.freeze(repo,out,p);assert source.verify(out)==manifest
     assert original=={name:(out/name).read_bytes() for name in original}
     assert source.freeze(repo,out,p)==manifest
-    file=out/'manual_allocation_retry104/source'/next(iter(sorted(source.FILES)));saved=file.read_bytes();file.write_bytes(saved+b'\nchanged')
+    file=out/'manual_allocation_retry5d/source'/next(iter(sorted(source.FILES)));saved=file.read_bytes();file.write_bytes(saved+b'\nchanged')
     with pytest.raises(ValueError,match='Complete frozen'):source.verify(out)
     file.write_bytes(saved)
     # New freezing must refuse a dirty dependency before creating its namespace.
-    owned=repo/'part_ev_reciprocal_v2_fp32_sporc_retry104/policy.py';owned.write_bytes(owned.read_bytes()+b'\n# changed')
+    owned=repo/'part_ev_reciprocal_v2_fp32_sporc_retry5d/policy.py';owned.write_bytes(owned.read_bytes()+b'\n# changed')
     second=repo/'checkpoints/part_ev_reciprocal_v2_fp32_sporc/second';second.mkdir()
     with pytest.raises(ValueError,match='Commit/push/pull'):source.freeze(repo,second,p)
-    assert not (second/'manual_allocation_retry104').exists()
-    git(repo,'checkout','--','part_ev_reciprocal_v2_fp32_sporc_retry104/policy.py')
-    git(repo,'rm','part_ev_reciprocal_v2_fp32_sporc_retry104/README.md');git(repo,'commit','-m','synthetic missing dependency')
+    assert not (second/'manual_allocation_retry5d').exists()
+    git(repo,'checkout','--','part_ev_reciprocal_v2_fp32_sporc_retry5d/policy.py')
+    git(repo,'rm','part_ev_reciprocal_v2_fp32_sporc_retry5d/README.md');git(repo,'commit','-m','synthetic missing dependency')
     with pytest.raises(ValueError,match='not committed'):source.freeze(repo,second,p)
-    assert not (second/'manual_allocation_retry104').exists()
+    assert not (second/'manual_allocation_retry5d').exists()
 
 
 def test_complete_old_snapshot_plus_separate_new_snapshot_cold_read_only_plan(tmp_path):
@@ -59,16 +59,16 @@ def test_complete_old_snapshot_plus_separate_new_snapshot_cold_read_only_plan(tm
         auto_production=False,max_train_hours=None,max_evaluate_hours=None,allocation_limit_hours=None,
         account='fixture',qos='fixture',qos_preflight={'qos':'fixture','account':'fixture'},python=sys.executable))
     P.write(out/'launch.json',launch);P.write(out/'summary.json',P.hashed(dict(passed=True,recommendation={'train_allocations_minutes':[13240]})))
-    adapter=out/'manual_allocation_retry104';files={}
+    adapter=out/'manual_allocation_retry5d';files={}
     for name in source.FILES:
         target=adapter/'source'/name;target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(ROOT/name,target);files[name]=source.sha(target)
     P.write(adapter/'snapshot.json',P.hashed(dict(commit='synthetic',files=files)))
     before={p.relative_to(out):source.sha(p) for p in out.rglob('*') if p.is_file()}
-    entry=adapter/'source/scripts/submit_part_ev_reciprocal_v2_fp32_sporc_retry104.py'
+    entry=adapter/'source/scripts/submit_part_ev_reciprocal_v2_fp32_sporc_retry5d.py'
     env=dict(os.environ,PYTHONPATH=str(adapter/'source'),PYTHONDONTWRITEBYTECODE='1',CUDA_VISIBLE_DEVICES='')
     proc=subprocess.run([sys.executable,'-B',str(entry),'--mode','plan','--output',str(out)],cwd=tmp_path,env=env,text=True,capture_output=True)
     assert proc.returncode==0,proc.stdout+proc.stderr
-    row=json.loads(proc.stdout);assert row['first_training_minutes']==6240 and row['submits_jobs'] is False
+    row=json.loads(proc.stdout);assert row['first_training_minutes']==7200 and row['submits_jobs'] is False
     assert row['recorded_recommendation']['train_allocations_minutes']==[13240]
     assert before=={p.relative_to(out):source.sha(p) for p in out.rglob('*') if p.is_file()}
     broken=old/'part_ev_reciprocal_v2_fp32_source/config.py';broken.write_bytes(broken.read_bytes()+b'\n# corrupted')
@@ -79,7 +79,7 @@ def test_complete_old_snapshot_plus_separate_new_snapshot_cold_read_only_plan(tm
 def test_wrappers_have_linux_newlines_and_valid_bash_syntax():
     bash=shutil.which('bash') if os.name!='nt' else 'C:/Program Files/Git/bin/bash.exe'
     for name in ('run','submit'):
-        p=ROOT/'sbatch'/(name+'_part_ev_reciprocal_v2_fp32_sporc_retry104.sh')
+        p=ROOT/'sbatch'/(name+'_part_ev_reciprocal_v2_fp32_sporc_retry5d.sh')
         assert b'\r' not in p.read_bytes()
         result=subprocess.run([bash,'-n',str(p)],text=True,capture_output=True)
         assert result.returncode==0,result.stdout+result.stderr

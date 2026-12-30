@@ -6,8 +6,8 @@ import shlex
 import pytest
 from tests.test_part_ev_reciprocal_fp32_manual_allocation import setup,recommendation,state
 from part_ev_reciprocal_v2_fp32_sporc_allocation import source as HS,policy as HK
-from part_ev_reciprocal_v2_fp32_sporc_retry104 import source,policy as K
-from part_ev_reciprocal_v2_fp32_sporc_retry104.controller import Session,PHASES
+from part_ev_reciprocal_v2_fp32_sporc_retry5d import source,policy as K
+from part_ev_reciprocal_v2_fp32_sporc_retry5d.controller import Session,PHASES
 
 ROOT=Path(__file__).resolve().parents[1]
 
@@ -46,11 +46,11 @@ def retry(setup,monkeypatch):
     return f
 
 
-def test_exact_104_hours_retains_original_114_hour_authority_and_full_plan(retry):
+def test_exact_five_days_retains_original_114_hour_authority_and_full_plan(retry):
     f=retry;s=f.session
     with s.installed():
         result=s.start();assert list(result['jobs'])==list(PHASES)
-        assert '--time=6240' in f.requests[0]
+        assert '--time=7200' in f.requests[0]
         assert '--deadline=2027-01-05T08:00:00' in f.requests[0]
         assert '--gres=gpu:a100:2' in f.requests[0] and '--signal=B:TERM@900' in f.requests[0]
         assert not any(x.startswith('--time-min') for r in f.requests for x in r)
@@ -58,7 +58,7 @@ def test_exact_104_hours_retains_original_114_hour_authority_and_full_plan(retry
         assert '--dependency=afterany:'+result['jobs']['train'] in f.requests[1]
         assert '--dependency=afterok:'+result['jobs']['complete'] in f.requests[2]
         assert '--time=213' in f.requests[2]
-        assert '/manual_allocation_retry104/source/' in Path(f.requests[0][-3]).as_posix()
+        assert '/manual_allocation_retry5d/source/' in Path(f.requests[0][-3]).as_posix()
         assert s.start()['status']=='already_submitted' and len(f.requests)==4
         s.audit_requests(f.plan)
         assert s.load_auth('production',f.plan)['training_minutes']==6840
@@ -74,11 +74,11 @@ def test_finish_deadline_is_actual_maintenance_and_queue_window_is_not_an_added_
     observed=datetime(2026,12,30,18,19,tzinfo=eastern)
     assert K.FIRST_DEADLINE==K.MAINTENANCE_START=='2027-01-05T08:00:00'
     assert K.FIRST_DEADLINE_EPOCH==maintenance.timestamp()
-    assert K.FIRST_MINUTES==104*60 and K.FIRST_WALLTIME=='4-08:00:00'
-    assert datetime.fromtimestamp(K.LATEST_START_EPOCH,eastern)==datetime(2027,1,1,0,tzinfo=eastern)
-    assert K.LATEST_FIRST_START=='2027-01-01T00:00:00'
+    assert K.FIRST_MINUTES==5*24*60 and K.FIRST_WALLTIME=='5-00:00:00'
+    assert datetime.fromtimestamp(K.LATEST_START_EPOCH,eastern)==datetime(2026,12,31,8,tzinfo=eastern)
+    assert K.LATEST_FIRST_START=='2026-12-31T08:00:00'
     assert maintenance-observed==timedelta(days=5,hours=13,minutes=41)
-    assert K.LATEST_START_EPOCH-observed.timestamp()==(29*60+41)*60
+    assert K.LATEST_START_EPOCH-observed.timestamp()==(13*60+41)*60
     K.initial_window(K.LATEST_START_EPOCH)
     with pytest.raises(ValueError,match='actual January 5'):K.initial_window(K.LATEST_START_EPOCH+1)
 
@@ -127,9 +127,9 @@ def test_old_training_stdout_blocks_retry(retry):
 
 def test_late_window_and_live_limit_are_not_shortened(retry,monkeypatch):
     f=retry;f.clock8[0]=K.LATEST_START_EPOCH+1
-    with f.session.installed(),pytest.raises(ValueError,match='104-hour'):f.session.start()
-    f.clock8[0]-=2;f.launch['allocation_limit_hours']=103
-    with f.session.installed(),pytest.raises(ValueError,match='limit'):f.session.start()
+    with f.session.installed(),pytest.raises(ValueError,match='five-day'):f.session.start()
+    f.clock8[0]-=2;f.launch['allocation_limit_hours']=119
+    with f.session.installed(),pytest.raises(ValueError,match='limit|ceiling'):f.session.start()
     assert not f.requests
 
 

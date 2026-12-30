@@ -9,7 +9,7 @@ import sys
 import tarfile
 from .policy import PACKAGE,DIRECTORY,digest
 
-ADAPTER='part_ev_reciprocal_v2_fp32_sporc_retry104'
+ADAPTER='part_ev_reciprocal_v2_fp32_sporc_retry5d'
 FILES={ADAPTER+'/'+n for n in ('__init__.py','policy.py','source.py','controller.py','cli.py','README.md')}
 FILES|={'scripts/submit_'+ADAPTER+'.py','scripts/run_'+ADAPTER+'.py',
     'sbatch/submit_'+ADAPTER+'.sh','sbatch/run_'+ADAPTER+'.sh'}
