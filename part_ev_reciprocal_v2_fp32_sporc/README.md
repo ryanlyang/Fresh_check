@@ -41,6 +41,13 @@ January 5 maintenance**. Use the [separately frozen allocation controller](../pa
 which retains the admitted v4 snapshot and full 13,240-minute recommendation.
 The public benchmark-only route remains unchanged.
 
+That initial train **22276766** never started: Slurm removed it at its prior
+latest-start cutoff. The user then explicitly set the deadline to **actual
+maintenance start, January 5 at 08:00 Eastern**, for a **104-hour first-start
+retry**. Use the [separate retry controller](../part_ev_reciprocal_v2_fp32_sporc_retry104/README.md),
+which preserves the old controller and jobs, authenticates zero prior progress,
+and reuses the same admitted v4 candidate without another benchmark.
+
 Commit/push locally, then pull on SPORC before using this fresh output:
 
 ```bash
