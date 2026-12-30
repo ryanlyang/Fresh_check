@@ -205,6 +205,35 @@ For the primary decision use the unrounded P1 minus P0 value, fixes and regressi
 
 ## Verification and release history
 
+### Replay investigation · 30 December 2026
+
+For release `005c3d11c368f934`, SPORC completed preparation 22274319 and the two-A100 miniature 22274365. Job 22274546 stopped inside the synthetic zero-weight comparison at `quality.py:217`. Both Slim reference calls had returned. The maximum absolute logit error was 5.364418029785156e-7 across 40 values, with 34 unequal. The first log identifies neither the failing pair nor its update. No selected checkpoint had been evaluated by this job. The shapes branch runs independently. Leave production locked.
+
+The [diagnostic](../scripts/jetclass_sporc_replay_probe.py) runs outside the frozen source. It submits one tier3 job with one A100, four CPUs, 24 GiB RAM and a 30-minute limit. In local PowerShell copy the generated Bash command, then paste it once into the authenticated SPORC session.
+
+```powershell
+Set-Location C:\Users\22rya\ComputerScience\CERN\Fresh_check
+.\.venv\Scripts\python.exe -B .\scripts\jetclass_sporc_replay_probe.py --print-job | Set-Clipboard
+```
+
+Use the returned numeric ID as `JOB` in the following commands. A reproduced assertion produces a nonzero exit even if another mode succeeds. Inspect the per-mode records and any traceback.
+
+```bash
+cat "$HOME/jc-parity-${JOB:?set the diagnostic job number}.out"
+sacct -X -j "$JOB,22274544" -P --format=JobID,JobName,State,ExitCode,Elapsed,NodeList
+```
+
+Each mode starts a new interpreter, validates the installed release and launch, repeats both Slim reference calls, and tests each family twice. The diagnostic uses synthetic inputs only and writes no campaign receipts.
+
+| Mode | Comparison |
+|---|---|
+| `original` | Run the frozen P0/P1 and L0/L3 checks with all auxiliary weights set to zero, then the original active-gradient checks. |
+| `native` | Independently initialize two copies of P0 or L0, draw the same target tensors to align dropout randomness and compare six baseline updates without heads. |
+| `jit_off` | Run the original tests with TorchScript graph optimization disabled. |
+| `controlled` | Also request [deterministic algorithms and a cuBLAS workspace](https://github.com/pytorch/pytorch/blob/v2.5.1/torch/__init__.py#L1099-L1200), deterministic cuDNN and [math SDPA](https://github.com/pytorch/pytorch/blob/v2.5.1/torch/nn/attention/__init__.py#L61-L111). Unsupported operations must surface as errors. |
+
+Compare results within a mode first. A repeatable native failure would show the mismatch can occur without an auxiliary head. A student-only failure merits checking RNG consumption, trimming and the loss and gradient paths. A first-call-only mismatch warrants isolating initialization and kernel warmup. A controlled pass alone cannot validate the original execution settings. Only the regular replay and review jobs can complete qualification.
+
 ### Release 005c3d11c368f934 · 29 December 2026
 
 **Recovery from job 22274068**. The previous release `7180c25a55a0f1a1` stopped while PyTorch joined the validation workers. Slurm reported `FAILED`, a worker received SIGABRT and the peak memory reading was 67,109,880 KiB against a 64 GiB request. The log does not identify the native cause or establish an out-of-memory kill. No campaign receipt, graph cache, model or target bank was committed. Leave the old journal and logs in place. Use the transfer and check above, rebind `JC` and `jc_campaign` to the new release, then run the qualification command once. Running `retry` on the failed job would reuse the old code.
