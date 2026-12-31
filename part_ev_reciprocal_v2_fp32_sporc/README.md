@@ -48,6 +48,14 @@ retry**. Use the [separate retry controller](../part_ev_reciprocal_v2_fp32_sporc
 which preserves the old controller and jobs, authenticates zero prior progress,
 and reuses the same admitted v4 candidate without another benchmark.
 
+The five-day retry queued train **22277046** with downstream jobs
+22277047/22277048/22277049. While that chain remained pending, the user
+authorized cancelling it and replacing it with **four days eight hours**, still
+ending by actual maintenance start. Use the [guarded replacement controller](../part_ev_reciprocal_v2_fp32_sporc_retry4d8/README.md)
+with `--mode replace --reviewed`; it verifies pending/never-started state before
+holding/cancelling the exact chain, confirms cancellation, and preserves every
+old source/journal rather than resetting or duplicating the experiment.
+
 Commit/push locally, then pull on SPORC before using this fresh output:
 
 ```bash
