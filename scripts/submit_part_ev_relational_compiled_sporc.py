@@ -15,7 +15,7 @@ ROOT=Path(__file__).resolve().parents[1]
 
 def parse(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--mode',required=True,choices=('plan','benchmark','pipeline','review','dispatch','resume','status','reconcile','repair'))
+    parser.add_argument('--mode',required=True,choices=('plan','benchmark','pipeline','review','dispatch','resume','maintenance-plan','status','reconcile','repair'))
     parser.add_argument('--output',required=True,type=Path)
     parser.add_argument('--platform',choices=('sporc',))
     parser.add_argument('--data',type=Path,default=Path('/home/ryreu/atlas/datasets/JetClass'))
@@ -31,19 +31,24 @@ def parse(argv=None):
     parser.add_argument('--use-previous',action='store_true')
     parser.add_argument('--resume-allocation-hours',type=int,
         help='Reviewed shorter per-job ceiling for this recovery only; never increases the frozen 20-day/40-day limits.')
+    parser.add_argument('--maintenance-buffer-hours',type=int,
+        help='For resume, calculate a shorter allocation cap from the next live A100 maintenance reservation. '
+             'maintenance-plan previews it without submission (default buffer for that preview: 12 hours).')
     parser.add_argument('--journal');parser.add_argument('--phase');parser.add_argument('--job')
     args=parser.parse_args(argv)
     if args.mode in ('pipeline','dispatch','resume','reconcile','repair') and not args.reviewed:parser.error('Explicit --reviewed authority required')
     if args.mode=='reconcile' and not all((args.journal,args.phase,args.job)):parser.error('Reconcile requires --journal --phase --job')
     if args.mode!='reconcile' and any((args.journal,args.phase,args.job)):parser.error('Reconciliation arguments only for reconcile')
     if args.use_previous and args.mode!='resume':parser.error('--use-previous only with reviewed resume')
-    if args.resume_allocation_hours is not None and (args.mode!='resume' or not 1<=args.resume_allocation_hours<=480):
-        parser.error('--resume-allocation-hours requires resume and must be within 1..480')
+    if args.resume_allocation_hours is not None and (args.mode not in ('resume','maintenance-plan') or not 1<=args.resume_allocation_hours<=480):
+        parser.error('--resume-allocation-hours requires resume/maintenance-plan and must be within 1..480')
+    if args.maintenance_buffer_hours is not None and (args.mode not in ('resume','maintenance-plan') or args.maintenance_buffer_hours<1):
+        parser.error('--maintenance-buffer-hours requires resume/maintenance-plan and must be positive')
     if args.first_allocation_hours is not None and (args.mode not in ('plan','benchmark','pipeline')
             or not 1<=args.first_allocation_hours<=min(args.allocation_hours,args.max_train_hours)):
         parser.error('--first-allocation-hours is a fresh-campaign choice within the per-job ceiling')
     if args.max_train_hours<1 or args.max_evaluate_hours<1 or (args.allocation_hours is not None and args.allocation_hours<1):parser.error('Positive reviewed cost/allocation ceilings required')
-    if args.mode in ('review','dispatch','resume','status','reconcile','repair') and (args.platform or args.python):
+    if args.mode in ('review','dispatch','resume','maintenance-plan','status','reconcile','repair') and (args.platform or args.python):
         parser.error('Use frozen --output without replacement platform/interpreter')
     if not re.fullmatch(r'[A-Za-z0-9_.-]+',args.account):parser.error('Invalid account name')
     if args.allocation_hours>POLICY['max_allocation_hours'] or args.max_train_hours>POLICY['max_train_hours']:
@@ -74,8 +79,16 @@ def proposal(args,*,inspect_environment=True):
         storage_policy='owned_remaining_plus_reserve_v1',reservation_bytes=budget())
 
 def launch(args):
-    if args.mode in ('review','dispatch','resume','status','reconcile','repair'):
+    if args.mode in ('review','dispatch','resume','maintenance-plan','status','reconcile','repair'):
         saved=P.load_launch(args.output)
+        if args.mode=='maintenance-plan' or args.maintenance_buffer_hours is not None:
+            from part_ev_relational_compiled_sporc.maintenance import window
+            cap=window(S.command,saved,buffer_hours=args.maintenance_buffer_hours or 12,
+                requested_hours=args.resume_allocation_hours)
+            print(json.dumps(dict(maintenance_window=cap,preview_only=args.mode=='maintenance-plan',
+                note='No recovery gate bypass. Resume uses the unchanged frozen controller.'),indent=2),flush=True)
+            if args.mode=='maintenance-plan':return
+            args.resume_allocation_hours=cap['resume_allocation_hours']
         command=[saved['python'],'-B',args.output/'source/scripts/run_part_ev_relational_compiled_sporc.py',
                  '--phase',args.mode,'--output',args.output]
         if args.reviewed:command.append('--reviewed')
