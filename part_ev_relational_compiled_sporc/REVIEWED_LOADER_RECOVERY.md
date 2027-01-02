@@ -104,6 +104,23 @@ the first-maximum checkpoint rule remain unchanged.
 
 ## Commands on sporcsubmit
 
+The entry point first authenticates the frozen campaign and relaunches itself
+once with its recorded interpreter and the **frozen controller's existing
+`submission.environment`**. The CPU child has user-site imports disabled before
+Python startup, the frozen source on `PYTHONPATH`, and the original compiler,
+library and thread settings. The child performs the entire review and unchanged
+environment/admission checks; it does not accept a mismatch or fall back to the
+shell environment. Child failure is propagated without retrying submission.
+Caller-relative campaign and diagnostic paths are resolved before changing
+the child's working directory to the frozen source.
+
+This corrects the first helper's direct-shell invocation. The supplied comparison
+showed only `packages.awkward`: the shell resolved 2.9.0 instead of the saved
+2.13.0, whereas the existing controlled environment had **no differences** from
+the saved preparation. The rejected invocation stopped before review archival
+or submission. No installed package, frozen source or saved evidence needs to
+change to correct this launch context.
+
 Read-only full review and live walltime preview:
 
 ```bash
@@ -142,11 +159,16 @@ govern recovery from an ambiguous or partial submission.
 
 ## Local verification and remaining remote checks
 
-The 60 focused review-helper tests pass, including rejection of inconsistent
+The 69 focused review-helper tests pass, including rejection of inconsistent
 raw diagnostic records, changed saved artifacts and original exception traces,
 missing operator acceptance, and failed preflight checks. They also cover
 interrupted review writes, byte-exact marker preservation, read-only preview,
 future-failure blocking and handoff with a refreshed, shorter maintenance cap.
+The launch regressions verify the frozen environment is used in a fresh recorded
+interpreter, no bootstrap recursion or retry occurs, failures propagate, and
+relative input paths stay exact. Missing acceptance or changed checkpoint
+evidence cannot launch review. A real
+local subprocess checks the argument/worker handoff using a stdlib-only fixture.
 The supporting diagnostic, maintenance-window and recovery regression suites
 also passed. These use synthetic metadata and fake scheduler/controller
 responses; they do not establish actual recovery admission or submit jobs.

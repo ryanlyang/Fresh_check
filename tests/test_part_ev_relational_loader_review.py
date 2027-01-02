@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import json
 import shlex
 import shutil
+import sys
 import pytest
 from scripts import review_part_ev_relational_loader_failure as R
 from part_ev_relational_compiled_sporc import protocol as A
@@ -286,3 +287,82 @@ def test_explicitly_approved_mode_archives_then_calls_normal_controller_with_fre
 def test_resume_requires_both_explicit_review_flags_before_reading_campaign(tmp_path,flag):
     with pytest.raises(SystemExit):R.main(['--mode','resume','--campaign',str(tmp_path/'missing'),
         '--diagnostic',str(tmp_path/'also_missing'),*flag])
+
+
+@pytest.mark.parametrize('mode,exitcode',[('plan',0),('resume',7)])
+def test_cli_starts_one_recorded_interpreter_with_frozen_environment_and_propagates_exit(tmp_path,monkeypatch,mode,exitcode):
+    from part_ev_relational_compiled_sporc import submission as S
+    old,run,diag,identity=fixture(tmp_path);events=[];api=fake_api(identity,events);before=tree_hashes(old)
+    monkeypatch.setattr(R,'archived_api',lambda *a:api)
+    monkeypatch.setenv('PYTHONNOUSERSITE','0');monkeypatch.setenv('NCCL_REVIEW_TEST','foreign')
+    def environment(python,source):
+        events.append(('environment',python,source));return S.environment(python,source)
+    api['S'].environment=environment;calls=[]
+    def child(command,**kw):calls.append((command,kw));return exitcode
+    monkeypatch.setattr(R.subprocess,'call',child)
+    argv=['--mode',mode,'--campaign',str(old),'--diagnostic',str(diag),'--maintenance-buffer-hours','12']
+    if mode=='resume':argv+=['--reviewed','--accept-unresolved-shutdown']
+    assert R.cli(argv)==exitcode and len(calls)==1
+    command,kw=calls[0]
+    assert command[:3]==[identity['launch']['python'],'-B','-c']
+    assert command[4:]==[str(Path(R.__file__).resolve()),*argv]
+    assert kw['cwd']==identity['source']
+    assert kw['env']['PYTHONNOUSERSITE']=='1' and kw['env']['PYTHONDONTWRITEBYTECODE']=='1'
+    assert kw['env']['PYTHONPATH']==identity['source'] and kw['env']['CUDA_VISIBLE_DEVICES']==''
+    assert 'NCCL_REVIEW_TEST' not in kw['env']
+    assert events==[('environment',identity['launch']['python'],Path(identity['source']))]
+    assert before==tree_hashes(old)
+
+
+def test_cli_environment_setup_failure_cannot_fall_back_to_the_shell_or_queue(tmp_path,monkeypatch):
+    old,run,diag,identity=fixture(tmp_path);api=fake_api(identity,[]);before=tree_hashes(old)
+    monkeypatch.setattr(R,'archived_api',lambda *a:api)
+    def broken(*a):raise RuntimeError('Injected controlled environment failure')
+    api['S'].environment=broken
+    monkeypatch.setattr(R.subprocess,'call',lambda *a,**kw:pytest.fail('No fallback child permitted'))
+    with pytest.raises(RuntimeError,match='controlled environment'):
+        R.cli(['--campaign',str(old),'--diagnostic',str(diag)])
+    assert before==tree_hashes(old)
+
+
+def test_cli_resolves_relative_campaign_and_diagnostic_before_changing_child_working_directory(tmp_path,monkeypatch):
+    old,run,diag,identity=fixture(tmp_path);api=fake_api(identity,[]);calls=[]
+    monkeypatch.chdir(tmp_path);monkeypatch.setattr(R,'archived_api',lambda *a:api)
+    api['S'].environment=lambda *a:{}
+    monkeypatch.setattr(R.subprocess,'call',lambda command,**kw:calls.append((command,kw)) or 0)
+    assert R.cli(['--campaign',str(old.relative_to(tmp_path)),'--diagnostic',str(diag.relative_to(tmp_path))])==0
+    command,kw=calls[0]
+    assert command[5:]==['--mode','plan','--campaign',str(old),'--diagnostic',str(diag),'--maintenance-buffer-hours','12']
+    assert kw['cwd']==identity['source']
+
+
+def test_cli_authentication_failure_cannot_launch_a_child(tmp_path,monkeypatch):
+    old,run,diag,identity=fixture(tmp_path);(run/'restart/state_00000332.pt').write_bytes(b'changed')
+    before=tree_hashes(old)
+    monkeypatch.setattr(R.subprocess,'call',lambda *a,**kw:pytest.fail('Changed checkpoint cannot launch a child'))
+    with pytest.raises(ValueError,match='Checkpoint bytes changed'):
+        R.cli(['--campaign',str(old),'--diagnostic',str(diag)])
+    assert before==tree_hashes(old)
+
+
+@pytest.mark.parametrize('flag',[[],['--reviewed'],['--accept-unresolved-shutdown']])
+def test_cli_requires_acceptance_before_bootstrap(tmp_path,monkeypatch,flag):
+    monkeypatch.setattr(R.D,'authenticate',lambda *a:pytest.fail('Missing acceptance must stop before bootstrap'))
+    with pytest.raises(SystemExit):R.cli(['--mode','resume','--campaign',str(tmp_path/'missing'),
+        '--diagnostic',str(tmp_path/'missing'),*flag])
+
+
+def test_bootstrap_code_runs_worker_main_once_in_a_fresh_interpreter(tmp_path,monkeypatch,capfd):
+    import os
+    old,run,diag,identity=fixture(tmp_path);identity['launch']['python']=sys.executable
+    script=tmp_path/'synthetic_review.py'
+    script.write_text('import json, os\ndef main(argv):\n'
+        ' print(json.dumps({"argv":argv,"no_user_site":os.environ["PYTHONNOUSERSITE"]}))\n'
+        ' return 7\nif __name__=="__main__":raise RuntimeError("Unexpected recursive bootstrap")\n')
+    monkeypatch.setattr(R,'__file__',str(script))
+    monkeypatch.setattr(R.D,'authenticate',lambda *a:identity)
+    def environment(*a):return dict(os.environ,PYTHONNOUSERSITE='1',PYTHONDONTWRITEBYTECODE='1')
+    monkeypatch.setattr(R,'archived_api',lambda *a:{'S':SimpleNamespace(environment=environment)})
+    argv=['--campaign',str(old),'--diagnostic',str(diag)]
+    assert R.cli(argv)==7
+    assert json.loads(capfd.readouterr().out)=={'argv':['--mode','plan',*argv,'--maintenance-buffer-hours','12'],'no_user_site':'1'}

@@ -257,7 +257,7 @@ def summary(identity,review,*,preview):
         scientific_changes=False,frozen_source_changes=False)
 
 
-def main(argv=None):
+def parse(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--mode',choices=('plan','resume'),default='plan')
     parser.add_argument('--campaign',required=True,type=Path);parser.add_argument('--diagnostic',required=True,type=Path)
@@ -267,6 +267,11 @@ def main(argv=None):
     if args.mode=='resume' and not (args.reviewed and args.accept_unresolved_shutdown):
         parser.error('Resume requires --reviewed --accept-unresolved-shutdown; review archives the active failure into retained history')
     if args.maintenance_buffer_hours<1:parser.error('Positive maintenance buffer required')
+    return args
+
+
+def main(argv=None):
+    args=parse(argv)
     if args.mode=='resume':
         for name in ('scripts/review_part_ev_relational_loader_failure.py',
             'scripts/submit_part_ev_relational_loader_diagnostic.py','scripts/part_ev_relational_prefix_policy.py',
@@ -296,4 +301,26 @@ def main(argv=None):
     return 0
 
 
-if __name__=='__main__':raise SystemExit(main())
+def cli(argv=None):
+    """Use the frozen controller's environment before Python imports packages.
+
+    Changing os.environ after startup cannot remove packages already found in
+    the user site. The fresh interpreter still performs every original gate.
+    """
+    argv=list(sys.argv[1:] if argv is None else argv);args=parse(argv)
+    campaign=P.canonical(args.campaign);diagnostic=P.canonical(args.diagnostic)
+    identity=D.authenticate(campaign);api=archived_api(identity)
+    env=api['S'].environment(identity['launch']['python'],Path(identity['source']))
+    env['CUDA_VISIBLE_DEVICES']=''  # This is a CPU submission/review process.
+    code=('import runpy,sys; script=sys.argv.pop(1); '
+          'raise SystemExit(runpy.run_path(script,run_name="relational_review_worker")["main"](sys.argv[1:]))')
+    # The child runs in frozen source, so resolve caller-relative paths first.
+    forwarded=['--mode',args.mode,'--campaign',str(campaign),'--diagnostic',str(diagnostic),
+        '--maintenance-buffer-hours',str(args.maintenance_buffer_hours)]
+    if args.reviewed:forwarded.append('--reviewed')
+    if args.accept_unresolved_shutdown:forwarded.append('--accept-unresolved-shutdown')
+    command=[identity['launch']['python'],'-B','-c',code,str(Path(__file__).resolve()),*forwarded]
+    return subprocess.call(command,env=env,cwd=identity['source'])
+
+
+if __name__=='__main__':raise SystemExit(cli())
