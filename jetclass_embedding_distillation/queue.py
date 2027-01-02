@@ -4,6 +4,7 @@ import getpass
 import os
 import re
 import secrets
+import shlex
 import shutil
 import subprocess
 import time
@@ -360,35 +361,55 @@ def finish(root, config, task, job, token, complete, proof, started=None):
         publish(root, state)
 
 
+def accounting_record(config, name, job, entry):
+    """Match one allocation to the original journal, even without job_comment."""
+    require(job.isdigit() and entry.get("id", job) == job, "Different journaled Slurm ID")
+    result = command([
+        "sacct", "-X", "--starttime=1970-01-01", "-n", "-P", "-j", job,
+        "--format=JobIDRaw%32,User%64,JobName%128,Account%128,Partition%64,"
+        "State%64,ExitCode%32,Comment%128,SubmitLine%8192",
+    ])
+    rows = [line.strip().split("|") for line in result.splitlines() if line.strip()]
+    require(len(rows) == 1, f"Slurm {job}: expected one allocation, received {len(rows)}")
+    fields = [field.strip() for field in rows[0]]
+    require(len(fields) == 9, f"Slurm {job}: expected 9 accounting fields, received {len(fields)}")
+    token = entry["token"]
+    expected = (job, config["user"], f"jc-{name}-{token[:8]}", config["account"], "tier3")
+    for field, wanted, actual in zip(
+        ("JobIDRaw", "User", "JobName", "Account", "Partition"), expected, fields[:5], strict=True
+    ):
+        require(actual == wanted, f"Slurm {job}: {field} {actual!r} differs from {wanted!r}")
+    state, exit_code, comment, submitted = fields[5:]
+    require(state, f"Slurm {job}: missing State")
+    require(not comment or comment == "jc-" + token, f"Slurm {job}: conflicting Comment")
+    if not comment:
+        # A short job-name prefix is insufficient. Compare every submitted
+        # argument, including the full token, script, paths and dependencies.
+        require(submitted, f"Slurm {job}: missing both Comment and SubmitLine")
+        actual = shlex.split(submitted)
+        original = entry["command"]
+        require(
+            actual and Path(actual[0]).name == "sbatch" and original[0] == "sbatch"
+            and actual[1:] == original[1:]
+            and original[-4:] == ["--task", name, "--token", token]
+            and "--comment=jc-" + token in original,
+            f"Slurm {job}: missing Comment and SubmitLine differs from the journal",
+        )
+    return dict(state=state, exit_code=exit_code, matched_by="Comment" if comment else "SubmitLine")
+
+
 def reconcile(root, config, name, job, failed=False):
     """Bind a lost acknowledgement, or retire a confirmed terminal failure for explicit retry."""
     require(job and job.isdigit() and name in DAG, "Need a task and numeric job ID")
     with file_lock(root / "state" / "queue.lock"):
         state = ledger(root, config)
         active = state["active"][name]
-        result = command(
-            [
-                "sacct",
-                "-X",
-                "-n",
-                "-P",
-                "-j",
-                job,
-                "--format=JobIDRaw,User,JobName%80,Comment%100,State",
-            ]
-        )
-        rows = [s.split("|") for s in result.splitlines() if s.split("|")[0] == job]
-        require(
-            len(rows) == 1
-            and rows[0][1:4]
-            == [config["user"], f"jc-{name}-{active['token'][:8]}", "jc-" + active["token"]]
-            and active.get("id", job) == job,
-            "Foreign Slurm job",
-        )
+        record = accounting_record(config, name, job, active)
         active["id"] = job
+        active["accounting"] = record
         if failed:
             require(
-                rows[0][4].split()[0]
+                record["state"].split()[0]
                 in {
                     "CANCELLED",
                     "FAILED",
@@ -401,6 +422,6 @@ def reconcile(root, config, name, job, failed=False):
                 },
                 "Not a terminal failed job",
             )
-            active["terminal_failure"] = rows[0][4]
+            active["terminal_failure"] = record["state"]
             state["history"].append(state["active"].pop(name))
         publish(root, state)

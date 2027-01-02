@@ -27,7 +27,13 @@ def stores(root, config=None):
         scratch.is_dir() and not scratch.is_symlink(), "Scratch unavailable. Restore before continuing."
     )
     private_dir(scratch)
-    mini = Store(scratch / "mini", scratch / "mini-cache", digest(["mini", campaign["identity"]]))
+    # Only an explicitly verified continuation can read previously selected
+    # miniature weights. Production always uses the new launch identity.
+    mini_id = digest(["mini", campaign["identity"]])
+    if "reuse" in config:
+        mini_id = config["reuse"]["mini"]
+        require(campaign["origin"] == config["reuse"]["campaign"], "Changed miniature parent")
+    mini = Store(scratch / "mini", scratch / "mini-cache", mini_id)
     prod = Store(root / "production", scratch / "production", campaign["identity"])
     return mini, prod, campaign, campaign["inventory"]
 
@@ -73,8 +79,16 @@ def review_mini(mini, campaign, config):
             and proof["replay"]["parameters"] == COUNTS[name[0]],
             "Miniature result drift " + name,
         )
+    require(
+        evidence["parity_warmup"] == dict(model="P0", forwards=2, updates=0),
+        "Missing isolated ParT warm-up",
+    )
     for name in ("P1", "L3"):
-        require(evidence["zero_cycles"][name]["lookahead_steps"] == 6, "Incomplete zero cycle")
+        cycle = evidence["zero_cycles"][name]
+        require(
+            cycle["lookahead_steps"] == 6 and tuple(cycle["active"]) == TARGETS[name],
+            "Incomplete zero cycle " + name,
+        )
     result = verified(mini.home / "reports/study.json", campaign=mini.identity)
     require(
         result["digest"] == evidence["report"] and len(result["contrasts"]) == 18,
@@ -150,7 +164,7 @@ def proposed_resources(store, history):
     )
 
 
-def check_parents(root, task, config, store):
+def check_parents(root, task, config, store, mini=None):
     """Link runtime artifacts to the actual ledger receipts, including indirect cache parents."""
     from .queue import ledger
 
@@ -167,6 +181,13 @@ def check_parents(root, task, config, store):
                 store.home / "evaluation" / name / "result.json", campaign=store.identity, name=name
             )
             require(result["digest"] == evidence("evaluate-" + name)["result"], "Changed evaluation")
+    if task in ("replay", "review"):
+        distributed = verified(mini.home / "distributed.json", campaign=mini.identity)
+        require(evidence("mini")["proof"] == distributed["digest"], "Changed miniature evidence")
+        if task == "review":
+            for key in ("shapes", "replay"):
+                data = verified(mini.home / (key + ".json"), identity=mini.identity)
+                require(evidence(key)["proof"] == data["digest"], "Changed " + key + " evidence")
     if "-" not in task:
         return
     phase, name = task.split("-")
@@ -261,7 +282,7 @@ def work(root, task, config, device, stop, tmp):
             campaign=result["digest"], expected_scratch_gib=result["scratch_estimate_bytes"] / GIB
         )
     mini, store, campaign, inv = stores(root, config)
-    check_parents(root, task, config, store)
+    check_parents(root, task, config, store, mini)
     fixture = campaign["miniature"]
     if task == "mini":
         q.mini_train(mini, fixture, options, device)

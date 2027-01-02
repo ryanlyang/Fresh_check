@@ -4,7 +4,47 @@ This package implements the [13-fit campaign](../part_ev_state_compare/JETCLASS_
 
 **Start here.** `plan` is local. `ship` copies the frozen source and calls `check` on SPORC. Both paths stop before real submission. `qualify --reviewed` is the first command that submits work. It stops after the five qualification tasks. A separate `release --reviewed` enables the remaining 57 tasks, subject to their own benchmark decisions.
 
+## Continue after replay 22274546 · 31 December 2026
+
+**Qualification completed.** SPORC reported successful [replay and review](#qualification-results--31-december-2026) for `798f4b9c8eb0e4f6`. The recovery steps below are the record of that launch. Do not submit qualification again for this release.
+
+Use this section for the three completed jobs in `005c3d11c368f934`. [The diagnostic results](#a100-parity-results--31-december-2026) explain the isolated warm-up in release `798f4b9c8eb0e4f6`. The new release keeps all original exact comparisons. A regular retry of the original release would run its cold comparison again.
+
+**Check only.** From local PowerShell copy the command below and paste the resulting clipboard into the authenticated SPORC shell. The helper checks the new transfer and inspects the previous run. It submits no jobs.
+
+```powershell
+Set-Location C:\Users\22rya\ComputerScience\CERN\Fresh_check
+.\.venv\Scripts\python.exe -B .\scripts\jetclass_sporc_preflight.py --reuse-from 005c3d11c368f934 | Set-Clipboard
+```
+
+Expect release `798f4b9c8eb0e4f6`, `Confirmed failed replay 22274546` via Slurm `Comment` or `SubmitLine`, `Verified jobs` with 62 replay inputs, and `SPORC preflight passed. No jobs submitted.` The 62 files comprise two evidence records, 13 sets of selected weights with their two receipts each, one validation tree manifest and 20 validation tree files. The count is independent of the number of scheduled tasks.
+
+If the check stops, leave both releases in place and capture the output starting at `Verified ... bytes`. Omit the encoded archive. For an accounting error, inspect the job with this read-only command.
+
+`sacct -X -n -P -j 22274546 --format=JobIDRaw,User,JobName%128,Account,Partition,State,ExitCode,Comment%128,SubmitLine%8192`
+
+**Submit qualification only after a successful check.** Use this block once at the SPORC prompt. It repeats the checks, takes a private scratch snapshot, checks its contents, then requests the one-A100 replay. Successful replay allows the CPU review to run. Use `jc_campaign status` for updates. If a new launch exists, inspect it before taking further action.
+
+```bash
+JC=/home/ryreu/atlas/Fresh_check/checkpoints/jetclass_embedding_distillation/jc-798f4b9c8eb0e4f6
+jc_campaign() (
+  set -eu
+  umask 077
+  cd "$JC/source"
+  unset PYTHONHOME PYTHONPATH
+  export PYTHONNOUSERSITE=1 OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=2
+  envdir=/home/ryreu/miniconda3/envs/part_ev_screen_sporc
+  export PATH="$envdir/bin:$PATH" LD_LIBRARY_PATH="$envdir/lib:${LD_LIBRARY_PATH:-}"
+  "$envdir/bin/python" -B -m jetclass_embedding_distillation "$@" --output "$JC"
+)
+jc_campaign qualify --reviewed --expected 798f4b9c8eb0e4f6 --reuse-from 005c3d11c368f934 && jc_campaign status
+```
+
+The [continuation code](continuation.py) accepts only the audited source pair, the exact original Slurm jobs and the same scientific settings, data root and software environment. It checks the old launch and receipt chain, live ROOT membership, sizes and timestamps, worker selections, validation tree hashes and GPU shape evidence. It reuses the previously recorded whole-file ROOT hashes. The original directory remains intact. New receipts identify their origins. The miniature retains its old ID on scratch, and production has a new independent ID. No previous evaluation, optimizer state or production permission carries over. An incompatible or missing parent stops recovery before submission.
+
 ## Transfer and check without submitting
+
+The general procedure below starts a fresh campaign. For the December 31 recovery, use the continuation instructions above.
 
 ### Using an existing authenticated SPORC shell
 
@@ -36,7 +76,7 @@ The 16-character release ID comes from the ordered paths and file hashes, includ
 In the existing SPORC shell, set `JC` to the exact **output** printed by the local plan. The example below uses the verified local build. Use the actual release ID each time the code changes.
 
 ```bash
-JC=/home/ryreu/atlas/Fresh_check/checkpoints/jetclass_embedding_distillation/jc-005c3d11c368f934
+JC=/home/ryreu/atlas/Fresh_check/checkpoints/jetclass_embedding_distillation/jc-798f4b9c8eb0e4f6
 jc_campaign() (
   set -eu
   umask 077
@@ -47,7 +87,7 @@ jc_campaign() (
   export PATH="$envdir/bin:$PATH" LD_LIBRARY_PATH="$envdir/lib:${LD_LIBRARY_PATH:-}"
   "$envdir/bin/python" -B -m jetclass_embedding_distillation "$@" --output "$JC"
 )
-jc_campaign check --expected 005c3d11c368f934
+jc_campaign check --expected 798f4b9c8eb0e4f6
 ```
 
 Expect `SPORC preflight passed. No jobs submitted.` Inspect the reported output, scratch, package versions, account, QoS, wall limit and eligible nodes. Preflight verifies the SPORC interpreter, CUDA build and NCCL support, Weaver source, model construction, file membership and storage. It runs `sbatch --test-only` once per distinct allocation shape. The offline `plan --json` prints every task with test-only requests. Production duration in this display is illustrative. Dispatch uses fresh measurements and Slurm limits.
@@ -59,7 +99,7 @@ If an association has multiple defaults, use the eligible `--qos NAME` for both 
 Use this alternative only for a fresh destination. If a transfer already created `source`, use the existing directory and rerun the check above. The commands below are for the named release only. In local PowerShell check `plan` first, then send the archive through ordinary interactive SCP.
 
 ```powershell
-$archive = "jetclass-005c3d11c368f934.tar.gz"
+$archive = "jetclass-798f4b9c8eb0e4f6.tar.gz"
 .\.venv\Scripts\python.exe -B -m jetclass_embedding_distillation bundle --output $archive
 scp $archive ryreu@sporcsubmit.rc.rit.edu:~/
 ```
@@ -69,11 +109,11 @@ In the existing SPORC shell, set `JC` as above. Extract to a new private directo
 ```bash
 umask 077
 mkdir -p "$JC" && mkdir "$JC/source" &&
-  tar -xzf "$HOME/jetclass-005c3d11c368f934.tar.gz" -C "$JC/source" &&
+  tar -xzf "$HOME/jetclass-798f4b9c8eb0e4f6.tar.gz" -C "$JC/source" &&
   cd "$JC/source" &&
   PYTHONNOUSERSITE=1 OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 \
   /home/ryreu/miniconda3/envs/part_ev_screen_sporc/bin/python -B \
-  -m jetclass_embedding_distillation check --output "$JC" --expected 005c3d11c368f934
+  -m jetclass_embedding_distillation check --output "$JC" --expected 798f4b9c8eb0e4f6
 ```
 
 ## Fit registry
@@ -108,7 +148,7 @@ All fits start from scratch. [The specification](campaign_spec.json) and [indepe
 The following commands **submit real jobs**. Use them only when the corresponding stage has been authorized. Do not run the batch script by hand.
 
 ```bash
-jc_campaign qualify --reviewed --expected 005c3d11c368f934 && jc_campaign status
+jc_campaign qualify --reviewed --expected 798f4b9c8eb0e4f6 && jc_campaign status
 ```
 
 For known maintenance add one or more `--maintenance 'START/END'` options to `check` and `qualify` using offset-aware ISO timestamps. Include `--compare-stage` on both if the storage comparison should also time job-local XFS. The default measures packed scratch and RAM for each distilled row.
@@ -168,12 +208,12 @@ The planner leaves a five-minute gap around downtime and checks again when a que
 - Training commits every 5,000 attempts, before validation, after selection and on a coordinated stop. The checkpoint covers model and heads, BN buffers, trimmer, RAdam state and cache, Lookahead, AMP, attempted and successful counts, RNG states, stream cursors, worker generators, training summaries, parents and next-batch witnesses including targets. A stop during scoring replays the uncommitted check. An orderly continuation uses the same fit and submits the next segment. The previous verified generation is available if the newest restart payload is damaged.
 - Trees, exports and finite evaluation resume at verified files. A partially written packed transpose can replay from the retained raw export. Analysis resumes in 25-draw blocks. Interrupted or failed output cannot mark a task complete.
 - The dispatcher journals an intent before calling Slurm, records the ID, and prevents duplicate active tasks. `status` reads the ledger. Check Slurm separately for pending and terminal states. Use `resume` if ready work was left behind, for instance when a submission quota filled. It can submit new jobs within the existing authorization.
-- For an ambiguous acknowledgement, find the exact job using its full `jc-<token>` comment, name, user and time. `reconcile` binds a verified ID without resubmitting. If no matching job can be confirmed, stop for scheduler review. Do not delete the intent or guess an ID. For a terminal failed job, fix the issue and use `retry` with the recorded task and ID. It checks accounting and then resumes eligible work. It cannot retire a running job. Changes to the pinned source or environment require a fresh release.
+- For an ambiguous acknowledgement, find the job by name, user and time. `reconcile` verifies one allocation by ID, user, job name, account and partition. It requires the full `jc-<token>` comment. If the accounting comment is empty, every submitted argument must match the journal, including the full token, script, paths and any dependencies. A conflicting comment or a short job-name prefix alone cannot establish identity. A verified ID is bound without resubmitting. If no matching job can be confirmed, stop for scheduler review. Do not delete the intent or guess an ID. For a terminal failed job, fix the issue and use `retry` with the recorded task and ID. It checks accounting and then resumes eligible work. It cannot retire a running job. Changes to the pinned source or environment require a fresh release.
 
 ```bash
 jc_campaign status
 squeue --me -o '%i %j %T %M %R %k'
-sacct -X -j "$JOB" --format=JobIDRaw,User,JobName%80,Comment%100,State -P
+sacct -X -j "$JOB" --format=JobIDRaw,User,JobName%128,Account,Partition,State,ExitCode,Comment%128,SubmitLine%8192 -P
 ```
 
 Choose only the action matching the observed state.
@@ -204,6 +244,63 @@ All paths below are relative to `$JC` unless marked as scratch.
 For the primary decision use the unrounded P1 minus P0 value, fixes and regressions on identical rows. Report positive changes with a 95% interval crossing zero as unresolved. A positive lower bound supports a candidate for seed confirmation. The 2,000 paired stratified PCG64 resamples recompute every threshold with ties, reuse each QCD sample across signals and suppress unstable or undefined ratio intervals. The intervals condition on selected checkpoints. Validation overlaps selection. Additional student seeds, new teacher seeds, shuffled controls and test access are outside this release.
 
 ## Verification and release history
+
+### Production storage review · 1 January 2027
+
+The receipt for review 22281087 in `798f4b9c8eb0e4f6` matched the supplied digest `1afa946b470729a84e58b621d7048c7ecd96f15c229a736cd18d89117ce0a01b`. Preparation projected 377.4 GiB in the largest overlapping phase. The [estimator](qualification.py) adds 8 GiB on scratch and then 15% for a total of 443.21 GiB. The separate 8 GiB home budget would leave approximately 12 GiB of the reported 20 GiB free if other workloads remain unchanged.
+
+The observed 19 TiB free on shared scratch is a snapshot. The release accepts a confirmed integer capacity of at least 444 GiB. A 512 GiB planning allowance leaves 68.8 GiB above the estimate. The argument records the allowance without reserving disk space. [RIT documents periodic cleanup](https://research-computing.git-pages.rit.edu/docs/storage_tutorial.html) so check for any retention limits affecting the trees and banks across jobs.
+
+[RIT lists January 5 as a maintenance day](https://research-computing.git-pages.rit.edu/docs/news.html). Use the [cluster schedule](https://research-computing.git-pages.rit.edu/docs/maintenance.html) for the actual times before setting [planned downtime](#planned-downtime). The qualified release used `tier3` successfully on December 31. [RIT now documents the partition as `sporc`](https://research-computing.git-pages.rit.edu/docs/slurm_quick_start_tutorial.html). Verify that the qualified name remains available. These commands make no changes.
+
+```bash
+time-until-maintenance
+sinfo -h -o '%P %a %l' | grep -E '^(tier3|sporc)\*? '
+if command -v motd >/dev/null; then motd | grep -i -C 2 -E 'maintenance|scratch|purge|tier3'; fi
+```
+
+### Qualification results · 31 December 2026
+
+The three verified jobs carried over from `005c3d11c368f934` were followed by two successful jobs in `798f4b9c8eb0e4f6`. Slurm reported both as `COMPLETED` with exit code `0:0`.
+
+| Job | Elapsed | Checks required by the release |
+|---|---|---|
+| Replay 22280934 | 4 min 24 s | Exact six-update comparisons for P0/P1 and L0/L3 with zero auxiliary weight, evaluation of all 13 selected miniature models and report generation |
+| Review 22281087 | 38 s | Shape, loader, restart and recovery evidence, all 13 evaluation records and 18 contrasts |
+
+This completes all five qualification stages. The miniature validates the pipeline. Full training and evaluation are still needed to measure the effect of distillation. Qualification stops before production. Inspect the review receipt and storage availability before deciding on production capacity. These commands are read-only and work in a new SPORC shell.
+
+```bash
+JC=/home/ryreu/atlas/Fresh_check/checkpoints/jetclass_embedding_distillation/jc-798f4b9c8eb0e4f6
+cat "$JC/state/review.json"
+df -h "$HOME" /scratch
+```
+
+### Recovery preflight · 31 December 2026
+
+SPORC verified the transfer of `42d5818cab0f17a3` and accepted 16 test-only requests. Its check stopped while matching replay 22274546 to a Slurm accounting record, before verifying the scratch files. The original error did not identify the mismatched field. No job was submitted. Keep `005c3d11c368f934` as the source of the three completed jobs.
+
+Release `798f4b9c8eb0e4f6` changes only `queue.py` and `continuation.py` relative to that preflight. It accounts for [optional Slurm job comment storage](https://slurm.schedmd.com/slurm.conf.html#OPT_AccountingStoreFlags), checks for the recorded `FAILED` state with exit code `1:0` and records which field verified the job. The replay warm-up, exact comparisons, models and training protocol are unchanged.
+
+All 119 local regression tests passed for `798f4b9c8eb0e4f6`. A local check of the archived launcher produced a 26-argument replay command. Simulated accounting rows with and without its comment matched the journal. The transfer test verified all 48 files, all 13 model constructors and a plan containing only test requests.
+
+**SPORC preflight passed for `798f4b9c8eb0e4f6`.** Slurm accepted all 16 test-only requests. The replay comment was empty, and the full `SubmitLine` matched failed job 22274546 to the recorded command. The check verified preparation 22274319, miniature 22274365, shapes 22274544 and all 62 replay inputs (102.4 MiB on scratch). It submitted no jobs. The subsequent qualification command submitted replay 22280934.
+
+### A100 parity results · 31 December 2026
+
+The shapes branch 22274544 completed. Probe 22276724 on an A100 PCIe 40 GB with PyTorch 2.5.1+cu118 reproduced two failures out of 16 comparisons, so the aggregate job returned exit code 1. Both failures occurred at the first update. Both reported 34 of 40 logits unequal, maximum absolute error 5.364418029785156e−7, with zero changed class predictions.
+
+| Probe | First comparison | Repeat |
+|---|---|---|
+| ParT P0 vs zero-weight P1 | Failed | Exact |
+| Two independent P0 baselines | Failed | Exact |
+| P0 vs P1 with TorchScript optimization off | Exact | Exact |
+| P0 vs P1 with the additional deterministic settings | Exact | Exact |
+| L-GATr, all four modes | Exact | Exact |
+
+The two repeated default ParT checks also produced identical final native digests (`1efdfa3d7894…`). Disabling graph optimization produced a different end state (`5b07a339e9cc…`). This supports a first-use effect independent of the auxiliary head. The probe did not isolate an individual operator. Release `42d5818cab0f17a3` keeps the default execution path and performs two forward calls on a disposable P0 using synthetic inputs. No gradients or optimizer updates are taken for the warm-up. Its state is discarded and RNG streams restored. Each measured pair starts fresh and must pass all six updates with zero tolerance, including outputs, native gradients and model state. A failed comparison stops the run. The diagnostic alone cannot qualify the campaign.
+
+**Local verification of `42d5818cab0f17a3`.** All 101 regression tests passed. A separate two-process CPU/Gloo rehearsal passed in 14 min 09 s using the compiled C kernel, synthetic ROOT files and a test double for the A100 shape results. Replaying from the 62 copied files (104,113,136 bytes for this fixture) reproduced all 13 selected logit batches exactly. The study contained 18 direct comparisons and three cross-contrasts. Archive verification covered 48 files and the source changes relative to the original release. The A100 diagnostic ran on the original revision. Only successful replay and review on the cluster can confirm the new revision.
 
 ### Replay investigation · 30 December 2026
 
@@ -263,12 +360,14 @@ sacct -j "$JOB" -P --format=JobID,State,ExitCode,Elapsed,MaxRSS,ReqMem,NodeList
 
 ### Reproduce the checks
 
-From Windows PowerShell in `Fresh_check`, the first command runs regression tests with scheduler doubles. The optional second test spawns two CPU/Gloo ranks and creates synthetic ROOT files in a temporary directory. It can take several minutes. Set `JC_CLUSTER_LIBRARY` only to a locally compiled version of [cluster.c](cluster.c) to exercise that kernel. Otherwise the fixture uses the Python reference.
+From Windows PowerShell in `Fresh_check`, the first command runs regression tests with scheduler doubles. The optional second test spawns two CPU/Gloo ranks and creates synthetic ROOT files in a temporary directory. With `JC_SNAPSHOT=1` it moves on to evaluation using an independent copy of the replay inputs. It uses simulated GPU shape evidence. Omit that flag to evaluate in the original fixture directory. Set `JC_CLUSTER_LIBRARY` only to a locally compiled version of [cluster.c](cluster.c) to exercise that kernel. Otherwise the fixture uses the Python reference.
 
 ```powershell
-.\.venv\Scripts\python.exe -B -m pytest -q -W default tests/test_jetclass_distillation.py tests/test_jetclass_dispatch.py tests/test_jetclass_storage_probe.py tests/test_jetclass_preflight.py tests/test_jetclass_loader_shutdown.py
+.\.venv\Scripts\python.exe -B -m pytest -q -W default tests/test_jetclass_continuation.py tests/test_jetclass_distillation.py tests/test_jetclass_dispatch.py tests/test_jetclass_storage_probe.py tests/test_jetclass_preflight.py tests/test_jetclass_loader_shutdown.py tests/test_jetclass_replay_probe.py
 $env:JC_GLOO = "1"
+$env:JC_SNAPSHOT = "1"
 .\.venv\Scripts\python.exe -B -m pytest -q -W default tests/test_jetclass_end_to_end.py
+Remove-Item Env:JC_SNAPSHOT
 Remove-Item Env:JC_GLOO
 ```
 

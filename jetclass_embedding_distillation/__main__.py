@@ -60,6 +60,7 @@ def parser():
     p.add_argument("--compile", action="store_true")
     p.add_argument("--compare-stage", action="store_true")
     p.add_argument("--expected")
+    p.add_argument("--reuse-from", metavar="PREVIOUS_RELEASE")
     p.add_argument("--scratch-gib", type=int)
     p.add_argument("--task", choices=tuple(DAG))
     p.add_argument("--job")
@@ -73,6 +74,11 @@ def main(argv=None):
     args = parser().parse_args(argv)
     action = args.action
     root = args.output or default_output()
+    if args.reuse_from is not None:
+        require(
+            action in ("check", "qualify") and args.expected == release_id(),
+            "Qualification reuse needs check or qualify and the exact new --expected release ID",
+        )
     if action == "bundle":
         path = args.output or Path("jetclass-" + release_id() + ".tar.gz")
         with path.open("xb") as f:
@@ -126,10 +132,15 @@ def main(argv=None):
             environment=config["environment"],
         )
         print(json.dumps(summary, indent=2))
+        if args.reuse_from is not None:
+            from .continuation import continue_qualification
+
+            config = continue_qualification(config, args.reuse_from, publish=action == "qualify")
         if action == "check":
             print("SPORC preflight passed. No jobs submitted.")
             return
-        config = start(config)
+        if args.reuse_from is None:
+            config = start(config)
         dispatch(root, config)
         return
     config = verify_launch(root)

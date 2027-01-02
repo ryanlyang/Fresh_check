@@ -4,6 +4,7 @@ From Fresh_check, pipe this script's stdout to Set-Clipboard. The output include
 the release archive. It contains no credentials and takes no submission flags.
 """
 
+import argparse
 import base64
 import hashlib
 import shlex
@@ -14,14 +15,19 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from jetclass_embedding_distillation import release  # noqa: E402
+from jetclass_embedding_distillation.continuation import PARENT  # noqa: E402
 
 
-def preflight_text():
+def preflight_text(reuse_from=None):
     """Authenticate destination and payload before running the usual check-only command."""
     expected = release.release_id()
     data = release.archive()
     sha = hashlib.sha256(data).hexdigest()
     command = release.remote_command()
+    if reuse_from is not None:
+        if reuse_from != PARENT[:16]:
+            raise ValueError("Unsupported qualification parent")
+        command += " --reuse-from " + reuse_from
     if release.release_id() != expected or f"--expected {expected}" not in command:
         raise RuntimeError("Source changed while packaging. Run the command again.")
     # The login host needs only the standard library for the receiver. The actual
@@ -42,6 +48,6 @@ sys.exit(subprocess.run(["bash", "-c", {command!r}], input=blob).returncode)
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 1:
-        sys.exit("This check-only helper accepts no arguments.")
-    print(preflight_text())
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--reuse-from", choices=(PARENT[:16],))
+    print(preflight_text(parser.parse_args().reuse_from))

@@ -16,8 +16,8 @@ from jetclass_embedding_distillation import release
 from scripts import jetclass_sporc_preflight
 
 
-def split_receiver():
-    text = jetclass_sporc_preflight.preflight_text()
+def split_receiver(reuse_from=None):
+    text = jetclass_sporc_preflight.preflight_text(reuse_from)
     header, body = text.split(" <<'", 1)
     tag, *lines, end = body.splitlines()
     assert tag == end + "'" and end == "JC_PREFLIGHT_" + release.release_id()
@@ -55,6 +55,18 @@ def test_existing_session_transfers_exact_archive(monkeypatch, tmp_path):
     with tarfile.open(fileobj=io.BytesIO(payload)) as archive:
         archive.extractall(tmp_path, filter="data")
     release.verify_source(tmp_path, release.closure())
+
+
+def test_reuse_check_only(monkeypatch):
+    parent = "005c3d11c368f934"
+    code, data = split_receiver(parent)
+    status, calls = receive(monkeypatch, code, data)
+    assert status == 0 and len(calls) == 1
+    command = calls[0][0][2]
+    assert command == release.remote_command() + " --reuse-from " + parent
+    assert " check " in command and "--reviewed" not in command
+    with pytest.raises(ValueError, match="Unsupported"):
+        split_receiver(parent + " --reviewed")
 
 
 @pytest.mark.parametrize("condition", ("wrong-user", "wrong-host", "short", "changed"))

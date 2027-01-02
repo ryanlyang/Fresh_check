@@ -17,7 +17,7 @@ from .engine import train
 from .evaluate import evaluate
 from .graph import Cluster, compile_kernel
 from .models import make_fit, trimmer
-from .quality import serial_vs_ddp, slim_reference, tree_fixtures, verify_data, zero_cycle
+from .quality import example, serial_vs_ddp, slim_reference, tree_fixtures, verify_data, zero_cycle
 from .restart import deploy, finished, journal, load_payload
 from .spec import MINI, ROWS, SPEC, STUDENTS, TEACHERS, digest, require
 from .trees import Trees, build, qualify
@@ -284,14 +284,39 @@ def mini_train(store, inv, options, device):
         )
 
 
+def replay_parity(device, options):
+    """Prime the first two native calls outside both measured trajectories.
+
+    A100 probe 22276724 reproduced the cold mismatch even for P0 against
+    itself. The repeated comparisons were exact with the default optimizer.
+    Leave TorchScript, attention, and the zero-cycle assertions untouched.
+    """
+    with rt.isolated():
+        warm = make_fit("P0", **options).to(device)
+        inputs = example(4, 8, device)
+        for _ in range(2):
+            logits = warm(inputs)[0]
+            require(bool(torch.isfinite(logits).all()), "Nonfinite ParT warm-up")
+            del logits
+        del warm, inputs
+    results = {}
+    for name in ("P1", "L3"):
+        print(f"replay: exact {name[0]}0/{name} zero-weight cycle, six updates", flush=True)
+        with rt.isolated():
+            results[name] = zero_cycle(name, device, options)
+        print(f"replay: {name} parity passed, native {results[name]['native']}", flush=True)
+    return results
+
+
 def mini_eval(store, inv, options, device):
     checks = verified(store.home / "distributed.json", campaign=store.identity)
     require(set(checks["completed"]) == set(ROWS), "Incomplete miniature")
     reference = slim_reference(device, {})
     slim = slim_reference(device, options)
-    zero = {name: zero_cycle(name, device, options) for name in ("P1", "L3")}
+    zero = replay_parity(device, options)
     outputs = {}
     for name in ROWS:
+        print(f"replay: evaluating selected miniature {name}", flush=True)
         result = evaluate(
             store,
             inv,
@@ -309,6 +334,7 @@ def mini_eval(store, inv, options, device):
         distributed=checks,
         eager_reference=reference,
         chosen_reference=slim,
+        parity_warmup=dict(model="P0", forwards=2, updates=0),
         zero_cycles=zero,
         evaluations=outputs,
         report=result["digest"],

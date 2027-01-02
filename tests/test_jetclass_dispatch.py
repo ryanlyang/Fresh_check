@@ -1,6 +1,7 @@
 """DAG, storage, accounting and scheduling test doubles. Never call a real scheduler."""
 
 import io
+import shlex
 import tarfile
 from pathlib import Path
 
@@ -129,7 +130,8 @@ def test_dispatch_is_idempotent_and_stops_for_release(tmp_path, monkeypatch):
         q.start(config(tmp_path))
 
 
-def test_uncertain_acknowledgement(tmp_path, monkeypatch):
+@pytest.mark.parametrize("keep_comment", [True, False])
+def test_uncertain_acknowledgement(tmp_path, monkeypatch, keep_comment):
     calls = fake_cluster(monkeypatch)
     cfg = q.start(config(tmp_path))
 
@@ -148,13 +150,53 @@ def test_uncertain_acknowledgement(tmp_path, monkeypatch):
     monkeypatch.setattr(q, "command", lambda *a: "23|other|jc-prepare|bad|FAILED")
     with pytest.raises(ValueError):
         q.reconcile(tmp_path, cfg, "prepare", "23")
-    monkeypatch.setattr(
-        q, "command", lambda *a: f"23|owner|jc-prepare-{e['token'][:8]}|jc-{e['token']}|FAILED"
-    )
+    comment = "jc-" + e["token"] if keep_comment else ""
+    line = "" if keep_comment else shlex.join(["/usr/bin/sbatch", *e["command"][1:]])
+    row = f"23|owner|jc-prepare-{e['token'][:8]}|example|tier3|FAILED|1:0|{comment}|{line}"
+    monkeypatch.setattr(q, "command", lambda *a: row)
     q.reconcile(tmp_path, cfg, "prepare", "23")
-    assert q.ledger(tmp_path, cfg)["active"]["prepare"]["id"] == "23"
+    active = q.ledger(tmp_path, cfg)["active"]["prepare"]
+    assert active["id"] == "23"
+    assert active["accounting"]["matched_by"] == ("Comment" if keep_comment else "SubmitLine")
     q.reconcile(tmp_path, cfg, "prepare", "23", failed=True)
     assert not q.ledger(tmp_path, cfg)["active"]
+
+
+@pytest.mark.parametrize(("fault", "reason"), [
+    ("no record", "one allocation"), ("duplicate", "one allocation"),
+    ("different id", "JobIDRaw"), ("other user", "User"), ("different job", "JobName"),
+    ("other account", "Account"), ("other partition", "Partition"),
+    ("foreign comment", "conflicting Comment"), ("empty", "missing both"),
+    ("similar token", "SubmitLine"), ("dependency", "SubmitLine"),
+    ("other executable", "SubmitLine"), ("altered path", "SubmitLine"),
+])
+def test_accounting_rejects_unrelated_or_incomplete_records(tmp_path, monkeypatch, fault, reason):
+    cfg = config(tmp_path)
+    token = "03e64fc6cb6c531f62a3b726"
+    job = "22274546"
+    argv = sc.request(cfg, sc.DAG["replay"], token, 180, dependency=["22274365"])
+    entry = dict(id=job, token=token, command=argv)
+    line = shlex.join(argv)
+    row = f"{job}|owner|jc-replay-{token[:8]}|example|tier3|FAILED|1:0||{line}"
+    foreign = token[:8] + "0" * 16
+    record = {
+        "no record": "",
+        "duplicate": row + "\n" + row,
+        "different id": row.replace(job, "123"),
+        "other user": row.replace("owner", "another"),
+        "different job": row.replace("jc-replay-", "jc-prepare-"),
+        "other account": row.replace("example", "other"),
+        "other partition": row.replace("tier3", "tier4"),
+        "foreign comment": row.replace("||", f"|jc-{foreign}|"),
+        "empty": row.removesuffix(line),
+        "similar token": row.replace(token, foreign),
+        "dependency": row.replace("22274365", "22274360"),
+        "other executable": row.replace("sbatch", "srun"),
+        "altered path": row.replace("run.sh", "different.sh"),
+    }[fault]
+    monkeypatch.setattr(q, "command", lambda args: record)
+    with pytest.raises(ValueError, match=reason):
+        q.accounting_record(cfg, "replay", job, entry)
 
 
 def test_partial_chain_not_repeated(tmp_path, monkeypatch):
